@@ -68,7 +68,7 @@ const sideOf = (g, who) => {
 function half(g, who) {
   const { c, name } = sideOf(g, who);
   return `<section class="side ${who}" style="${domainStyle(c)}" aria-label="${esc(name)}">
-    ${cardImg(c) ? `<span class="bg" style="background-image:url('${esc(cardImg(c))}')"></span>` : ""}
+    ${cardImg(c) ? `<span class="bg"><i style="background-image:url('${esc(cardImg(c))}')"></i></span>` : ""}
     <div class="who"><span>${esc(name)}</span><span class="turnmark" hidden>${who === "me" ? "your" : "their"} turn</span></div>
     <div class="total" aria-live="polite"><span></span><small>/ ${g.target}</small></div>
     <div class="progress"><i></i></div>

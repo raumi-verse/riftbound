@@ -98,7 +98,8 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .chip { font-size: 12px; padding: .1rem .5rem; border-radius: 99px; background: var(--surface0); color: var(--subtext); }
 .chip.dir { background: var(--tonal); color: var(--text); }
 .chip.err { background: color-mix(in srgb, var(--red) 35%, var(--surface0)); color: var(--text); }
-.art { display: block; flex: none; background: linear-gradient(135deg, var(--c1), var(--c2)) center 18% / cover no-repeat; }
+/* a legend's picture cropped to its art: right of the domain icons, above the title bar (a square of 60% of the card) */
+.art { display: block; flex: none; aspect-ratio: 1; background: linear-gradient(135deg, var(--c1), var(--c2)) 70% 9% / 167% no-repeat; }
 .list-row { display: flex; align-items: center; gap: .9rem; width: 100%; min-height: 64px; padding: .5rem .8rem; border: 0; border-radius: var(--r-m); background: none; text-align: left; cursor: pointer; }
 .list-row:hover { background: var(--raised2); }
 .list-row .lead { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: var(--r-m); background: var(--tonal); font-size: 20px; }
@@ -162,7 +163,7 @@ nav.pages svg { width: 20px; height: 20px; fill: none; stroke: currentColor; str
 body[data-now] { --now-h: 76px; }
 #now { position: fixed; z-index: 6; right: 1rem; bottom: calc(var(--nav-h) + .6rem); display: flex; align-items: center; gap: .8rem; width: min(400px, calc(100vw - 1.2rem)); padding: .5rem .9rem .5rem .5rem; border-radius: var(--r-l); color: var(--text); text-decoration: none; box-shadow: 0 8px 30px #000a;
   background: linear-gradient(100deg, color-mix(in srgb, var(--c1) 38%, var(--mantle)), color-mix(in srgb, var(--c2) 30%, var(--mantle))); }
-#now .art { width: 48px; height: 48px; border-radius: var(--r-m); background-size: 170%; }
+#now .art { width: 48px; height: 48px; border-radius: var(--r-m); }
 #now .txt { flex: 1; min-width: 0; }
 #now .txt b, #now .txt small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #now .txt small { color: var(--text); opacity: .75; }
@@ -454,7 +455,7 @@ body[data-page=collection] #account { margin-left: 0; }
 .deck-tile { position: relative; display: flex; gap: 1rem; align-items: center; padding: .7rem; border-radius: var(--r-l); color: var(--text); text-decoration: none !important; transition: filter .15s;
   background: linear-gradient(110deg, color-mix(in srgb, var(--c1) 20%, var(--raised)), color-mix(in srgb, var(--c2) 10%, var(--raised))); }
 .deck-tile:hover { filter: brightness(1.15); }
-.deck-tile .art { width: 92px; height: 92px; border-radius: var(--r-m); background-size: 160%; }
+.deck-tile .art { width: 92px; height: 92px; border-radius: var(--r-m); }
 .deck-tile .body { display: grid; gap: .1rem; min-width: 0; flex: 1; }
 .deck-tile .body > b { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 2rem; }
 .deck-tile .pin { position: absolute; top: .2rem; right: .3rem; width: 44px; height: 44px; border: 0; background: none; color: var(--surface1); font-size: 20px; cursor: pointer; }
@@ -485,7 +486,7 @@ ol.versions li.on > a { font-weight: 700; }
 .filters { margin-bottom: .5rem; }
 .filters select { width: auto; flex: 1 1 8rem; font-size: 14px; min-height: 42px; padding: 0 .7rem; }
 ul.games { list-style: none; margin: 0 -.5rem; padding: 0; }
-.games .art { width: 48px; height: 48px; border-radius: var(--r-m); background-size: 170%; }
+.games .art { width: 48px; height: 48px; border-radius: var(--r-m); }
 .games .res { text-align: right; text-transform: capitalize; }
 .games .win .res b { color: var(--calm); } .games .loss .res b { color: var(--red); }
 .games .notes { display: block; color: var(--subtext); font-size: 14px; }
@@ -495,7 +496,7 @@ table.rec th { text-align: left; color: var(--subtext); font-weight: 600; paddin
 img.peek { position: fixed; z-index: 20; width: 230px; border-radius: 12px; box-shadow: 0 8px 30px #000a; pointer-events: none; }
 .pick { display: flex; align-items: center; gap: .9rem; width: 100%; padding: .5rem .9rem .5rem .5rem; border: 0; border-radius: var(--r-l); background: var(--raised2); text-align: left; cursor: pointer; }
 .pick:hover { filter: brightness(1.12); }
-.pick .art { width: 60px; height: 60px; border-radius: var(--r-m); background-size: 170%; }
+.pick .art { width: 64px; height: 64px; border-radius: var(--r-m); }
 .pick .art.none { display: grid; place-items: center; background: var(--surface0); font-size: 24px; color: var(--overlay); }
 .pick .txt { flex: 1; min-width: 0; }
 .pick .txt b, .pick .txt small { display: block; }
@@ -505,7 +506,7 @@ img.peek { position: fixed; z-index: 20; width: 230px; border-radius: 12px; box-
 .legend-tile { position: relative; display: grid; gap: .05rem; align-content: start; padding: .35rem .35rem .5rem; border: 0; border-radius: var(--r-m); background: none; text-align: left; cursor: pointer; min-width: 0; }
 .legend-tile:hover { background: var(--raised2); }
 .legend-tile[aria-pressed="true"] { background: var(--tonal); }
-.legend-tile .art { aspect-ratio: 1; border-radius: 12px; background-size: 150%; margin-bottom: .3rem; }
+.legend-tile .art { border-radius: 12px; margin-bottom: .3rem; }
 .legend-tile .art.none { display: grid; place-items: center; background: var(--surface0); font-size: 30px; color: var(--overlay); }
 .legend-tile b, .legend-tile small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
 .scores { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
@@ -518,20 +519,25 @@ img.peek { position: fixed; z-index: 20; width: 230px; border-radius: 12px; box-
 .play-page main { padding: 0; }
 .setup { max-width: 620px; margin: 1.2rem auto; padding: 0 1.2rem; }
 .setup .row.sticky { background: linear-gradient(transparent, var(--base) 25%); bottom: calc(var(--nav-h)); }
-.deck-row > div { display: flex; gap: .7rem; overflow-x: auto; scroll-snap-type: x mandatory; padding: .5rem 4px .8rem; margin: 0 -4px; scrollbar-width: thin; }
-.deck-card { position: relative; flex: 0 0 138px; display: grid; gap: .1rem; padding: .5rem .5rem .7rem; border-radius: var(--r-l); background: var(--raised); cursor: pointer; scroll-snap-align: center; min-width: 0; transition: background .2s; }
+.deck-row > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: .6rem; padding: .4rem 0 .6rem; }
+.deck-card { position: relative; display: grid; gap: .1rem; padding: .45rem .45rem .65rem; border-radius: var(--r-l); background: var(--raised); cursor: pointer; min-width: 0; transition: background .2s, box-shadow .2s; }
 .deck-card input { position: absolute; opacity: 0; pointer-events: none; }
-.deck-card .art { aspect-ratio: 1; border-radius: var(--r-m); background-size: 135%; margin-bottom: .3rem; }
+.deck-card .art { border-radius: var(--r-m); margin-bottom: .35rem; }
 .deck-card b, .deck-card small { padding: 0 .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .deck-card:has(:checked) { background: color-mix(in srgb, var(--c1) 45%, var(--raised)); box-shadow: 0 0 0 2px var(--text); }
 .deck-card:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; }
 .done { display: grid; justify-items: center; gap: 1rem; padding-top: 8vh; text-align: center; }
-.art.round { width: 180px; height: 180px; border-radius: 40px; background-size: 150%; }
+.art.round { width: 180px; height: 180px; border-radius: 40px; }
 .counting header { display: none; }
 .counting { --nav-h: 0px !important; }
 .counter { display: grid; grid-template-rows: 1fr auto 1fr; height: 100dvh; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); user-select: none; -webkit-user-select: none; touch-action: manipulation; -webkit-touch-callout: none; }
 .side { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: min(1.2vh, .6rem); padding: .6rem 1rem; overflow: hidden; min-height: 0; background: linear-gradient(140deg, color-mix(in srgb, var(--c1) 30%, var(--crust)), color-mix(in srgb, var(--c2) 22%, var(--crust))); }
-.side .bg { position: absolute; inset: -20px; background: center 22% / cover no-repeat; opacity: .22; filter: blur(5px); }
+/* the legend's art, sharp, cropped as .art is, behind the score; on a wide screen it fades out to the sides */
+.side .bg { position: absolute; inset: 0; container-type: size; pointer-events: none; }
+.side .bg i { position: absolute; top: 0; bottom: 0; left: 50%; width: min(100cqw, 120cqh); translate: -50% 0; background: 70% 9% / 167% auto no-repeat; opacity: .55;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+.side .bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--crust) 30%, transparent), color-mix(in srgb, var(--crust) 70%, transparent) 70%); }
+.side .total, .side .who { text-shadow: 0 2px 16px #000c; }
 .side > *:not(.bg) { position: relative; }
 .side .who { display: flex; align-items: center; gap: .5rem; font-weight: 600; max-width: 100%; }
 .side .who span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
