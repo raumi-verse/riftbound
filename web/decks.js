@@ -116,20 +116,24 @@ function listHtml(list, arts = listMode === "arts") {
   // "have" only once there is a collection; against the copies of the whole deck (chosen champion included)
   const tracking = STORE.all("coll").length > 0, need = new Map();
   for (const c of [d.legend, d.champion, ...d.main, ...d.battlefields, ...d.runes].filter(Boolean)) need.set(c.id, (need.get(c.id) || 0) + 1);
-  const group = (cards) => {
+  // copies grouped by card and printing: [[card, n, printing id]]
+  const inOrder = (copies) => {
     const m = new Map();
-    for (const c of cards) m.set(c, (m.get(c) || 0) + 1);
-    return [...m].sort(([a], [b]) => (a.energy ?? 99) - (b.energy ?? 99) || a.name.localeCompare(b.name));
+    for (const [c, p] of copies) { const e = m.get(p) || [c, 0, p]; e[1]++; m.set(p, e); }
+    return [...m.values()];
   };
-  const row = ([c, n]) => {
+  const group = (copies) => inOrder(copies).sort(([a, , x], [b, , y]) => (a.energy ?? 99) - (b.energy ?? 99) || a.name.localeCompare(b.name) || (x === a.id ? -1 : y === b.id ? 1 : x.localeCompare(y)));
+  const banned = (c) => (c.banned ? ` <span class="errata-b banned-b" title="Banned since ${esc(c.banned.slice(0, 10))}">banned</span>` : "");
+  const row = ([c, n, p]) => {
     const have = c.printings.reduce((s, p) => s + COLL.n(p.id), 0), want = need.get(c.id) || n;
     return `<li><span class="n">${n}</span>${c.energy != null && !["Legend", "Battlefield", "Rune"].includes(c.type) ? `<img class="ic" src="icons/${c.energy}.svg" alt="${c.energy}">` : `<span class="ic"></span>`}
-      <a href="./#${encodeURIComponent(`id=${c.id}`)}" data-img="${esc(cardImg(c) || "")}">${esc(c.name)}</a>${domainIcons(c)}${c.errata ? ` <button type="button" class="errata-b" data-card="${esc(c.id)}" title="Errata: ${esc(c.errata)}">errata</button>` : ""}${rulingsOf(c.id).length ? ` <button type="button" class="errata-b ruled" data-card="${esc(c.id)}" title="Your rulings">§ ${rulingsOf(c.id).length}</button>` : ""}${tracking && have < want ? ` <small class="miss" title="the deck needs ${want}, you have ${have}">have ${have}</small>` : ""}</li>`;
+      <a href="./#${encodeURIComponent(`id=${c.id}`)}" data-img="${esc(printImg(c, p) || cardImg(c) || "")}">${esc(c.name)}</a>${p !== c.id ? ` <small class="pr">${esc(p)}</small>` : ""}${domainIcons(c)}${banned(c)}${c.errata ? ` <button type="button" class="errata-b" data-card="${esc(c.id)}" title="Errata: ${esc(c.errata)}">errata</button>` : ""}${rulingsOf(c.id).length ? ` <button type="button" class="errata-b ruled" data-card="${esc(c.id)}" title="Your rulings">§ ${rulingsOf(c.id).length}</button>` : ""}${tracking && have < want ? ` <small class="miss" title="the deck needs ${want}, you have ${have}">have ${have}</small>` : ""}</li>`;
   };
-  const art = ([c, n]) => {
+  const art = ([c, n, p]) => {
     const have = c.printings.reduce((s, p) => s + COLL.n(p.id), 0), want = need.get(c.id) || n;
-    return `<a class="art-item" href="./#${encodeURIComponent(`id=${c.id}`)}" title="${esc(c.name)}">${cardPic(c)}<span class="n">${n}</span>${tracking && have < want ? `<span class="miss" title="you have ${have}">have ${have}</span>` : ""}</a>`;
+    return `<a class="art-item" href="./#${encodeURIComponent(`id=${c.id}`)}" title="${esc(`${c.name}${p !== c.id ? ` · ${p}` : ""}`)}">${cardPic(c, { img: printImg(c, p) || cardImg(c) })}<span class="n">${n}</span>${c.banned ? `<span class="miss">banned</span>` : ""}${tracking && have < want ? `<span class="miss" title="you have ${have}">have ${have}</span>` : ""}</a>`;
   };
+  const k = deckCopies(d);
   const sec = (title, cards) => {
     if (!cards.length) return "";
     const rows = group(cards);
@@ -137,16 +141,16 @@ function listHtml(list, arts = listMode === "arts") {
       : `<div class="dsec"><h3>${title} <small>${cards.length}</small></h3><ul class="cards">${rows.map(row).join("")}</ul></div>`;
   };
   const mainCards = d.champion ? [d.champion, ...d.main] : d.main;
+  const ofType = (t) => k.main.filter(([c]) => c.type === t || (t === "Unit" && !TYPE_ORDER_DECK.includes(c.type)));
   const ok = d.problems.length ? `<ul class="problems">${d.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : `<p class="legal-ok">✓ ${mainCards.length}</p>`;
   // the pictures: the main deck in curve order, then what sits beside it on the table
   if (arts) {
-    const inOrder = (cards) => { const m = new Map(); for (const c of cards) m.set(c, (m.get(c) || 0) + 1); return [...m]; };
     const block = (title, cards, sorted = true) => cards.length ? `<div class="dsec wide"><h3>${title} <small>${cards.length}</small></h3><div class="deck-arts">${(sorted ? group(cards) : inOrder(cards)).map(art).join("")}</div></div>` : "";
-    return `${block("Deck", d.main)}${block("Legend, champion, battlefields and runes", [d.legend, d.champion, ...d.battlefields, ...d.runes].filter(Boolean), false)}${block("Sideboard", d.side || [])}${ok}`;
+    return `${block("Deck", k.main)}${block("Legend, champion, battlefields and runes", [...k.legend, ...k.champion, ...k.battlefields, ...k.runes], false)}${block("Sideboard", k.side)}${ok}`;
   }
-  return `${sec("Legend", d.legend ? [d.legend] : [])}${sec("Chosen champion", d.champion ? [d.champion] : [])}
-    ${TYPE_ORDER_DECK.map((t) => sec(t + "s", d.main.filter((c) => c.type === t || (t === "Unit" && !TYPE_ORDER_DECK.includes(c.type))))).join("")}
-    ${sec("Battlefields", d.battlefields)}${sec("Runes", d.runes)}${sec("Sideboard", d.side || [])}
+  return `${sec("Legend", k.legend)}${sec("Chosen champion", k.champion)}
+    ${TYPE_ORDER_DECK.map((t) => sec(t + "s", ofType(t))).join("")}
+    ${sec("Battlefields", k.battlefields)}${sec("Runes", k.runes)}${sec("Sideboard", k.side)}
     ${ok}`;
 }
 

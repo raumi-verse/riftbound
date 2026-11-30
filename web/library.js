@@ -30,7 +30,7 @@ const LIB = {
     const list = deckText(parsed);
     let code = "";
     try { code = parsed.legend ? encodeDeckCode(parsed) : ""; } catch { /* a card no code can hold */ }
-    const ids = [parsed.legend, parsed.champion, ...parsed.main, ...parsed.battlefields, ...parsed.runes].filter(Boolean).map((c) => c.id).join(" ");
+    const k = deckCopies(parsed), ids = [...k.legend, ...k.champion, ...k.main, ...k.battlefields, ...k.runes].map(([, p]) => p).join(" ");
     const now = new Date().toISOString();
     let deck = deckId && LIB.deck(deckId);
     if (deck) {

@@ -76,3 +76,23 @@ test("a legal deck saves as a version, and comes back as a draft", () => {
   assert.equal(v, id);
   assert.equal(LIB.versions(id).length, 2);
 });
+
+test("printings: copies move into an alt art and back, and save with it", () => {
+  const rune = named("Fury Rune");
+  let d = DRAFT.fresh(jinx.id);
+  const alt = DRAFT.artPrints(rune).find((p) => p.id !== rune.id);
+  assert.ok(alt && alt.img !== DRAFT.artPrints(rune)[0].img, "another picture");
+  d = DRAFT.moveArt(DRAFT.moveArt(d, rune.id, alt.id, 1), rune.id, alt.id, 1);
+  assert.equal(DRAFT.artN(d, rune.id, alt.id), 2);
+  assert.equal(DRAFT.artN(d, rune.id, rune.id), 4);
+  assert.match(DRAFT.text(d), new RegExp(`^2 Fury Rune \\(${alt.id}\\)$`, "m"));
+  // fewer copies: the card's own printing goes first
+  for (let i = 0; i < 5; i++) d = DRAFT.add(d, rune, -1);
+  assert.equal(DRAFT.n(d, rune.id), 1);
+  assert.equal(DRAFT.artN(d, rune.id, alt.id), 1);
+  d = DRAFT.add(d, rune, 5);
+  d = { ...d, legendArt: DRAFT.artPrints(jinx)[1]?.id || null };
+  const deck = DRAFT.save("new-x", d), again = DRAFT.ofDeck(deck);
+  assert.deepEqual(plain(again.arts), plain(d.arts));
+  assert.equal(again.legendArt, d.legendArt);
+});

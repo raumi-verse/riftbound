@@ -1,5 +1,6 @@
 "use strict";
-// A deck being built: store records ("draft", deck id or "new-…") {legend, champion, cards: {card id: n}, name, from},
+// A deck being built: store records ("draft", deck id or "new-…") {legend, champion, cards: {card id: n},
+// arts: {card id: {printing id: n}} (the copies in another printing than the card's own), name, from},
 // synced so the build goes on on another device. cards holds everything but the legend: the main deck (the chosen
 // champion's copies too), battlefields and runes; champion says which card is the chosen champion. from: the deck
 // version it started from. Saving makes a deck version (LIB.save). No DOM (test/ runs it in node).
@@ -16,7 +17,7 @@ const DRAFT = {
   fresh(legendId) {
     const l = CARD_BY_ID.get(legendId), cards = {}, doms = l?.domains || [];
     doms.forEach((d) => { const r = RUNE_OF.get(d); if (r) cards[r.id] = (cards[r.id] || 0) + (doms.length === 1 ? 12 : 6); });
-    return { legend: legendId, champion: null, cards, name: "", from: null };
+    return { legend: legendId, champion: null, cards, arts: {}, name: "", from: null };
   },
   // a deck's current version, to change
   ofDeck(deckId) {
@@ -24,7 +25,8 @@ const DRAFT = {
     if (!r?.legend) return { ...DRAFT.fresh(deck?.legend), name: deck?.name || "", from: v?.id || null };
     const cards = {};
     for (const c of [r.champion, ...r.main, ...r.battlefields, ...r.runes].filter(Boolean)) cards[c.id] = (cards[c.id] || 0) + 1;
-    return { legend: r.legend.id, champion: r.champion?.id || null, cards, name: deck.name, from: v.id };
+    const { [r.legend.id]: legendArt, ...arts } = r.arts;
+    return { legend: r.legend.id, legendArt: legendArt ? Object.keys(legendArt)[0] : null, champion: r.champion?.id || null, cards, arts, name: deck.name, from: v.id };
   },
 
   n: (d, id) => d.cards[id] || 0,
@@ -44,17 +46,50 @@ const DRAFT = {
     if (delta < 0 && n + delta < 0) return d;
     const cards = { ...d.cards, [card.id]: n + delta };
     if (!cards[card.id]) delete cards[card.id];
+    // fewer copies: the card's own printing goes first, then the other printings, last named first
+    let arts = d.arts || {};
+    const mine = { ...(arts[card.id] || {}) };
+    for (let over = DRAFT.altN(d, card.id) - (cards[card.id] || 0); over > 0;) {
+      const p = Object.keys(mine).pop(), cut = Math.min(over, mine[p]);
+      mine[p] -= cut; over -= cut;
+      if (!mine[p]) delete mine[p];
+    }
+    arts = { ...arts, [card.id]: mine };
+    if (!Object.keys(mine).length) delete arts[card.id];
     let champion = d.champion;
     if (champion && !cards[champion]) champion = null;
     if (!champion) champion = Object.keys(cards).find((id) => DRAFT.canChampion(d, CARD_BY_ID.get(id))) || null;
-    return { ...d, cards, champion };
+    return { ...d, cards, arts, champion };
+  },
+  // copies in other printings than the card's own
+  altN: (d, id) => Object.values(d.arts?.[id] || {}).reduce((s, n) => s + n, 0),
+  artN: (d, id, print) => (print === id ? DRAFT.n(d, id) - DRAFT.altN(d, id) : d.arts?.[id]?.[print] || 0),
+  // one copy into (delta 1) or out of (-1) a printing, from or to the card's own printing; -> the same draft if it can't
+  moveArt(d, id, print, delta) {
+    const c = CARD_BY_ID.get(id);
+    if (!c || print === id || !c.printings.some((p) => p.id === print)) return d;
+    const have = DRAFT.artN(d, id, print);
+    if (delta > 0 && DRAFT.artN(d, id, id) < delta) return d;
+    if (delta < 0 && have + delta < 0) return d;
+    const mine = { ...(d.arts?.[id] || {}), [print]: have + delta };
+    if (!mine[print]) delete mine[print];
+    const arts = { ...(d.arts || {}), [id]: mine };
+    if (!Object.keys(mine).length) delete arts[id];
+    return { ...d, arts };
+  },
+  // the printings worth choosing between: the card's own, then one of each other picture
+  artPrints(card) {
+    const own = card.printings.find((p) => p.id === card.id) || card.printings[0], seen = new Set([own?.img]);
+    return [own, ...card.printings.filter((p) => p.img && !seen.has(p.img) && seen.add(p.img))].filter(Boolean);
   },
   canChampion: (d, c) => !!c && c.supertype === "Champion" && c.type !== "Legend" && c.champion === CARD_BY_ID.get(d.legend)?.champion,
   choose: (d, id) => (DRAFT.canChampion(d, CARD_BY_ID.get(id)) && d.cards[id] ? { ...d, champion: id } : d),
 
   // the draft as readDeck's deck: {legend, champion, main, battlefields, runes, side}
   deck(d) {
-    const out = { legend: CARD_BY_ID.get(d.legend) || null, champion: null, main: [], battlefields: [], runes: [], side: [], problems: [] };
+    const arts = { ...(d.arts || {}) };
+    if (d.legendArt) arts[d.legend] = { [d.legendArt]: 1 };
+    const out = { legend: CARD_BY_ID.get(d.legend) || null, champion: null, main: [], battlefields: [], runes: [], side: [], arts, sideArts: {}, problems: [] };
     for (const [id, n] of Object.entries(d.cards)) {
       const c = CARD_BY_ID.get(id);
       if (!c) continue;

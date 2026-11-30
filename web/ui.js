@@ -16,7 +16,9 @@ const cardImg = (c) => c && (c.printings.find((p) => p.id === c.id)?.img || c.pr
 const cardPic = (c, { img = cardImg(c), cls = "" } = {}) => `<span class="pic${c?.landscape ? " land" : ""}${cls ? ` ${cls}` : ""}" style="${domainStyle(c)}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" draggable="false">` : ""}</span>`;
 // a deck's picture: its cover (any printing of any card, deck.cover) or else its legend. -> {card, img}
 function deckCover(deck) {
-  const id = deck?.cover && String(deck.cover).toUpperCase();
+  // the cover chosen, else the legend in the printing the deck has it in (the first of a version's ids)
+  const own = !deck?.cover && deck?.version && typeof LIB !== "undefined" && LIB.version(deck.version)?.ids?.split(" ")[0];
+  const id = (deck?.cover || own) && String(deck.cover || own).toUpperCase();
   const hit = id && (typeof PRINTS !== "undefined" ? PRINTS.get(id) : CARDS.flatMap((c) => c.printings.map((p) => ({ card: c, p }))).find((x) => x.p.id.toUpperCase() === id));
   const card = hit?.card || (deck?.legend && CARDS.find((c) => c.id === deck.legend)) || null;
   return { card, img: hit?.p.img || cardImg(card) };

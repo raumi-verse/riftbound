@@ -110,3 +110,33 @@ test("a game: points by kind, undo, turns, winner, best of 3", () => {
   assert.equal(GAME.next(g3, "win", "m3"), null);
   assert.equal(GAME.next(GAME.start({ deck, bo: 1 }), "win", "x"), null);
 });
+
+test("printings: alt art copies survive a list, a deck code and a version", () => {
+  const readDeck = G("readDeck"), deckText = G("deckText"), encodeDeckCode = G("encodeDeckCode");
+  const list = "Legend:\n1 Jinx, Loose Cannon (OGN-301)\nChampion:\n1 Jinx, Demolitionist\nMainDeck:\n2 Jinx, Demolitionist\n3 Blazing Scorcher\nRunes:\n4 Fury Rune\n2 Fury Rune (OGN-007a)\n6 Chaos Rune";
+  const d = readDeck(list);
+  assert.deepEqual(plain(d.arts), { "OGN-251": { "OGN-301": 1 }, "OGN-007": { "OGN-007a": 2 } });
+  assert.equal(d.runes.length, 12);
+  const text = deckText(d);
+  assert.match(text, /^1 Jinx, Loose Cannon \(OGN-301\)$/m);
+  assert.match(text, /^4 Fury Rune\n2 Fury Rune \(OGN-007a\)$/m);
+  assert.deepEqual(plain(readDeck(text).arts), plain(d.arts));
+  // through a Piltover deck code and back
+  const back = readDeck(encodeDeckCode(d));
+  assert.deepEqual(plain(back.arts), plain(d.arts));
+  const lines = (t) => t.split("\n").sort();
+  assert.deepEqual(lines(deckText(back)), lines(text));
+  // a version keeps the printing of each copy
+  const v = LIB.version(LIB.deck(LIB.save(null, list).deck).version);
+  const ids = v.ids.split(" ");
+  assert.equal(ids[0], "OGN-301");
+  assert.equal(ids.filter((x) => x === "OGN-007a").length, 2);
+  assert.ok(diffLists(base, list).length === 0, "the same cards by name");
+});
+
+test("a banned card is named as banned", () => {
+  const readDeck = G("readDeck"), CARDS = G("CARDS");
+  const b = CARDS.find((c) => c.banned && c.type !== "Legend" && c.domains.every((x) => ["Fury", "Chaos"].includes(x)));
+  const d = readDeck(`${base}\n1 ${b.name}`.replace("Runes:", `MainDeck:\n1 ${b.name}\nRunes:`));
+  assert.ok(d.problems.includes(`${b.name} is banned`), d.problems.join("; "));
+});
