@@ -26,7 +26,7 @@ function go() {
 // ---------- the list ----------
 
 function deckTile(d) {
-  const legend = CARD_BY_ID.get(d.legend), ms = LIB.matches(d.id), r = record(ms), v = d.version && LIB.version(d.version);
+  const legend = CARD_BY_ID.get(d.legend), ms = LIB.matches(d.id), r = record(seriesOf(ms)), v = d.version && LIB.version(d.version);
   const miss = v ? missing(v.list).reduce((n, x) => n + x.need - x.have, 0) : 0;
   return `<a class="deck-tile" href="#d/${esc(d.id)}" data-deck="${esc(d.id)}" style="${domainStyle(legend)}">
     ${coverPic(d)}
@@ -58,7 +58,7 @@ function compareSheet(deckId, bId, aId) {
   const draw = () => {
     const a = LIB.version(f.a.value), b = LIB.version(f.b.value), diff = a && b ? diffDecks(a.list, b.list) : [];
     const groups = [["In", diff.filter((x) => x.delta > 0)], ["Out", diff.filter((x) => x.delta < 0)], ["Other art", diff.filter(artOnly)]].filter(([, l]) => l.length);
-    const ra = a && record(LIB.matches(deckId).filter((m) => m.deckver === a.id)), rb = b && record(LIB.matches(deckId).filter((m) => m.deckver === b.id));
+    const ofV = (v) => v && record(seriesOf(LIB.matches(deckId)).filter((m) => m.deckver === v.id)), ra = ofV(a), rb = ofV(b);
     const sum = (l) => l.reduce((s, x) => s + Math.abs(x.delta), 0);
     const head = `<p class="cmp-sum">${groups.map(([t, l]) => `<span class="dchip ${t === "In" ? "add" : t === "Out" ? "rem" : "art"}"><b>${t === "Other art" ? l.length : sum(l)}</b>${t.toLowerCase()}</span>`).join("")}
       ${ra?.n || rb?.n ? `<small>v${a.n} ${recordText(ra)}${ra.n ? ` ${pct(ra.pct)}` : ""} → v${b.n} ${recordText(rb)}${rb.n ? ` ${pct(rb.pct)}` : ""}</small>` : ""}</p>`;
@@ -135,16 +135,26 @@ function matchTable(ms, withDeck = false) {
   if (!ms.length) return `<p class="note">No games${withDeck ? "" : " with these filters"}.</p>`;
   const vers = new Map();
   const vn = (id) => { if (!id) return ""; if (!vers.has(id)) vers.set(id, LIB.version(id)?.n); return vers.get(id) ? `v${vers.get(id)}` : ""; };
-  return `<ul class="games">${ms.map((m) => {
+  const game = (m, inSeries) => {
     const opp = cardOf(m.oppLegend);
-    const about = [withDeck ? LIB.deck(m.deck)?.name || (m.deck ? "deleted deck" : "no deck") : vn(m.deckver), day(m.date), m.game ? `game ${m.game}` : "", m.first == null ? "" : m.first ? "went first" : "went second", m.event, m.source === "tts" ? "TTS" : ""].filter(Boolean);
+    const about = [inSeries ? "" : withDeck ? LIB.deck(m.deck)?.name || (m.deck ? "deleted deck" : "no deck") : vn(m.deckver), inSeries ? "" : day(m.date), m.game ? `game ${m.game}` : "", m.first == null ? "" : m.first ? "went first" : "went second", m.event, m.source === "tts" ? "TTS" : ""].filter(Boolean);
     const score = m.me || m.opp ? `${scoreOf(m.me)}–${scoreOf(m.opp)}` : "";
     return `<li><button type="button" class="list-row ${esc(m.result || "")}" data-m="${esc(m.id)}">
-      ${cardPic(opp)}
-      <span class="txt"><b>${opp ? esc(opp.name) : "Unknown legend"}${m.oppName ? ` <small>${esc(m.oppName)}</small>` : ""}</b><small>${esc(about.join(" · "))}</small>
+      ${inSeries ? "" : cardPic(opp)}
+      <span class="txt"><b>${inSeries ? `Game ${m.game || "?"}` : opp ? esc(opp.name) : "Unknown legend"}${m.oppName && !inSeries ? ` <small>${esc(m.oppName)}</small>` : ""}</b><small>${esc(about.filter((x) => !inSeries || !/^game /.test(x)).join(" · "))}</small>
         ${m.needsNotes || (m.tags || []).length || m.notes ? `<span class="notes">${m.needsNotes ? `<span class="todo">write notes</span> ` : ""}${(m.tags || []).map((t) => `<span class="chip">${esc(t)}</span>`).join(" ")} ${esc((m.notes || "").slice(0, 90))}${(m.notes || "").length > 90 ? "…" : ""}</span>` : ""}</span>
       <span class="res" title="${["me", "opp"].map((w) => `${w === "me" ? "me" : "opponent"}: ${KINDS.map((k) => `${m[w]?.[k] || 0} ${k}`).join(", ")}`).join("\n")}"><b>${esc(m.result || "?")}</b><small>${score}</small></span></button></li>`;
-  }).join("")}</ul>`;
+  };
+  // a best of 3: one row for the series, its games under it
+  const series = (s) => {
+    const opp = cardOf(s.oppLegend);
+    const about = [withDeck ? LIB.deck(s.deck)?.name || (s.deck ? "deleted deck" : "no deck") : vn(s.deckver), day(s.date), `best of 3`, s.event, s.source === "tts" ? "TTS" : ""].filter(Boolean);
+    return `<li class="series"><div class="list-row ${esc(s.result)}">${cardPic(opp)}
+      <span class="txt"><b>${opp ? esc(opp.name) : "Unknown legend"}${s.oppName ? ` <small>${esc(s.oppName)}</small>` : ""}</b><small>${esc(about.join(" · "))}</small>${s.needsNotes ? `<span class="notes"><span class="todo">write notes</span></span>` : ""}</span>
+      <span class="res"><b>${esc(s.result)}</b><small>${s.wins.me}–${s.wins.opp}</small></span></div>
+      <ul class="games sub">${s.games.map((m) => game(m, true)).join("")}</ul></li>`;
+  };
+  return `<ul class="games">${seriesOf(ms).map((u) => (u.series ? series(u) : game(u, false))).join("")}</ul>`;
 }
 main.addEventListener("click", (e) => {
   const tr = e.target.closest("[data-m]");
@@ -209,7 +219,8 @@ function deckView(id, verId) {
   document.title = `${d.name} · Riftbound decks`;
   const ms = all.filter((m) => (!filters.ver || m.deckver === filters.ver) && (!filters.opp || cardIdOf(m.oppLegend) === filters.opp)
     && (filters.first === "" || String(m.first) === filters.first) && (!filters.tag || (m.tags || []).includes(filters.tag)));
-  const r = record(all);
+  // a best of 3 counts once (seriesOf); going first or second is a game's
+  const matches = seriesOf(all), r = record(matches), rg = record(all), bo3 = matches.some((m) => m.series);
   const statRows = (rows, label) => rows.map((x) => `<tr><td>${label(x.key)}</td><td class="n">${recordText(x)}</td><td class="n">${pct(x.pct)}</td></tr>`).join("");
   const tags = [...new Set(all.flatMap((m) => m.tags || []))].sort();
   const opps = [...new Set(all.map((m) => cardIdOf(m.oppLegend)).filter(Boolean))];
@@ -237,7 +248,7 @@ function deckView(id, verId) {
       <button type="button" class="cover-b" id="cover" title="Cover card">${coverPic(d, "legend")}</button>
       <div class="grow">
         <input class="title" id="name" value="${esc(d.name)}" aria-label="Deck name">
-        <p class="sub">${esc(legend?.name || "no legend")} · ${recordText(r)}${r.n ? ` · ${pct(r.pct)}` : ""}</p>
+        <p class="sub">${esc(legend?.name || "no legend")} · ${recordText(r)}${r.n ? ` · ${pct(r.pct)}` : ""}${bo3 ? ` · games ${recordText(rg)}` : ""}</p>
         <div class="tags">${d.status === "pinned" ? `<span class="chip">★ Pinned</span>` : d.status === "archived" ? `<span class="chip">Archived</span>` : ""}${tagChips(d.tags || [])}</div>
       </div>
     </div>
@@ -257,7 +268,7 @@ function deckView(id, verId) {
       <section>
         <h2>Versions</h2>
         <ol class="versions" reversed>${versions.slice().reverse().map((v, i, arr) => {
-          const prev = arr[i + 1], diff = prev ? diffDecks(prev.list, v.list) : [], vr = record(all.filter((m) => m.deckver === v.id));
+          const prev = arr[i + 1], diff = prev ? diffDecks(prev.list, v.list) : [], vr = record(matches.filter((m) => m.deckver === v.id));
           return `<li class="${v.id === shown?.id ? "on" : ""}"><div class="vhead"><a href="#d/${esc(id)}/${esc(v.id)}">v${v.n}</a> <small>${day(v.created)}${vr.n ? ` · ${recordText(vr)} ${pct(vr.pct)}` : ""}</small>
             ${prev ? `<button type="button" class="btn text small" data-cmp="${esc(v.id)}" title="v${v.n} against v${prev.n}, as a list or as pictures">Compare</button>` : ""}</div>
             <div class="diff">${prev ? diffChips(diff, 8) || "<small>same list</small>" : "<small>first version</small>"}</div></li>`;
@@ -266,10 +277,11 @@ function deckView(id, verId) {
       <section>
         ${r.n ? `<h2>Record</h2>` : ""}
         ${r.n ? `<table class="gf-table rec"><tbody>
-          <tr class="cur"><th>All games</th><td class="n">${recordText(r)}</td><td class="n">${pct(r.pct)}</td></tr>
+          <tr class="cur"><th>${bo3 ? "Matches" : "All games"}</th><td class="n">${recordText(r)}</td><td class="n">${pct(r.pct)}</td></tr>
+          ${bo3 ? `<tr><td>Games</td><td class="n">${recordText(rg)}</td><td class="n">${pct(rg.pct)}</td></tr>` : ""}
           ${statRows(recordBy(all.filter((m) => m.first != null), (m) => m.first), (k) => (k ? "Going first" : "Going second"))}
-          <tr><th colspan="3">By version</th></tr>${statRows(recordBy(all, (m) => m.deckver), (k) => `v${LIB.version(k)?.n ?? "?"}`)}
-          <tr><th colspan="3">Against</th></tr>${statRows(recordBy(all, (m) => cardIdOf(m.oppLegend) || ""), (k) => esc(legendName(k)))}
+          <tr><th colspan="3">By version</th></tr>${statRows(recordBy(matches, (m) => m.deckver), (k) => `v${LIB.version(k)?.n ?? "?"}`)}
+          <tr><th colspan="3">Against</th></tr>${statRows(recordBy(matches, (m) => cardIdOf(m.oppLegend) || ""), (k) => esc(legendName(k)))}
         </tbody></table>` : ""}
         <h2>Games</h2>
         ${all.length ? `<div class="row filters">

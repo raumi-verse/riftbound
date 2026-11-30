@@ -236,7 +236,7 @@ class DB:
 # The only server code that knows the page's records: decks (deck), their versions (deckver) and games (match).
 
 TTS_MATCH_FIELDS = {"deck", "deckver", "result", "first", "me", "opp", "log", "turns", "oppLegend", "oppName", "oppList",
-                    "date", "event", "game", "color", "table"}
+                    "date", "event", "game", "series", "color", "table"}
 
 
 def live(db, user, kind):

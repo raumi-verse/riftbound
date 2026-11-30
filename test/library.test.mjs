@@ -149,3 +149,31 @@ test("diffDecks: copies by card, and a changed art with no change in count", () 
   assert.deepEqual(d, [["Get Excited!", 0, 2, { "OGN-008": 2 }], ["Blazing Scorcher", 3, 1, {}], ["Fury Rune", 6, 6, { "OGN-007a": 2 }]]);
   assert.deepEqual(plain(diffDecks(a, a)), []);
 });
+
+test("seriesOf: a best of 3 is one match, by series id or by game numbers", () => {
+  const seriesOf = G("seriesOf");
+  const at = (h) => new Date(Date.UTC(2026, 10, 1, h)).toISOString();
+  const ms = [
+    { id: "a", deck: "d", oppLegend: "OGN-251", game: 1, result: "loss", date: at(10) },
+    { id: "b", deck: "d", oppLegend: "OGN-251", game: 2, result: "win", date: at(11) },
+    { id: "c", deck: "d", oppLegend: "OGN-251", game: 3, result: "win", date: at(12) },
+    { id: "x", deck: "d", oppLegend: "OGN-251", result: "loss", date: at(13) }, // a best of 1
+    { id: "p", deck: "d", oppLegend: "OGN-001", series: "s1", game: 1, result: "loss", date: at(14) },
+    { id: "q", deck: "d", oppLegend: "OGN-001", series: "s1", game: 2, result: "loss", date: at(15) },
+    { id: "z", deck: "d", oppLegend: "OGN-251", game: 2, result: "win", date: at(20) }, // too late for the first series
+  ];
+  const u = plain(seriesOf(ms));
+  assert.deepEqual(u.map((x) => [x.id, x.series ? x.games.map((g) => g.id).join("") : "", x.result]),
+    [["z", "", "win"], ["s:p", "pq", "loss"], ["x", "", "loss"], ["s:a", "abc", "win"]]);
+  assert.deepEqual(u[3].wins, { me: 2, opp: 1 });
+  const r = record(seriesOf(ms));
+  assert.deepEqual([r.win, r.loss], [2, 2]);
+});
+
+test("a best of 3 from the Play page: every game carries the series id", () => {
+  const GAME = G("GAME");
+  const g1 = GAME.start({ deck: "d", bo: 3 }), m1 = GAME.toMatch(g1, "loss");
+  const g2 = GAME.next(g1, "loss", "m1"), m2 = GAME.toMatch(g2, "win");
+  assert.ok(m1.series && m1.series === m2.series);
+  assert.equal(GAME.toMatch(GAME.start({ deck: "d" }), "win").series, undefined);
+});

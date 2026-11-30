@@ -7,7 +7,7 @@
 //           never changed; a deck's list changes by a new version
 //   match   {deck, deckver, date, source: "app"|"tts", result: "win"|"loss"|"draw", first: true|false|null,
 //            me: {conquer, hold, extra}, opp: {…}, log: [{turn, who: "me"|"opp", kind, delta}], oppLegend: card id,
-//            oppName, oppList, event, game (1–3), tags: [], notes, needsNotes}
+//            oppName, oppList, event, game (1–3), series (id of its best of 3), tags: [], notes, needsNotes}
 
 const STATUSES = ["pinned", "active", "archived"];
 const CARD_BY_ID = new Map(CARDS.map((c) => [c.id, c]));
@@ -72,6 +72,34 @@ function record(matches) {
   r.pct = r.n ? (r.win + r.draw / 2) / r.n : null;
   return r;
 }
+// Best of 3: a series' games as one match. Games saved with the same series id (the Play page) go together; older
+// games and the table's go together by their numbers: game 2 after game 1 (then 3), same deck and opponent, within
+// 6 hours. -> newest first, a lone game as it is, a series as {id: "s:…", series: true, games (in order), result,
+// wins: {me, opp}, date (of its last game), deck, deckver, oppLegend, oppName, event, first (of game 1), source}
+function seriesOf(ms) {
+  const units = [], open = [];
+  const key = (m) => `${m.deck}|${cardIdOf(m.oppLegend) || ""}|${(m.oppName || "").toLowerCase()}`;
+  for (const m of [...ms].sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.game || 0) - (b.game || 0))) {
+    let u = m.series ? open.find((x) => x.sid === m.series) : null;
+    if (!u && !m.series && m.game > 1) {
+      u = open.findLast((x) => !x.sid && x.key === key(m) && x.games.at(-1).game === m.game - 1
+        && new Date(m.date) - new Date(x.games.at(-1).date) < 6 * 3600e3);
+    }
+    if (u) u.games.push(m);
+    else if (m.series || m.game) { u = { sid: m.series || null, key: key(m), games: [m] }; open.push(u); units.push(u); }
+    else units.push(m);
+  }
+  return units.map((u) => {
+    if (!u.games) return u;
+    if (u.games.length === 1) return u.games[0];
+    const g = u.games, wins = { me: g.filter((m) => m.result === "win").length, opp: g.filter((m) => m.result === "loss").length };
+    const last = g.at(-1);
+    return { id: `s:${g[0].id}`, series: true, games: g, wins, result: wins.me > wins.opp ? "win" : wins.opp > wins.me ? "loss" : "draw",
+      date: last.date, deck: last.deck, deckver: last.deckver, oppLegend: g[0].oppLegend, oppName: g[0].oppName, event: g[0].event,
+      first: g[0].first, source: g[0].source, needsNotes: g.some((m) => m.needsNotes) };
+  }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+}
+
 // matches split by a key, biggest first: by version, opposing legend, going first or second
 function recordBy(matches, key) {
   const by = new Map();
@@ -140,13 +168,15 @@ function missing(list) {
 const scoreOf = (side) => side ? (side.conquer || 0) + (side.hold || 0) + (side.extra || 0) : 0;
 
 // ---------- a game being played (Play page): one record, game/current ----------
-// {deck, deckver, oppLegend, oppName, event, first, target, bo, game, series: [match ids], wins: {me, opp},
+// {deck, deckver, oppLegend, oppName, event, first, target, bo, game, series: [match ids], sid (series id, the
+//  matches' series), wins: {me, opp},
 //  turn, me: {conquer, hold, extra}, opp: {…}, log: [{turn, who, kind, delta}], started}
 const GAME = {
   start(o) {
     const z = () => ({ conquer: 0, hold: 0, extra: 0 });
     return { deck: o.deck, deckver: o.deckver ?? LIB.deck(o.deck)?.version ?? null, oppLegend: o.oppLegend || null, oppName: o.oppName || "",
       event: o.event || "", first: o.first ?? null, target: o.target || 8, bo: o.bo || 1, game: o.game || 1, series: o.series || [],
+      sid: o.sid || ((o.bo || 1) > 1 ? STORE.uid() : null),
       wins: o.wins || { me: 0, opp: 0 }, turn: 1, me: z(), opp: z(), log: [], started: new Date().toISOString() };
   },
   total: (g, who) => scoreOf(g[who]),
@@ -169,7 +199,7 @@ const GAME = {
   toMatch(g, result, extra = {}) {
     return { deck: g.deck, deckver: g.deckver, date: new Date().toISOString(), source: "app", result, first: g.first,
       me: g.me, opp: g.opp, log: g.log.filter((l) => l.kind !== "turn"), turns: g.turn, oppLegend: g.oppLegend, oppName: g.oppName,
-      event: g.event, game: g.bo > 1 ? g.game : null, tags: [], notes: "", ...extra };
+      event: g.event, game: g.bo > 1 ? g.game : null, ...(g.sid ? { series: g.sid } : {}), tags: [], notes: "", ...extra };
   },
   // after a game of a best of 3: the next one (the loser goes first) or null when the series is decided
   next(g, result, matchId) {
