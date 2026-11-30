@@ -28,11 +28,13 @@ const ownCtl = (id) => {
 const haveN = (r) => r._exp ? COLL.n(r.p.id) : r.printings.reduce((n, p) => n + COLL.n(p.id), 0);
 const haveBadge = (n) => (n ? `<span class="have" title="You have ${n}">×${n}</span>` : "");
 
-// counts: each tile has − n + for the printing it shows, and what you don't have is dimmed
+// counts: each tile has − n + for the printing it shows, and what you don't have is dimmed; "deck": − n + in the
+// deck being built (builder.js)
 function gridSection(rows, counts = false) {
+  const ctl = (r) => (counts === "deck" ? BUILD.ctl(r) : counts ? ownCtl(r.p.id) : haveBadge(haveN(r)));
   return `<div class="grid">${rows.map((r, i) => {
     const src = imgSrc(r);
-    return `<button class="card${r.landscape ? " land" : ""}${counts && !COLL.n(r.p.id) ? " unowned" : ""}" data-i="${i}" data-id="${esc(r.p.id)}" title="${esc(r.name)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${esc(r.name)}">` : `<span class="noimg">${esc(r.name)}</span>`}${r.errata && !counts ? `<span class="errata-b" title="Errata: ${esc(r.errata)}">errata</span>` : ""}${r.printings.length > 1 && !r._exp ? `<span class="nprint">${r.printings.length}</span>` : ""}${counts ? ownCtl(r.p.id) : haveBadge(haveN(r))}</button>`;
+    return `<button class="card${r.landscape ? " land" : ""}${counts === true && !COLL.n(r.p.id) ? " unowned" : ""}" data-i="${i}" data-id="${esc(r.p.id)}" title="${esc(r.name)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${esc(r.name)}">` : `<span class="noimg">${esc(r.name)}</span>`}${r.errata && !counts ? `<span class="errata-b" title="Errata: ${esc(r.errata)}">errata</span>` : ""}${r.printings.length > 1 && !r._exp ? `<span class="nprint">${r.printings.length}</span>` : ""}${ctl(r)}</button>`;
   }).join("")}</div>`;
 }
 
@@ -101,7 +103,8 @@ function showCard(r, pos) {
     <div class="tx">${richText(r.text, r)}</div>
     ${r.flavour ? `<p class="flav">${esc(r.flavour)}</p>` : ""}
     <p class="tags">${r.champion ? `Champion: ${qlink(`champ="${r.champion}" group:champion`, r.champion)} · ` : ""}${r.tags.filter((t) => t !== r.champion).map((t) => qlink(`tag="${t}"`, t)).join(", ")}</p>
-    ${r.type === "Legend" ? `<p class="tags">${qlink(`for:"${r.name}" group:type`, "Everything this legend's deck may play")}</p>` : ""}
+    ${r.type === "Legend" ? `<p class="tags">${qlink(`for:"${r.name}" group:type`, "Everything this legend's deck may play")} · <a href="./?build=new&legend=${esc(r.id)}">Build a deck</a></p>` : ""}
+    ${window.BUILD?.on && r.type !== "Legend" ? `<p class="in-deck">In the deck ${BUILD.ctl(r)}</p>` : ""}
     <div class="rulings" data-rulings="${esc(r.id)}">${rulingsHtml(r)}</div>
     <div class="rulings" data-site="${esc(r.id)}"></div>
     ${sameChampion(r)}

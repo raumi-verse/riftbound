@@ -16,7 +16,7 @@ const COLS = [
 ];
 function listSection(rows, counts = false) {
   return `<table class="list"><thead><tr>${COLS.map(([k, l]) => `<th${k ? ` data-sort="${k}" title="click: sort by this, shift-click: add as next key"` : ""}>${l}</th>`).join("")}</tr></thead><tbody>${rows.map((r, i) => `<tr data-i="${i}" data-id="${esc(r.p.id)}">
-    <td class="nm">${counts ? ownCtl(r.p.id) : ""}${esc(r.name)}${r.role != null ? ` <small class="role">${["L", "C", "S", ""][r.role]}</small>` : ""}${r.errata ? ` <small class="errata-b" title="Errata: ${esc(r.errata)}">errata</small>` : ""}</td>
+    <td class="nm">${counts === "deck" ? BUILD.ctl(r) : counts ? ownCtl(r.p.id) : ""}${esc(r.name)}${r.role != null ? ` <small class="role">${["L", "C", "S", ""][r.role]}</small>` : ""}${r.errata ? ` <small class="errata-b" title="Errata: ${esc(r.errata)}">errata</small>` : ""}</td>
     <td>${esc(r.champion || "")}</td>
     <td>${ICONS.type(r.type)} ${esc(r.type)}${r.supertype ? ` <small>${esc(r.supertype)}</small>` : ""}</td>
     <td>${dots(r.domains)}</td>
@@ -56,7 +56,7 @@ let current = null;
 function render() {
   const q = $("#q").value;
   syncFilters(q);
-  const res = (current = run(q, view)), counts = counting(q);
+  const res = (current = run(BUILD.on ? BUILD.query(q) : q, view)), counts = BUILD.on ? "deck" : counting(q);
   document.body.toggleAttribute("data-counts", counts);
   $("#filters .cnt")?.setAttribute("aria-pressed", countsOn);
   $("#chips").innerHTML = chips(res);
@@ -307,7 +307,7 @@ STORE.on((kinds) => {
   if (!["coll", "aside", "keep"].some((k) => kinds.has(k))) return;
   loadOwned();
   // the tiles' own counts follow by themselves (cardview.js); the list isn't sorted out again while tapping + on it
-  if (counting()) return;
+  if (BUILD.on || counting()) return;
   if (/\b(ownp?|spares?|aside)[:=<>!]|is:(owned|missing|foil|chinese|french|korean|spare|playset|keep)|(sort|order):\S*(own|spare|aside)/i.test($("#q").value)) render();
   else document.querySelectorAll("#results .card").forEach((el) => {
     const r = current.sections[el.closest("[data-s]").dataset.s].rows[el.dataset.i], b = $(".have", el), n = haveN(r);

@@ -44,15 +44,15 @@ document.addEventListener("click", (e) => {
   const input = b.closest("form").elements[b.dataset.pickLegend];
   pickLegend(input.value, (id) => { input.value = id; b.innerHTML = pickFace(id); input.dispatchEvent(new Event("change", { bubbles: true })); b.focus(); });
 });
-function pickLegend(current, done) {
+function pickLegend(current, done, { title = "Opponent's legend", unknown = true } = {}) {
   const recent = [...new Set(LIB.matches().map((m) => cardIdOf(m.oppLegend)).filter((id) => CARD_BY_ID.has(id)))].slice(0, 6).map((id) => CARD_BY_ID.get(id));
   const tile = (l) => `<button type="button" class="legend-tile" data-id="${esc(l.id)}" aria-pressed="${l.id === current}"><span class="art" style="${artStyle(l)}"></span><b>${esc(l.champion || l.name)}</b><small>${esc(legendTitle(l))}</small></button>`;
-  const d = sheet({ title: "Opponent's legend", cls: "wide tall", html: `<input type="search" class="find" placeholder="Champion, title or domain" aria-label="Find a legend" autocomplete="off" spellcheck="false"><div class="legends"></div>` });
+  const d = sheet({ title, cls: "wide tall", html: `<input type="search" class="find" placeholder="Champion, title or domain" aria-label="Find a legend" autocomplete="off" spellcheck="false"><div class="legends"></div>` });
   const draw = () => {
     const words = $(".find", d).value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const hits = LEGEND_LIST.filter((l) => words.every((w) => `${l.champion} ${l.name} ${l.domains.join(" ")}`.toLowerCase().includes(w)));
     $(".legends", d).innerHTML = (words.length ? "" : `${recent.length ? `<h3>Recent</h3><div class="legend-grid">${recent.map(tile).join("")}</div>` : ""}<h3>All</h3>`)
-      + `<div class="legend-grid">${words.length ? "" : `<button type="button" class="legend-tile" data-id="" aria-pressed="${!current}"><span class="art none">?</span><b>Unknown</b><small>choose later</small></button>`}${hits.map(tile).join("")}</div>`
+      + `<div class="legend-grid">${words.length || !unknown ? "" : `<button type="button" class="legend-tile" data-id="" aria-pressed="${!current}"><span class="art none">?</span><b>Unknown</b><small>choose later</small></button>`}${hits.map(tile).join("")}</div>`
       + (hits.length ? "" : `<p class="empty">No legend like that.</p>`);
   };
   $(".find", d).oninput = draw;

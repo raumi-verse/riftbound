@@ -32,7 +32,7 @@ function deckTile(d) {
     <span class="body"><b>${esc(d.name)}</b><small>${esc(legend?.name || "no legend")}${v ? ` · v${v.n}` : ""}</small>
       <span class="rec">${recordText(r)}${r.n ? ` <small>${pct(r.pct)}</small>` : ""}${ms[0] ? ` <small>· ${day(ms[0].date)}</small>` : ""}</span>
       ${miss ? `<span class="miss" title="cards you have fewer copies of than the deck needs">${miss} missing</span>` : ""}
-      ${ms.some((m) => m.needsNotes) ? `<span class="todo" title="games from the table without notes yet">notes to write</span>` : ""}</span>
+      ${ms.some((m) => m.needsNotes) ? `<span class="todo" title="games from the table without notes yet">notes to write</span>` : ""}${DRAFT.get(d.id) ? `<span class="todo">being built</span>` : ""}</span>
     <button type="button" class="pin${d.status === "pinned" ? " on" : ""}" data-pin="${esc(d.id)}" title="${d.status === "pinned" ? "Unpin" : "Pin: your main decks, on top everywhere"}">★</button></a>`;
 }
 
@@ -41,20 +41,22 @@ function listView() {
   const decks = LIB.decks().sort((a, b) => (LIB.matches(b.id)[0]?.date || b.created || "").localeCompare(LIB.matches(a.id)[0]?.date || a.created || ""));
   const by = (s) => decks.filter((d) => d.status === s);
   const recent = LIB.matches().slice(0, 12);
+  const building = DRAFT.all().filter((x) => x.id.startsWith("new-"));
+  const draftTile = (x) => { const l = CARD_BY_ID.get(x.legend), k = DRAFT.counts(x); return `<a class="deck-tile" href="./?build=${esc(x.id)}" style="${domainStyle(l)}"><span class="art"${cardImg(l) ? ` style="background-image:url('${esc(cardImg(l))}')"` : ""}></span><span class="body"><b>${esc(x.name || l?.champion || "New deck")}</b><small>${esc(l?.name || "")}</small><span class="todo">${k.main}/40</span></span></a>`; };
   main.innerHTML = `
     <div class="head"><h1>Decks</h1><span class="grow"></span><a class="btn text" href="goldfish.html">Goldfish</a><button type="button" class="btn filled" id="new-open">＋ New deck</button></div>
-    ${!decks.length ? `<p class="empty">No decks yet. <b>New deck</b> takes a deck code or a list, e.g. from Piltover Archive.</p>` : ""}
+    ${building.length ? `<h2>Being built</h2><div class="decks">${building.map(draftTile).join("")}</div>` : ""}
     ${by("pinned").length ? `<h2>Pinned</h2><div class="decks">${by("pinned").map(deckTile).join("")}</div>` : ""}
     ${by("active").length ? `<h2>${by("pinned").length ? "Others" : "Decks"}</h2><div class="decks">${by("active").map(deckTile).join("")}</div>` : ""}
     ${by("archived").length ? `<details class="archived"><summary>Archived (${by("archived").length})</summary><div class="decks">${by("archived").map(deckTile).join("")}</div></details>` : ""}
     ${recent.length ? `<h2>Recent games</h2>${matchTable(recent, true)}` : ""}`;
   $("#new-open").onclick = () => {
-    const d = sheet({ title: "New deck", cls: "wide", html: `<form class="fields">
-      <label class="field"><span>Deck code (e.g. from Piltover Archive) or <code>2 Name</code> lines</span><textarea name="list" rows="9" class="mono" spellcheck="false" required></textarea></label>
+    const d = sheet({ title: "New deck", cls: "wide", html: `<button type="button" class="list-row build"><span class="lead" aria-hidden="true">＋</span><span><b>Build one</b></span></button><form class="fields">
+      <label class="field"><span>or paste a deck code or list</span><textarea name="list" rows="9" class="mono" spellcheck="false" required placeholder="Legend:&#10;1 Jinx, Loose Cannon&#10;MainDeck:&#10;3 Blazing Scorcher&#10;…"></textarea></label>
       <label class="field"><span>Name</span><input name="name" placeholder="the legend's name" autocomplete="off"></label>
       <div class="row end"><button class="btn filled big">Save deck</button></div></form>` });
     const form = $("form", d);
-    form.list.focus();
+    $(".build", d).onclick = () => { d.close(); pickLegend("", (id) => { if (id) location.href = `./?build=new&legend=${encodeURIComponent(id)}`; }, { title: "Legend", unknown: false }); };
     form.onsubmit = (e) => {
       e.preventDefault();
       const name = form.elements.name.value.trim(), r = LIB.save(null, form.list.value, name ? { name } : {});
@@ -162,7 +164,7 @@ function deckView(id, verId) {
     <div class="cols">
       <section>
         <h2>${shown === cur ? "List" : "Version"} ${shown ? `<small>v${shown.n} · ${day(shown.created)}</small>` : ""}
-          ${shown && shown !== cur ? `<button type="button" class="btn tonal" id="restore">Use this version again</button> <a href="#d/${esc(id)}">current</a>` : `<button type="button" class="btn tonal" id="edit">Edit</button>`}</h2>
+          ${shown && shown !== cur ? `<button type="button" class="btn tonal" id="restore">Use this version again</button> <a href="#d/${esc(id)}">current</a>` : `<a class="btn tonal" href="./?build=${esc(id)}">${DRAFT.get(id) ? "Go on building" : "Build"}</a><button type="button" class="btn text" id="edit">Edit as text</button>`}</h2>
         <form id="edit-form" hidden><textarea name="list" rows="14" class="mono" spellcheck="false">${esc(cur?.list || "")}</textarea>
           <div class="row"><button type="button" class="btn text cancel">Cancel</button><button class="btn filled">Save as new version</button></div></form>
         <div id="list">${shown ? listHtml(shown.list) : ""}</div>
@@ -241,7 +243,7 @@ peek.hidden = true;
 window.addEventListener("hashchange", go);
 // edits from another tab or device; not while typing in this one
 STORE.on((kinds) => {
-  if (!["deck", "deckver", "match", "coll", "ruling"].some((k) => kinds.has(k))) return;
+  if (!["deck", "deckver", "match", "coll", "ruling", "draft"].some((k) => kinds.has(k))) return;
   if (document.activeElement?.matches("input:not([type=radio]), textarea") && main.contains(document.activeElement)) return;
   if ($("dialog[open]")) return;
   route();

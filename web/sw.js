@@ -7,7 +7,7 @@ const KEEP_IMAGES = 1500; // card pictures, ~100 KB each (about every printing, 
 const SHELL_FILES = ["./", "index.html", "style.css", "settings.js", "cards.js", "query.js", "app.js", "manifest.webmanifest",
   "goldfish.html", "deck.js", "sim.js", "goldfish.js", "store.js", "sync.js", "account.js", "collection.js", "timeline.js", "scan.js",
   "decks.html", "decks.js", "library.js", "ui.js", "play.html", "play.js", "shell.js", "cardview.js", "cardtext.js", "rulings.js", "match.js",
-  "collection.html", "collection-page.js", "login.html", "login.js"];
+  "collection.html", "collection-page.js", "login.html", "login.js", "draft.js", "builder.js"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));

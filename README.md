@@ -139,6 +139,14 @@ Per deck: the list with what you're missing, notes, tags, the record going first
 and its games (filter by version, opponent, first/second, tag). Copy the deck code (for Piltover Archive or the table) or the
 list, or goldfish it.
 
+**Building**: **New deck → Build one** (pick the legend), **Build** on a deck, or **Build a deck** in a legend's card dialog opens
+the search page in deck mode (`?build=<deck>`): it only finds what the legend may play, every tile's − n + is the deck's count
+(3 of a card, one of each battlefield and 3 in all), and beside the results (below them on a phone) the deck: main /40,
+signatures, battlefields, the energy curve, the runes split between the legend's domains (6 and 6 to start), what the rules
+still object to and how many copies you're missing. The first champion unit of the legend's champion is the chosen champion;
+★ picks another. The build is a `draft` record, synced, so it goes on on another device; **Save** makes the deck or its next
+version, **Discard** throws it away.
+
 `play.html` counts a game: pick the deck and the opposing legend by picture, then both sides' points split into **conquer**, **hold**
 and **extra** (tap adds one, holding takes one off), turns, undo, best of 1 or 3, the opponent's half turned to face them (⇅) if the
 phone lies between you; the screen stays on. At 8 (`playTarget`) **Finish** asks for the result, tags and notes and saves the game
@@ -191,6 +199,7 @@ folding, hiding tokens/runes, domain order, the sync server, the points to win, 
 - `web/store.js`, `web/sync.js`: the records in the browser and their sync; `web/account.js`: the account button
 - `web/collection.js`: collection counts, quick entry, pasted lists; `web/scan.js`: scanning
 - `web/library.js`: decks, versions, games, records, the game being played (no DOM); `web/match.js`: the legend picker, the game sheet
+- `web/draft.js`: a deck being built and the rules' caps (no DOM); `web/builder.js`: deck mode on the search page
 - `web/cardtext.js`: symbols and rules text; `web/rulings.js`: errata, ruling notes
 - `web/ui.js`: sheets, steppers, chips, toasts; `web/shell.js`: the running game's bar; `web/cardview.js`: tiles, the card dialog
 - `web/collection.html`, `web/collection-page.js`: the Collection page; `web/login.html`, `web/login.js`: where a passkey login returns
