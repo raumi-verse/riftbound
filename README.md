@@ -45,6 +45,10 @@ energy, type, rarity, plus legend (`for:`), keyword, set, sort and grouping. It 
 | `r:showcase` | each card with a showcase printing, shown as that printing |
 | `show:printings is:alt` | every alternate-art printing |
 
+With no `sort:` the cards come in **your order**: as they're filed in the box (`fileOrder` in `web/settings.js`), or what you
+pick under **change the default…** in the sort menu or **↕** on the Collection page; it's kept with your account, and the
+Collection binder and the filing list follow it too.
+
 Click a card for its details: ←/→ step through the results, the champion's other cards are below. Hovering a
 keyword shows its reminder text.
 

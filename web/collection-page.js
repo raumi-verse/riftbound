@@ -33,7 +33,7 @@ function binder() {
   const name = $("#name").value.trim().toLowerCase();
   const from = name ? SET_LIST.flatMap((s) => BINDER.get(s)).filter((r) => r.name.toLowerCase().includes(name) || r.p.id.toLowerCase().startsWith(name)) : BINDER.get(set) || [];
   const keep = { all: () => true, owned: (r) => COLL.n(r.p.id) > 0, missing: (r) => !COLL.n(r.p.id), spares: (r) => COLL.n(r.p.id) > KEEP.limit(r) }[show] || (() => true);
-  shown = from.filter(keep);
+  shown = from.filter(keep).sort(sorter(S.defaultSort || "file", [])); // as the search sorts by default
   const what = { all: "printings", owned: "printings you have", missing: "printings missing", spares: "printings with spares" }[show];
   $("#results").innerHTML = `<section style="--w:${S.cardWidth}px"><h2>${esc(name ? `“${$("#name").value.trim()}”` : setName(set))} <small>${shown.length} ${what}</small></h2>${shown.length ? gridSection(shown, true)
     : `<p class="empty">${show === "owned" && !name ? "Nothing from this set yet. <b>Add cards</b> scans them, or tap + on a card under <b>All</b>." : "No cards here."}</p>`}</section>`;
@@ -55,6 +55,11 @@ function pick(s) {
 }
 const fromHash = () => { const s = decodeURIComponent(location.hash.slice(1)).toUpperCase(); if (s) pick(s); };
 window.addEventListener("hashchange", fromHash);
+
+const showOrder = () => { $("#order").textContent = `↕ ${orderText()}`; };
+$("#order").onclick = orderSheet;
+STORE.on((kinds) => { if (kinds.has("pref")) { showOrder(); binder(); } });
+showOrder();
 
 $("#show-form").addEventListener("change", (e) => { show = e.target.value; remember("rb-binder", show); binder(); });
 let nameTimer;

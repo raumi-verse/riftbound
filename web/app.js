@@ -96,7 +96,7 @@ let domainMode = "any"; // any: d:fury|chaos · all: d:fury,chaos · within: d<=
 
 const allKeywords = [...new Set(CARDS.flatMap(keywords))].sort();
 const legendOptions = [...LEGENDS].sort((a, b) => cmp(a.champion + a.name, b.champion + b.name));
-const SORTS = [["", "default sort"], ["energy", "energy ↑"], ["-energy", "energy ↓"], ["might", "might ↑"], ["-might", "might ↓"],
+const SORTS = [["", "default sort"], ["!order", "change the default…"], ["energy", "energy ↑"], ["-energy", "energy ↓"], ["might", "might ↑"], ["-might", "might ↓"],
   ["name", "name"], ["domain,energy", "domain"], ["rarity", "rarity"], ["set", "set & number"], ["-own", "copies you have ↓"], ["-spare", "spares ↓"]];
 // your collection: one of these terms, the select's own
 const OWN_TERMS = [["", "any cards"], ["is:owned", "cards you have"], ["is:missing", "cards you don't have"], ["-is:playset", "short of a playset"], ["is:spare", "with spares"]];
@@ -165,6 +165,7 @@ $("#filters").addEventListener("change", (e) => {
     return setQuery(writeDomains(q, v, readDomains(q, domainMode).vals), true);
   }
   if (f === "own") return setQuery(writeOwn(q, v), true);
+  if (v === "!order") { sel.value = readTerm(q, "sort")?.raw ?? ""; return orderSheet(); }
   const name = { for: "for", keyword: "kw", set: "set", sort: "sort", group: "group" }[f];
   setQuery(writeTerm(q, f, v ? `${name}:${quoteVal(v)}` : ""), true);
 });
@@ -304,7 +305,12 @@ STORE.on((kinds) => {
   });
 });
 
+// the default sort's option says what it is
+const showOrder = () => { const o = $("#filters select[data-f=sort] option[value='']"); if (o) o.textContent = S.defaultSort === "file" ? `default: ${orderText().toLowerCase()}` : "default sort"; };
+STORE.on((kinds) => { if (kinds.has("pref")) { showOrder(); render(); } });
+
 buildFilters();
+showOrder();
 // on a phone the filters start folded away, unless the Filters button opened them before
 const filtersDefault = S.showFilters === false || matchMedia("(max-width: 700px)").matches ? "off" : "on";
 if ((localStorage.getItem("rb-filters") || filtersDefault) === "off") document.body.setAttribute("data-nofilters", "");

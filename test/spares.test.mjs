@@ -117,3 +117,18 @@ test("a list saved before spares were", () => {
   assert.equal(f.done[0].id, legend);
   assert.deepEqual(plain(FILING.read(null)), { items: [], done: [] });
 });
+
+test("your own order: the default sort and the filing follow it", () => {
+  const sorter = G("sorter"), fileOrder = G("fileOrder"), orderText = G("orderText");
+  const rows = G("EXPANDED").filter((r) => r.p.set === "OGN" && !r.supertype && r.type === "Unit").slice(0, 40);
+  const ids = () => [...rows].sort(sorter("file", [])).map((r) => r.p.id);
+  assert.equal(orderText(), "Domain, rarity, energy, power, set");
+  const byDomain = ids();
+  STORE.put("pref", "order", { fileOrder: "set,num" });
+  assert.equal(fileOrder(), "set,num");
+  assert.equal(orderText(), "Set and number");
+  assert.deepEqual(ids(), [...rows].map((r) => r.p.id).sort());
+  assert.notDeepEqual(ids(), byDomain);
+  STORE.del("pref", "order");
+  assert.deepEqual(ids(), byDomain);
+});

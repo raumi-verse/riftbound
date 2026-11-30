@@ -343,8 +343,16 @@ const FILE_PILES = ["", "Legends", "Battlefields"];
 const filePile = (r) => r.type === "Battlefield" ? 2 : r.type === "Legend" || (r.supertype === "Signature" && r.champion) ? 1 : 0;
 const firstLegend = new Map();
 for (const l of [...LEGENDS].sort((a, b) => cmp(domainKey(a), domainKey(b)) || cmp(a.id, b.id))) if (!firstLegend.has(l.champion)) firstLegend.set(l.champion, l);
+// The order of the box and of the default sort: your own (a "pref" record, set on the page, synced) or settings'.
+const ORDER_KEYS = ["domain", "rarity", "energy", "might", "power", "type", "set", "num", "name", "champion"];
+const fileOrder = () => (typeof STORE !== "undefined" && STORE.get("pref", "order")?.fileOrder) || S.fileOrder || "domain,rarity,energy,power,set,num";
+// "Domain, rarity, energy" for people
+// the usual orders, and how they're called
+const ORDERS = [["domain,rarity,energy,power,set,num", "Domain, rarity, energy, power, set"], ["domain,energy,name", "Domain, energy, name"],
+  ["set,num", "Set and number"], ["rarity,domain,energy,name", "Rarity, domain, energy"], ["type,energy,name", "Type, energy, name"], ["name", "Name"]];
+const orderText = (spec = fileOrder()) => ORDERS.find(([v]) => v === spec)?.[1] || spec.split(",").join(", ").replace(/^./, (c) => c.toUpperCase());
 function fileKey(r) {
-  const pile = filePile(r), plain = (S.fileOrder || "domain,rarity,energy,power,set,num").split(",").map((k) => SORT_KEYS[k.trim()]?.(r) ?? 0);
+  const pile = filePile(r), plain = fileOrder().split(",").map((k) => SORT_KEYS[k.trim()]?.(r) ?? 0);
   const legend = pile === 1 && firstLegend.get(r.champion);
   return [pile, legend ? domainKey(legend) : [], legend ? legend.champion : "", legend && r.type !== "Legend" ? 1 : 0, ...plain, r.p.id];
 }

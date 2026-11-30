@@ -34,6 +34,28 @@ function gridSection(rows, binder = false) {
   }).join("")}</div>`;
 }
 
+// How cards are sorted when nothing else is said, and filed: a few usual orders, or your own keys. Saved for your account.
+function orderSheet() {
+  const now = fileOrder(), known = ORDERS.some(([v]) => v === now);
+  const d = sheet({ title: "Your order", html: `<form>
+    <p class="note">How cards are sorted when the search says nothing else, in the Collection binder, and the order the filing list follows. Legends with their signatures, then battlefields, come after the rest.</p>
+    <fieldset class="orders">${[...ORDERS, ["", "Your own"]].map(([v, l]) => `<label class="list-row"><input type="radio" name="o" value="${esc(v)}"${v === (known ? now : "") ? " checked" : ""}><span><b>${esc(l)}</b></span></label>`).join("")}</fieldset>
+    <label class="field own-order"${known ? " hidden" : ""}><span>Keys, first one first</span><input name="keys" class="mono" value="${esc(known ? "" : now)}" placeholder="domain,energy,name" spellcheck="false" autocomplete="off" autocapitalize="off"><small class="note">${ORDER_KEYS.join(", ")}</small></label>
+    <p class="err" hidden></p>
+    <div class="row end"><button type="button" class="btn text reset">${esc(S.fileOrder ? "As the site has it" : "Reset")}</button><button class="btn filled">Save</button></div></form>` });
+  const f = $("form", d);
+  f.addEventListener("change", () => { $(".own-order", d).hidden = f.o.value !== ""; });
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const spec = (f.o.value || f.keys.value).toLowerCase().replace(/\s+/g, "").split(",").filter(Boolean);
+    const bad = spec.filter((k) => !ORDER_KEYS.includes(k));
+    if (!spec.length || bad.length) { $(".err", d).hidden = false; $(".err", d).textContent = bad.length ? `not a key: ${bad.join(", ")}` : "which keys?"; return; }
+    STORE.put("pref", "order", { fileOrder: spec.join(",") });
+    d.close();
+  };
+  $(".reset", d).onclick = () => { STORE.del("pref", "order"); d.close(); };
+}
+
 // whether copies beyond a playset are spares
 const keepCheck = (card) => `<label class="chip-check keep"><input type="checkbox" name="keep" data-keep="${esc(card.id)}"${KEEP.all(card) ? " checked" : ""}><span>Keep every copy</span></label>`;
 const ROLE_SHORT = ["Legend", "Champion", "Signature"];

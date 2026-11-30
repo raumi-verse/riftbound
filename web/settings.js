@@ -37,9 +37,10 @@ window.SETTINGS = {
   // What the page shows when the search box is empty, e.g. "group:champion" or "-is:token".
   defaultQuery: "",
 
-  // Sort used when the query has no sort:, and the order cards are filed in after scanning. Keys: name, energy (e), might (m), power (p), type,
+  // Sort used when the query has no sort:, and in the Collection binder, and the order cards are filed in after scanning. Keys: name, energy (e), might (m), power (p), type,
   // domain, rarity, set, champion, role, num, and file: as the cards are filed in the box, by fileOrder; then the
   // legends, each followed by its signatures; then the battlefields. A leading "-" sorts that key descending.
+  // fileOrder is everyone's until they pick their own (the search's sort menu or the Collection page: "Your order").
   fileOrder: "domain,rarity,energy,power,set,num",
   defaultSort: "file",
 
