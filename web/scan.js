@@ -998,7 +998,7 @@ function initScan(onAdd, pending = () => []) {
   $s(".fixes").onclick = async () => {
     const all = (await CORRECTIONS.all()).reverse(), KIND = { printing: "wrong printing", language: "wrong language", removed: "taken off the list", twice: "counted twice", missed: "not recognised" };
     const label = (x) => (x ? `${PRINTS.get(x.id.toUpperCase())?.card.name || x.id} (${x.id}, ${VERSIONS[x.ver] || x.ver})` : "–");
-    const d = sheet({ title: "Corrections", cls: "wide", html: `<p class="note">Scans you corrected, with their picture. They stay in this browser; download them to improve the scan with.</p>
+    const d = sheet({ title: "Corrections", cls: "wide", html: `
       <div class="row"><button type="button" class="btn filled save">Download</button><button type="button" class="btn text danger-text forget">Forget them</button></div>
       <ul class="fix-list">${all.map((c) => `<li><img src="${esc(c.frame)}" alt=""><span><b>${esc(KIND[c.kind] || c.kind)}</b><small>scan: ${esc(label(c.got))}</small>${c.right ? `<small>right: ${esc(label(c.right))}</small>` : ""}</span></li>`).join("")}</ul>` });
     $(".save", d).onclick = () => {

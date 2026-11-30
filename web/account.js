@@ -40,7 +40,7 @@
       <div class="row"><button type="button" class="btn tonal sync">Sync now</button><button type="button" class="btn text out">Log out</button></div>
       <div class="pk"></div>
       <h3>Tabletop Simulator</h3>
-      <p class="note">A token lets the table load your decks and save your games here. In the game's chat: <code>rb login &lt;token&gt;</code></p>
+      <p class="note"><code>rb login &lt;token&gt;</code></p>
       <div class="tokens"><p class="note">loading…</p></div>`;
     $(".sync", dlg).onclick = () => SYNC.now();
     $(".out", dlg).onclick = async () => { await SYNC.logout(); };
@@ -54,7 +54,7 @@
     const box = dlg && $(".pk", dlg);
     if (!box || !how.passkey) return;
     box.innerHTML = `<h3>Passkey</h3>` + (me.passkey ? `<p class="note">You log in with a passkey${me.password ? " or your password" : ""}.</p>`
-      : `<p class="note">Log in with your fingerprint or face instead of the password.</p><button type="button" class="btn filled add"${SYNC.canPasskey() ? "" : " disabled"}>Add passkey</button>`);
+      : `<button type="button" class="btn filled add"${SYNC.canPasskey() ? "" : " disabled"}>Add passkey</button>`);
     const add = $(".add", box);
     if (add) add.onclick = async () => { add.disabled = true; try { await SYNC.passkeyStart({ link: true }); } catch (e) { toast(e.message); add.disabled = false; } };
   }
@@ -92,8 +92,6 @@
 
   function renderLogin(s) {
     body().innerHTML = `<div class="stack">
-      <p class="note">Logged in, your collection, decks and games sync between your devices and the Tabletop Simulator table.
-        Without it everything stays in this browser.</p>
       ${s.error ? `<p class="err">${esc(s.error)}</p>` : ""}
       <div class="pk" hidden><button type="button" class="btn filled big passkey">Continue with passkey</button></div>
       <details class="more-fields" open><summary>Password</summary><form class="login fields">

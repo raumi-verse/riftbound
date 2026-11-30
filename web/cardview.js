@@ -65,9 +65,8 @@ document.addEventListener("keydown", (e) => {
 function orderSheet() {
   const now = fileOrder(), known = ORDERS.some(([v]) => v === now);
   const d = sheet({ title: "Your order", html: `<form>
-    <p class="note">How cards are sorted when the search says nothing else, in the Collection binder, and the order the filing list follows. Legends with their signatures, then battlefields, come after the rest.</p>
     <fieldset class="orders">${[...ORDERS, ["", "Your own"]].map(([v, l]) => `<label class="list-row"><input type="radio" name="o" value="${esc(v)}"${v === (known ? now : "") ? " checked" : ""}><span><b>${esc(l)}</b></span></label>`).join("")}</fieldset>
-    <label class="field own-order"${known ? " hidden" : ""}><span>Keys, first one first</span><input name="keys" class="mono" value="${esc(known ? "" : now)}" placeholder="domain,energy,name" spellcheck="false" autocomplete="off" autocapitalize="off"><small class="note">${ORDER_KEYS.join(", ")}</small></label>
+    <label class="field own-order"${known ? " hidden" : ""}><span>Keys</span><input name="keys" class="mono" value="${esc(known ? "" : now)}" placeholder="domain,energy,name" spellcheck="false" autocomplete="off" autocapitalize="off"><small class="note">${ORDER_KEYS.join(", ")}</small></label>
     <p class="err" hidden></p>
     <div class="row end"><button type="button" class="btn text reset">${esc(S.fileOrder ? "As the site has it" : "Reset")}</button><button class="btn filled">Save</button></div></form>` });
   const f = $("form", d);

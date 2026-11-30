@@ -21,6 +21,7 @@ small { color: var(--overlay); font-size: 13px; font-weight: normal; }
 .note { color: var(--overlay); font-size: 14px; margin: .2rem 0; }
 .err, .problems { color: var(--red); }
 .problems { padding-left: 1.2rem; }
+.legal-ok { color: var(--calm); font-weight: 700; }
 .grow { flex: 1; }
 .mono { font-family: ui-monospace, monospace !important; font-size: 14px !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

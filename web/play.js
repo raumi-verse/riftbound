@@ -32,10 +32,10 @@ function setup() {
     ${decks.length ? `<fieldset class="deck-row"><legend>My deck</legend><div>${decks.map((d) => {
       const c = CARD_BY_ID.get(d.legend), r = record(LIB.matches(d.id));
       return `<label class="deck-card" style="${domainStyle(c)}"><input type="radio" name="deck" value="${esc(d.id)}"${d.id === sel ? " checked" : ""}><span class="art" style="${artStyle(c)}"></span><b>${d.status === "pinned" ? "★ " : ""}${esc(d.name)}</b><small>${recordText(r)}</small></label>`;
-    }).join("")}</div></fieldset>` : `<p class="note">No decks yet: make one on the <a href="decks.html">Decks</a> page first (a game is saved to its deck).</p>`}
+    }).join("")}</div></fieldset>` : `<a class="btn filled big" href="decks.html">＋ New deck</a>`}
     ${legendField("oppLegend", "")}
     ${seg("Who goes first", "first", [["true", "Me"], ["false", "Them"], ["", "?"]], "")}
-    <details class="more-fields"><summary>More <small>opponent, event, points, best of</small></summary><div class="fields">
+    <details class="more-fields"><summary>More</summary><div class="fields">
       <div><label class="field"><span>Opponent</span><input name="oppName" placeholder="name" value="${esc(last.oppName || "")}" autocomplete="off"></label>${fillChips("oppName", usualNames())}</div>
       <div><label class="field"><span>Event</span><input name="event" placeholder="e.g. Nexus Night" value="${esc(last.event || "")}" autocomplete="off"></label>${fillChips("event", usualEvents())}</div>
       <div class="field"><span>Points to win</span>${stepper("target", S.playTarget || 8, { min: 1, max: 30, label: "Points to win" })}</div>

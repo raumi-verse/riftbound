@@ -74,7 +74,7 @@ function matchDialog(m, done = () => {}, opts = {}) {
   const side = (who, title) => `<fieldset class="side-score"><legend>${title} <output></output></legend>${KINDS.map((k) => `<div><span>${KIND_LABEL[k]}</span>${stepper(`${who}-${k}`, m[who]?.[k] ?? 0, { max: 30, label: `${title} ${k}` })}</div>`).join("")}</fieldset>`;
   let finished = false;
   const dlg = sheet({ title: opts.title || (m.id ? "Game" : "Log a game"), cls: "match-sheet wide", onClose: () => { if (!finished) opts.cancelled?.(); }, html: `<form>
-      ${m.source === "tts" ? `<p class="note">From the Tabletop Simulator table.</p>` : ""}
+      ${m.source === "tts" ? `<p><span class="chip">TTS</span></p>` : ""}
       ${seg("Result", "result", [["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]], m.result)}
       ${legendField("oppLegend", m.oppLegend)}
       <details class="more-fields"><summary>Score <output class="sum"></output></summary><div class="scores">${side("me", "Me")}${side("opp", "Opponent")}</div></details>

@@ -51,7 +51,7 @@ function renderSplits(d, s) {
   $("#splits").innerHTML = `<div class="scroll"><table class="gf-table"><thead><tr><th>Runes</th><th class="n">Cost paid T1–T${GF.turns}</th><th class="n">vs yours</th><th class="n">Wrong domains</th></tr></thead><tbody>
     ${show.map((x) => `<tr${x.current ? ' class="cur"' : ""}><th>${Object.entries(x.split).map(([dn, k]) => `${k} ${dom(dn)}`).join(" ")}${x.current ? " <small>yours</small>" : ""}</th>
       <td class="n">${num(x.paid)}</td><td class="n">${x.current ? "" : delta(x)}</td>${cell(x.screwed)}</tr>`).join("")}</tbody></table></div>
-    <p class="note">Differences under about 0.3 are noise at ${GF.splitGames} games per split.</p>`;
+`;
 }
 
 function run(push = true) {

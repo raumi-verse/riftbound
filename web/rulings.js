@@ -167,7 +167,7 @@ function rulingsSheet(cards) {
     $(".found", d).innerHTML = (q ? "" : `<h3>In this deck</h3>`) + (hits.map((c) => {
       const n = rulingsOf(c.id).length, img = cardImg(c);
       return `<button type="button" class="list-row" data-card-rulings="${esc(c.id)}"><span class="art"${img ? ` style="background-image:url('${esc(img)}')"` : ""}></span><span class="txt"><b>${esc(c.name)}</b><small>${[c.errata && `errata: ${esc(c.errata)}`, n && `${n} ruling${n === 1 ? "" : "s"} of yours`].filter(Boolean).join(" · ") || esc(c.type)}</small></span></button>`;
-    }).join("") || `<p class="note">${q ? "No card like that." : "No errata or rulings for its cards. Search for a card to note one."}</p>`);
+    }).join("") || `<p class="note">${q ? "No card like that." : "None yet."}</p>`);
   };
   $(".find", d).oninput = draw;
   $(".found", d).onclick = (e) => { const b = e.target.closest("[data-card-rulings]"); if (b) cardRulings(RULE_CARDS.get(b.dataset.cardRulings)); };

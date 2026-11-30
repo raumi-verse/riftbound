@@ -95,9 +95,9 @@ function editCopies({ id, n, ver, guess }, onSave) {
   const { card } = PRINTS.get(id.toUpperCase());
   let to = id, counts = { [ver || ""]: n };
   const d = sheet({ title: card.name, html: `<form>
-    ${guess ? `<p class="note">${esc(id)}. How many are still to be filed; what you have stays as it is.</p>` : card.printings.length > 1 ? `<label class="field"><span>Printing</span><select name="printing">${card.printings.map((p) => `<option value="${esc(p.id)}"${p.id === id ? " selected" : ""}>${esc(p.id)}${p.kind ? ` · ${esc(p.kind)}` : ""}</option>`).join("")}</select></label>` : `<p class="note">${esc(id)}</p>`}
+    ${guess ? `<p class="note">${esc(id)}</p>` : card.printings.length > 1 ? `<label class="field"><span>Printing</span><select name="printing">${card.printings.map((p) => `<option value="${esc(p.id)}"${p.id === id ? " selected" : ""}>${esc(p.id)}${p.kind ? ` · ${esc(p.kind)}` : ""}</option>`).join("")}</select></label>` : `<p class="note">${esc(id)}</p>`}
     <div class="edit-vers"></div>
-    <div><label class="chip-check keep"><input type="checkbox" name="keep"${KEEP.all(card) ? " checked" : ""}><span>Keep every copy</span></label><p class="note">Otherwise more than ${KEEP.size(card)} are spares.</p></div>
+    <div><label class="chip-check keep"><input type="checkbox" name="keep"${KEEP.all(card) ? " checked" : ""}><span>Keep every copy</span></label></div>
     <div class="row end"><button type="button" class="btn text danger-text gone">Take off</button><button class="btn filled">Save</button></div></form>` });
   const f = $("form", d), read = () => { for (const i of f.querySelectorAll(".edit-vers input")) counts[i.name.slice(1)] = Math.max(0, parseInt(i.value) || 0); };
   const draw = () => {
@@ -128,7 +128,7 @@ function editText(was, to, counts) {
 function fileSheet() {
   const f = toFile();
   let rows = new Map(); // key -> {item, aside} | {done}
-  const d = sheet({ title: "File these", cls: "wide tall", onClose: showFile, html: `<p class="note">In the order of your box. Tap a card once it's in, hold it to change it.</p><ul class="file-list"></ul><div class="row end all-row"><button type="button" class="btn text all">All filed</button></div>` });
+  const d = sheet({ title: "File these", cls: "wide tall", onClose: showFile, html: `<ul class="file-list"></ul><div class="row end all-row"><button type="button" class="btn text all">All filed</button></div>` });
   const ul = $(".file-list", d);
   function draw() {
     rows = new Map();
@@ -214,8 +214,7 @@ function showSpares() {
 }
 function sparesSheet() {
   const size = S.playset || {};
-  const d = sheet({ title: "Spares", cls: "wide tall", html: `<p class="note">Copies beyond ${size.other ?? 3} of a printing (legends and battlefields ${size.Legend ?? 1}). Hold a card to change it, take off what's sold, or keep every copy.</p>
-    <form>${seg("Keep first", "first", [["foil", "Foils"], ["plain", "Non-foils"]], KEEP.foilFirst() ? "foil" : "plain")}</form>
+  const d = sheet({ title: "Spares", cls: "wide tall", html: `<form>${seg("Keep first", "first", [["foil", "Foils"], ["plain", "Non-foils"]], KEEP.foilFirst() ? "foil" : "plain")}</form>
     <ul class="file-list"></ul><div class="row end sticky"><button type="button" class="btn tonal copy">Copy the list</button></div>` });
   const ul = $(".file-list", d);
   let rows = new Map(), r;
@@ -273,7 +272,7 @@ $("#spares").onclick = sparesSheet;
 // ---------- the timeline ----------
 
 function timelineSheet() {
-  const d = sheet({ title: "Timeline", cls: "wide tall", onClose: showFile, html: `<p class="note">What you did on this device. Undo takes back just that, whatever came after it.</p><ul class="file-list timeline"></ul>` });
+  const d = sheet({ title: "Timeline", cls: "wide tall", onClose: showFile, html: `<ul class="file-list timeline"></ul>` });
   const ul = $(".file-list", d), day = (t) => new Date(t).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }), time = (t) => new Date(t).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const unfolded = new Set();
   const nameOf = (id) => PRINTS.get(id.toUpperCase())?.card.name || id;
@@ -323,17 +322,17 @@ const openScan = initScan((items) => {
 let lastSet = null;
 $("#add").onclick = () => {
   const d = sheet({ title: "Add cards", cls: "add-sheet", html: `
-    <button type="button" class="list-row scan"><span class="lead" aria-hidden="true">📷</span><span><b>Scan</b><small>Hold cards in front of the camera, one after another</small></span></button>
-    <button type="button" class="list-row quick"><span class="lead" aria-hidden="true">⌨</span><span><b>Quick entry</b><small>Type numbers: ogn 42, then 43, 44 …</small></span></button>
-    <button type="button" class="list-row paste"><span class="lead" aria-hidden="true">📋</span><span><b>Paste a list</b><small>Names, printing ids, a CSV or a deck code</small></span></button>` });
+    <button type="button" class="list-row scan"><span class="lead" aria-hidden="true">📷</span><span><b>Scan</b></span></button>
+    <button type="button" class="list-row quick"><span class="lead" aria-hidden="true">⌨</span><span><b>Quick entry</b></span></button>
+    <button type="button" class="list-row paste"><span class="lead" aria-hidden="true">📋</span><span><b>Paste a list</b></span></button>` });
   const go = (cls, fn) => { $(cls, d).onclick = () => { d.close(); fn(); }; };
   go(".scan", openScan); go(".quick", quickEntry); go(".paste", pasteList);
 };
 
 // one printing per Enter; a number alone reuses the last set
 function quickEntry() {
-  const d = sheet({ title: "Quick entry", html: `<form><label class="field"><span>Set and number</span><input name="e" class="mono" placeholder="ogn 42" spellcheck="false" autocomplete="off" autocapitalize="off" enterkeyhint="done"></label></form>
-    <div class="entry-out" aria-live="polite"><p class="note"><code>OGN-042a x2</code> two of an alt art · <code>42</code> same set as before · <code>-ogn 42</code> takes one off · <code>ogn 42 zh foil</code> Chinese, foil (else: ${VERSIONS[addAs]}, as chosen on the page)</p></div>` });
+  const d = sheet({ title: "Quick entry", html: `<form><label class="field"><span>Set and number</span><input name="e" class="mono" placeholder="ogn 42 · 42 · -ogn 42 · ogn 42 zh foil · OGN-042a x2" spellcheck="false" autocomplete="off" autocapitalize="off" enterkeyhint="done"></label></form>
+    <div class="entry-out" aria-live="polite"></div>` });
   const out = $(".entry-out", d), inp = $("input", d);
   inp.focus();
   $("form", d).onsubmit = (ev) => {
@@ -350,9 +349,7 @@ function quickEntry() {
 
 function pasteList() {
   const d = sheet({ title: "Paste a list", cls: "wide", html: `<form>
-    <p class="note">One per line: <code>ogn 42 3</code>, <code>OGN-042a</code>, <code>3 Jinx, Demolitionist</code> (its first printing), <code>1 Jinx, Demolitionist (OGN-030a)</code>, each with <code>zh</code> and <code>foil</code> at the end for those;
-      a CSV with an <code>id</code> column and <code>own</code> or <code>count</code> (the search page's export); or a deck code (one of each card in it).</p>
-    <textarea name="t" rows="7" class="mono" spellcheck="false" autocomplete="off" aria-label="The list"></textarea>
+    <textarea name="t" rows="7" class="mono" spellcheck="false" autocomplete="off" aria-label="The list" placeholder="ogn 42 3&#10;OGN-042a zh foil&#10;3 Jinx, Demolitionist&#10;a CSV export, or a deck code"></textarea>
     ${seg("Counts", "mode", [["add", "Add to mine"], ["set", "Replace mine"]], "add")}
     <div class="pv"></div>
     <div class="row end"><button class="btn filled" disabled>Apply</button></div></form>` });

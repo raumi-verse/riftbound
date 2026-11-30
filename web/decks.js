@@ -126,7 +126,7 @@ function listHtml(list) {
   return `${sec("Legend", d.legend ? [d.legend] : [])}${sec("Chosen champion", d.champion ? [d.champion] : [])}
     ${TYPE_ORDER_DECK.map((t) => sec(t + "s", d.main.filter((c) => c.type === t || (t === "Unit" && !TYPE_ORDER_DECK.includes(c.type))))).join("")}
     ${sec("Battlefields", d.battlefields)}${sec("Runes", d.runes)}${sec("Sideboard", d.side || [])}
-    ${d.problems.length ? `<ul class="problems">${d.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : `<p class="note">${mainCards.length} cards, legal.</p>`}`;
+    ${d.problems.length ? `<ul class="problems">${d.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : `<p class="legal-ok">✓ ${mainCards.length}</p>`}`;
 }
 
 const filters = { ver: "", opp: "", first: "", tag: "" };
@@ -178,13 +178,13 @@ function deckView(id, verId) {
       <section>
         <h2>Notes</h2>
         <textarea id="notes" rows="6" placeholder="Plan, mulligans, matchups…">${esc(d.notes || "")}</textarea>
-        <h2>Record</h2>
+        ${r.n ? `<h2>Record</h2>` : ""}
         ${r.n ? `<table class="gf-table rec"><tbody>
           <tr class="cur"><th>All games</th><td class="n">${recordText(r)}</td><td class="n">${pct(r.pct)}</td></tr>
           ${statRows(recordBy(all.filter((m) => m.first != null), (m) => m.first), (k) => (k ? "Going first" : "Going second"))}
           <tr><th colspan="3">By version</th></tr>${statRows(recordBy(all, (m) => m.deckver), (k) => `v${LIB.version(k)?.n ?? "?"}`)}
           <tr><th colspan="3">Against</th></tr>${statRows(recordBy(all, (m) => cardIdOf(m.oppLegend) || ""), (k) => esc(legendName(k)))}
-        </tbody></table>` : `<p class="note">No games yet: <b>Play</b> counts the points and saves the game, <b>Log a game</b> enters one played elsewhere.</p>`}
+        </tbody></table>` : ""}
         <h2>Games</h2>
         ${all.length ? `<div class="row filters">
           <select data-f="ver"><option value="">all versions</option>${versions.map((v) => `<option value="${esc(v.id)}"${filters.ver === v.id ? " selected" : ""}>v${v.n}</option>`).join("")}</select>
