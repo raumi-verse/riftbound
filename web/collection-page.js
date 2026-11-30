@@ -15,6 +15,8 @@ const SET_LIST = [...BY_SET.keys()].sort((a, b) => SET_ORDER.indexOf(a) - SET_OR
 const recall = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
 const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* */ } };
 const search = (q) => `./#${encodeURIComponent(`${q} show:printings`)}`;
+// collection.html#OGN, the binder's address once, opens the set on the search page
+{ const s = decodeURIComponent(location.hash.slice(1)).toUpperCase(); if (BY_SET.has(s)) location.replace(search(`set:${s.toLowerCase()}`)); }
 
 function totals() {
   const all = STORE.all("coll").filter((r) => r.data.n > 0);
