@@ -94,6 +94,38 @@ function diffLists(a, b) {
   }
   return out.sort((x, y) => y.delta - x.delta || x.name.localeCompare(y.name));
 }
+// what changed from list a to list b, by card: [{card, before, after, delta, section, from, to}] where from and to
+// are the printings ({printing id: n}) that only one side has: a changed art shows with delta 0. Section: where the
+// card sits in b (else a): legend, champion, main, battlefields, runes, side. Biggest change first, then by curve.
+function diffDecks(a, b) {
+  const SECTIONS = ["legend", "champion", "main", "battlefields", "runes", "side"];
+  const tally = (list) => {
+    const m = new Map();
+    if (!list) return m;
+    const k = deckCopies(readDeck(list));
+    for (const sec of SECTIONS) for (const [c, p] of k[sec]) {
+      const key = `${sec === "side" ? "side" : "deck"}|${c.id}`, e = m.get(key) || { card: c, n: 0, prints: {}, section: sec };
+      e.n++; e.prints[p] = (e.prints[p] || 0) + 1;
+      m.set(key, e);
+    }
+    return m;
+  };
+  const ta = tally(a), tb = tally(b), out = [];
+  for (const key of new Set([...ta.keys(), ...tb.keys()])) {
+    const x = ta.get(key), y = tb.get(key), card = (y || x).card;
+    const before = x?.n || 0, after = y?.n || 0, from = {}, to = {};
+    for (const p of new Set([...Object.keys(x?.prints || {}), ...Object.keys(y?.prints || {})])) {
+      const d = (y?.prints[p] || 0) - (x?.prints[p] || 0);
+      if (d > 0) to[p] = d; else if (d < 0) from[p] = -d;
+    }
+    // a card moving from the main deck to chosen champion (or back) is no change
+    if (before === after && !Object.keys(to).length) continue;
+    out.push({ card, before, after, delta: after - before, section: (y || x).section, from, to });
+  }
+  return out.sort((p, q) => SECTIONS.indexOf(p.section === "side" ? "side" : "main") - SECTIONS.indexOf(q.section === "side" ? "side" : "main")
+    || (q.delta > 0) - (p.delta > 0) || Math.abs(q.delta) - Math.abs(p.delta) || (p.card.energy ?? 99) - (q.card.energy ?? 99) || p.card.name.localeCompare(q.card.name));
+}
+
 // the cards of a list you have fewer copies of than it needs, any printing counting
 function missing(list) {
   const d = readDeck(list), need = new Map();

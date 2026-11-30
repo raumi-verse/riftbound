@@ -37,6 +37,53 @@ function deckTile(d) {
     <button type="button" class="pin${d.status === "pinned" ? " on" : ""}" data-pin="${esc(d.id)}" title="${d.status === "pinned" ? "Unpin" : "Pin: your main decks, on top everywhere"}">★</button></a>`;
 }
 
+// ---------- what changed between versions ----------
+
+const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "");
+const artOnly = (x) => !x.delta && Object.keys(x.to).length;
+// the changes as small chips: +2 Name, −1 Name, ◧ Name for another art; at most `max`, then "and n more"
+function diffChips(diff, max = Infinity) {
+  const chip = (x) => `<span class="dchip ${x.delta > 0 ? "add" : x.delta < 0 ? "rem" : "art"}" data-img="${esc(printImg(x.card, Object.keys(x.to)[0] || Object.keys(x.from)[0]) || cardImg(x.card) || "")}">${x.delta ? `<b>${signed(x.delta)}</b>` : `<b>◧</b>`}${esc(x.card.name)}${x.section === "side" ? " <small>side</small>" : ""}</span>`;
+  return diff.slice(0, max).map(chip).join("") + (diff.length > max ? `<small>and ${diff.length - max} more</small>` : "");
+}
+const printsText = (o) => Object.entries(o).map(([p, n]) => `${n > 1 ? `${n}× ` : ""}${p}`).join(", ");
+// version b against version a (by default the one before it), as a list or as pictures
+let cmpMode = (() => { try { return localStorage.getItem("rb-diff-view") || "arts"; } catch { return "arts"; } })();
+function compareSheet(deckId, bId, aId) {
+  const versions = LIB.versions(deckId), bi = versions.findIndex((v) => v.id === bId);
+  aId ||= versions[bi - 1]?.id;
+  const opts = (sel) => versions.map((v) => `<option value="${esc(v.id)}"${v.id === sel ? " selected" : ""}>v${v.n} · ${day(v.created)}</option>`).join("");
+  const d = sheet({ title: "Compare versions", cls: "wide tall", html: `<form class="row cmp-pick"><select name="a" aria-label="From">${opts(aId)}</select><span>→</span><select name="b" aria-label="To">${opts(bId)}</select><span class="grow"></span>${seg("", "mode", [["list", "List"], ["arts", "Cards"]], cmpMode)}</form><div class="cmp"></div>` });
+  const f = $("form", d);
+  const draw = () => {
+    const a = LIB.version(f.a.value), b = LIB.version(f.b.value), diff = a && b ? diffDecks(a.list, b.list) : [];
+    const groups = [["In", diff.filter((x) => x.delta > 0)], ["Out", diff.filter((x) => x.delta < 0)], ["Other art", diff.filter(artOnly)]].filter(([, l]) => l.length);
+    const ra = a && record(LIB.matches(deckId).filter((m) => m.deckver === a.id)), rb = b && record(LIB.matches(deckId).filter((m) => m.deckver === b.id));
+    const sum = (l) => l.reduce((s, x) => s + Math.abs(x.delta), 0);
+    const head = `<p class="cmp-sum">${groups.map(([t, l]) => `<span class="dchip ${t === "In" ? "add" : t === "Out" ? "rem" : "art"}"><b>${t === "Other art" ? l.length : sum(l)}</b>${t.toLowerCase()}</span>`).join("")}
+      ${ra?.n || rb?.n ? `<small>v${a.n} ${recordText(ra)}${ra.n ? ` ${pct(ra.pct)}` : ""} → v${b.n} ${recordText(rb)}${rb.n ? ` ${pct(rb.pct)}` : ""}</small>` : ""}</p>`;
+    const art = (x) => {
+      const p = Object.keys(x.to)[0] || Object.keys(x.from)[0], cls = x.delta > 0 ? "add" : x.delta < 0 ? "rem" : "art";
+      return `<a class="art-item cmp-${cls}${x.card.landscape ? " land" : ""}" href="./#${encodeURIComponent(`id=${x.card.id}`)}" title="${esc(`${x.card.name}: ${x.before} → ${x.after}${Object.keys(x.from).length ? `\nwas ${printsText(x.from)}` : ""}${Object.keys(x.to).length ? `\nnow ${printsText(x.to)}` : ""}`)}">
+        ${cardPic(x.card, { img: printImg(x.card, p) || cardImg(x.card) })}<span class="n">${x.delta ? signed(x.delta) : "◧"}</span><span class="was">${x.before}→${x.after}</span></a>`;
+    };
+    // the printings only where an art changed, not for copies of the card's own printing coming or going
+    const arts = (x) => [...Object.keys(x.from), ...Object.keys(x.to)].some((p) => p !== x.card.id);
+    const row = (x) => `<li class="cmp-${x.delta > 0 ? "add" : x.delta < 0 ? "rem" : "art"}${x.after ? "" : " gone"}"><b class="d">${x.delta ? signed(x.delta) : "◧"}</b>
+      ${x.card.energy != null && !["Legend", "Battlefield", "Rune"].includes(x.card.type) ? `<img class="ic" src="icons/${x.card.energy}.svg" alt="${x.card.energy}">` : `<span class="ic"></span>`}<span class="pw">${powerIcons(x.card)}</span>
+      <a href="./#${encodeURIComponent(`id=${x.card.id}`)}" data-img="${esc(printImg(x.card, Object.keys(x.to)[0]) || cardImg(x.card) || "")}">${esc(x.card.name)}</a>${x.section === "side" ? " <small>side</small>" : ""}
+      <small class="was">${x.before} → ${x.after}${arts(x) ? ` · ${[Object.keys(x.from).length ? `was ${printsText(x.from)}` : "", Object.keys(x.to).length ? `now ${printsText(x.to)}` : ""].filter(Boolean).join(", ")}` : ""}</small></li>`;
+    $(".cmp", d).innerHTML = !diff.length ? `<p class="empty">The same list.</p>` : head + (cmpMode === "arts" ? `<div class="cmp-cols">` : "") + groups.map(([t, l]) => cmpMode === "arts"
+      ? `<div class="dsec wide"><h3>${t} <small>${t === "Other art" ? l.length : sum(l)}</small></h3><div class="deck-arts">${l.map(art).join("")}</div></div>`
+      : `<div class="dsec"><h3>${t} <small>${t === "Other art" ? l.length : sum(l)}</small></h3><ul class="cards cmp-list">${l.map(row).join("")}</ul></div>`).join("") + (cmpMode === "arts" ? "</div>" : "");
+  };
+  f.onchange = (e) => {
+    if (e.target.name === "mode") { cmpMode = e.target.value; try { localStorage.setItem("rb-diff-view", cmpMode); } catch { /* */ } }
+    draw();
+  };
+  draw();
+}
+
 // a deck's tags, each a link to the decks with it
 const tagChips = (tags = [], on = "") => tags.map((t) => `<a class="chip-btn" href="#tag/${encodeURIComponent(t)}" aria-pressed="${t === on}">${esc(t)}</a>`).join("");
 
@@ -210,9 +257,10 @@ function deckView(id, verId) {
       <section>
         <h2>Versions</h2>
         <ol class="versions" reversed>${versions.slice().reverse().map((v, i, arr) => {
-          const prev = arr[i + 1], diff = diffLists(prev?.list, v.list), vr = record(all.filter((m) => m.deckver === v.id));
-          return `<li class="${v.id === shown?.id ? "on" : ""}"><a href="#d/${esc(id)}/${esc(v.id)}">v${v.n}</a> <small>${day(v.created)}${vr.n ? ` · ${recordText(vr)} ${pct(vr.pct)}` : ""}</small>
-            <div class="diff">${prev ? diff.map((x) => `<span class="${x.delta > 0 ? "add" : "rem"}">${x.delta > 0 ? "+" : ""}${x.delta} ${esc(x.name)}</span>`).join(" ") || "<small>same list</small>" : "<small>first version</small>"}</div></li>`;
+          const prev = arr[i + 1], diff = prev ? diffDecks(prev.list, v.list) : [], vr = record(all.filter((m) => m.deckver === v.id));
+          return `<li class="${v.id === shown?.id ? "on" : ""}"><div class="vhead"><a href="#d/${esc(id)}/${esc(v.id)}">v${v.n}</a> <small>${day(v.created)}${vr.n ? ` · ${recordText(vr)} ${pct(vr.pct)}` : ""}</small>
+            ${prev ? `<button type="button" class="btn text small" data-cmp="${esc(v.id)}" title="v${v.n} against v${prev.n}, as a list or as pictures">Compare</button>` : ""}</div>
+            <div class="diff">${prev ? diffChips(diff, 8) || "<small>same list</small>" : "<small>first version</small>"}</div></li>`;
         }).join("")}</ol>
       </section>
       <section>
@@ -268,6 +316,7 @@ function deckView(id, verId) {
   main.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => { b.closest("details").open = false; acts[b.dataset.act](); }));
   ef.querySelector(".cancel").onclick = () => { ef.hidden = true; $("#list").hidden = false; };
   ef.onsubmit = (e) => { e.preventDefault(); LIB.save(id, ef.list.value); route(); };
+  main.querySelectorAll("[data-cmp]").forEach((b) => (b.onclick = () => compareSheet(id, b.dataset.cmp)));
   if ($("#restore")) $("#restore").onclick = () => { LIB.save(id, shown.list); location.hash = `#d/${id}`; };
 }
 

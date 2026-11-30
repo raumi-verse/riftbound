@@ -525,8 +525,35 @@ ul.cards a { color: var(--text); }
 ol.versions { padding-left: 1.6rem; }
 ol.versions li { margin-bottom: .6rem; }
 ol.versions li.on > a { font-weight: 700; }
-.diff { font-size: 13px; }
-.diff .add { color: var(--calm); } .diff .rem { color: var(--red); }
+.vhead { display: flex; align-items: center; gap: .4rem; }
+.vhead .btn.small { margin-left: auto; min-height: 28px; padding: 0 .6rem; font-size: 13px; }
+/* a change between versions: +2 in green, −1 in red, ◧ another art */
+.diff { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .25rem; font-size: 13px; }
+.diff > small { align-self: center; color: var(--subtext); }
+.dchip { display: inline-flex; align-items: baseline; gap: .3rem; padding: .05rem .55rem; border-radius: 99px; background: var(--surface0); color: var(--text); font-size: 13px; line-height: 1.6; }
+.dchip b { font-variant-numeric: tabular-nums; }
+.dchip.add { background: color-mix(in srgb, var(--calm) 22%, var(--surface0)); } .dchip.add b { color: var(--calm); }
+.dchip.rem { background: color-mix(in srgb, var(--red) 22%, var(--surface0)); } .dchip.rem b { color: var(--red); }
+.dchip.art b { color: var(--accent); }
+.sheet-body > form.cmp-pick { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; }
+.cmp-pick select { width: auto; flex: 1 1 9rem; min-width: 0; }
+.cmp-pick .seg { flex: none; width: auto; margin: 0; }
+.cmp-sum { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0 0 .6rem; }
+.cmp-sum small { color: var(--subtext); margin-left: .4rem; }
+.cmp .dsec { margin-bottom: 1rem; }
+/* the pictures: in, out and other art side by side while they fit */
+.cmp-cols { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.cmp-cols .deck-arts { display: flex; flex-wrap: wrap; }
+.cmp-cols .art-item { width: 130px; } .cmp-cols .art-item.land { width: calc(260px + .7rem); }
+.cmp-list .d { width: 2rem; text-align: right; font-variant-numeric: tabular-nums; }
+.cmp-list .cmp-add .d { color: var(--calm); } .cmp-list .cmp-rem .d { color: var(--red); } .cmp-list .cmp-art .d { color: var(--accent); }
+.cmp-list .gone a { color: var(--subtext); text-decoration: line-through; }
+.cmp-list .was { color: var(--subtext); margin-left: auto; padding-left: .6rem; white-space: nowrap; }
+.art-item.cmp-add .n { background: var(--calm); color: var(--crust); }
+.art-item.cmp-rem .n { background: var(--red); color: #fff; }
+.art-item.cmp-art .n { background: var(--accent); color: var(--crust); }
+.art-item.cmp-rem .pic { filter: grayscale(.85) brightness(.6); }
+.art-item .was { position: absolute; right: 6px; bottom: 6px; padding: .1rem .45rem; border-radius: 99px; background: #000b; color: #fff; font-size: 12px; font-variant-numeric: tabular-nums; }
 .filters { margin-bottom: .5rem; }
 .filters select { width: auto; flex: 1 1 8rem; font-size: 14px; min-height: 42px; padding: 0 .7rem; }
 ul.games { list-style: none; margin: 0 -.5rem; padding: 0; }

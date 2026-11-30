@@ -140,3 +140,12 @@ test("a banned card is named as banned", () => {
   const d = readDeck(`${base}\n1 ${b.name}`.replace("Runes:", `MainDeck:\n1 ${b.name}\nRunes:`));
   assert.ok(d.problems.includes(`${b.name} is banned`), d.problems.join("; "));
 });
+
+test("diffDecks: copies by card, and a changed art with no change in count", () => {
+  const diffDecks = G("diffDecks");
+  const a = "Legend:\n1 Jinx, Loose Cannon\nChampion:\n1 Jinx, Demolitionist\nMainDeck:\n2 Jinx, Demolitionist\n3 Blazing Scorcher\nRunes:\n6 Fury Rune\n6 Chaos Rune";
+  const b = "Legend:\n1 Jinx, Loose Cannon\nChampion:\n1 Jinx, Demolitionist\nMainDeck:\n2 Jinx, Demolitionist\n1 Blazing Scorcher\n2 Get Excited!\nRunes:\n4 Fury Rune\n2 Fury Rune (OGN-007a)\n6 Chaos Rune";
+  const d = plain(diffDecks(a, b)).map((x) => [x.card.name, x.before, x.after, x.to]);
+  assert.deepEqual(d, [["Get Excited!", 0, 2, { "OGN-008": 2 }], ["Blazing Scorcher", 3, 1, {}], ["Fury Rune", 6, 6, { "OGN-007a": 2 }]]);
+  assert.deepEqual(plain(diffDecks(a, a)), []);
+});
