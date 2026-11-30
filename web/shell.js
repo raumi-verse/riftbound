@@ -19,9 +19,8 @@
       document.body.toggleAttribute("data-now", !!g);
       if (!g) return;
       const deck = STORE.get("deck", g.deck), legend = CARDS.find((c) => c.id === deck?.legend), opp = CARDS.find((c) => c.id === g.oppLegend);
-      const img = cardImg(legend);
       bar.style.cssText = domainStyle(legend);
-      bar.innerHTML = `<span class="art"${img ? ` style="background-image:url('${esc(img)}')"` : ""}></span>
+      bar.innerHTML = `${coverPic(deck)}
         <span class="txt"><b>${esc(deck?.name || "Game")}</b><small>vs ${esc(g.oppName || opp?.champion || "opponent")} · turn ${g.turn}</small></span>
         <span class="score">${sum(g.me)}–${sum(g.opp)}</span><span class="go" aria-hidden="true">▶</span>`;
       bar.setAttribute("aria-label", `Back to the game, ${sum(g.me)} to ${sum(g.opp)}`);

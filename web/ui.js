@@ -12,6 +12,16 @@
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const cardImg = (c) => c && (c.printings.find((p) => p.id === c.id)?.img || c.printings.find((p) => p.img)?.img);
+// a card as a picture, whole: card-shaped, a landscape one (battlefields) turned to fit; the domains' colours behind it
+const cardPic = (c, { img = cardImg(c), cls = "" } = {}) => `<span class="pic${c?.landscape ? " land" : ""}${cls ? ` ${cls}` : ""}" style="${domainStyle(c)}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" draggable="false">` : ""}</span>`;
+// a deck's picture: its cover (any printing of any card, deck.cover) or else its legend. -> {card, img}
+function deckCover(deck) {
+  const id = deck?.cover && String(deck.cover).toUpperCase();
+  const hit = id && (typeof PRINTS !== "undefined" ? PRINTS.get(id) : CARDS.flatMap((c) => c.printings.map((p) => ({ card: c, p }))).find((x) => x.p.id.toUpperCase() === id));
+  const card = hit?.card || (deck?.legend && CARDS.find((c) => c.id === deck.legend)) || null;
+  return { card, img: hit?.p.img || cardImg(card) };
+}
+const coverPic = (deck, cls = "") => { const { card, img } = deckCover(deck); return cardPic(card, { img, cls }); };
 const splitTags = (s) => [...new Set(String(s).split(",").map((t) => t.trim()).filter(Boolean))];
 // the colour of a legend's game or deck: its domains
 const domainStyle = (c) => { const d = (c?.domains || []).map((x) => `var(--${x.toLowerCase()})`); return d.length ? `--c1:${d[0]};--c2:${d[1] || d[0]}` : ""; };

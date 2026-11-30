@@ -14,7 +14,6 @@ const legendTitle = (l) => l.name.replace(/^.*?,\s*/, "");
 const toLocalInput = (iso) => { const d = iso ? new Date(iso) : new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 const KINDS = ["conquer", "hold", "extra"];
 const KIND_LABEL = { conquer: "Conquer", hold: "Hold", extra: "Extra" };
-const artStyle = (c) => { const img = cardImg(c); return `${domainStyle(c)}${img ? `;background-image:url('${esc(img)}')` : ""}`; };
 const decksToPick = (also) => LIB.decks().filter((d) => d.status !== "archived" || d.id === also)
   .sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || a.name.localeCompare(b.name));
 
@@ -36,7 +35,7 @@ function legendField(name, id, label = "Opponent's legend") {
 }
 function pickFace(id) {
   const c = cardOf(id);
-  return `${c ? `<span class="art" style="${artStyle(c)}"></span>` : `<span class="art none">?</span>`}<span class="txt"><b>${c ? esc(c.champion || c.name) : "Unknown"}</b><small>${c ? esc(legendTitle(c)) : "tap to choose"}</small></span><span class="doms">${domainIcons(c)}</span><span aria-hidden="true">›</span>`;
+  return `${c ? cardPic(c) : `<span class="pic none">?</span>`}<span class="txt"><b>${c ? esc(c.champion || c.name) : "Unknown"}</b><small>${c ? esc(legendTitle(c)) : "tap to choose"}</small></span><span class="doms">${domainIcons(c)}</span><span aria-hidden="true">›</span>`;
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-pick-legend]");
@@ -46,13 +45,13 @@ document.addEventListener("click", (e) => {
 });
 function pickLegend(current, done, { title = "Opponent's legend", unknown = true } = {}) {
   const recent = [...new Set(LIB.matches().map((m) => cardIdOf(m.oppLegend)).filter((id) => CARD_BY_ID.has(id)))].slice(0, 6).map((id) => CARD_BY_ID.get(id));
-  const tile = (l) => `<button type="button" class="legend-tile" data-id="${esc(l.id)}" aria-pressed="${l.id === current}"><span class="art" style="${artStyle(l)}"></span><b>${esc(l.champion || l.name)}</b><small>${esc(legendTitle(l))}</small></button>`;
+  const tile = (l) => `<button type="button" class="legend-tile" data-id="${esc(l.id)}" aria-pressed="${l.id === current}">${cardPic(l)}<b>${esc(l.champion || l.name)}</b><small>${esc(legendTitle(l))}</small></button>`;
   const d = sheet({ title, cls: "wide tall", html: `<input type="search" class="find" placeholder="Champion, title or domain" aria-label="Find a legend" autocomplete="off" spellcheck="false"><div class="legends"></div>` });
   const draw = () => {
     const words = $(".find", d).value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const hits = LEGEND_LIST.filter((l) => words.every((w) => `${l.champion} ${l.name} ${l.domains.join(" ")}`.toLowerCase().includes(w)));
     $(".legends", d).innerHTML = (words.length ? "" : `${recent.length ? `<h3>Recent</h3><div class="legend-grid">${recent.map(tile).join("")}</div>` : ""}<h3>All</h3>`)
-      + `<div class="legend-grid">${words.length || !unknown ? "" : `<button type="button" class="legend-tile" data-id="" aria-pressed="${!current}"><span class="art none">?</span><b>Unknown</b><small>choose later</small></button>`}${hits.map(tile).join("")}</div>`
+      + `<div class="legend-grid">${words.length || !unknown ? "" : `<button type="button" class="legend-tile" data-id="" aria-pressed="${!current}"><span class="pic none">?</span><b>Unknown</b><small>choose later</small></button>`}${hits.map(tile).join("")}</div>`
       + (hits.length ? "" : `<p class="empty">No legend like that.</p>`);
   };
   $(".find", d).oninput = draw;

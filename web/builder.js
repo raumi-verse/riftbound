@@ -81,7 +81,7 @@ if (BUILD.on) {
       .sort(([a], [b]) => (a.energy ?? 99) - (b.energy ?? 99) || a.name.localeCompare(b.name));
     const champ = entries.filter(([c]) => c.id === d.champion);
     const sec = (title, list) => (list.length ? `<h3>${title} <small>${list.reduce((s, [, n]) => s + n, 0)}</small></h3><ul class="blist">${list.map(([c, n]) => row(d, c, n)).join("")}</ul>` : "");
-    const head = `<button type="button" class="bfold" aria-label="Show the deck"><span class="art" style="${artStyle(legend)}"></span>
+    const head = `<button type="button" class="bfold" aria-label="Show the deck">${cardPic(legend)}
         <span class="txt"><b>${esc(d.name || (isNew ? legend?.champion : LIB.deck(BUILD.id)?.name) || "New deck")}</b><small>${esc(legend?.name || "")}</small></span>
         <span class="bsum${!checked.problems.length ? " ok" : ""}">${k.main}/40</span></button>`;
     const sp = panel.querySelector(".bbody")?.scrollTop || 0;

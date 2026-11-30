@@ -166,7 +166,7 @@ function rulingsSheet(cards) {
     const hits = q ? CARDS.filter((c) => c.name.toLowerCase().includes(q)).sort((a, b) => a.name.toLowerCase().indexOf(q) - b.name.toLowerCase().indexOf(q) || a.name.localeCompare(b.name)).slice(0, 30) : cards.filter((c) => c.errata || rulingsOf(c.id).length);
     $(".found", d).innerHTML = (q ? "" : `<h3>In this deck</h3>`) + (hits.map((c) => {
       const n = rulingsOf(c.id).length, img = cardImg(c);
-      return `<button type="button" class="list-row" data-card-rulings="${esc(c.id)}"><span class="art"${img ? ` style="background-image:url('${esc(img)}')"` : ""}></span><span class="txt"><b>${esc(c.name)}</b><small>${[c.errata && `errata: ${esc(c.errata)}`, n && `${n} ruling${n === 1 ? "" : "s"} of yours`].filter(Boolean).join(" · ") || esc(c.type)}</small></span></button>`;
+      return `<button type="button" class="list-row" data-card-rulings="${esc(c.id)}">${cardPic(c, { img })}<span class="txt"><b>${esc(c.name)}</b><small>${[c.errata && `errata: ${esc(c.errata)}`, n && `${n} ruling${n === 1 ? "" : "s"} of yours`].filter(Boolean).join(" · ") || esc(c.type)}</small></span></button>`;
     }).join("") || `<p class="note">${q ? "No card like that." : "None yet."}</p>`);
   };
   $(".find", d).oninput = draw;

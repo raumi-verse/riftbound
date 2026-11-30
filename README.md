@@ -138,7 +138,8 @@ rulings are shown from [Joutes](https://www.joutes.app)' open API when a card is
 takes a deck code or a list; saving a changed list makes a new version, and each version shows what changed and its record.
 Per deck: the list with what you're missing, notes, tags, the record going first/second, by version and by opposing legend,
 and its games (filter by version, opponent, first/second, tag). Copy the deck code (for Piltover Archive or the table) or the
-list, or goldfish it.
+list, or goldfish it. A deck's picture is its **cover**: the legend, or any printing of any card (tap the picture on the deck's
+page); it's shown on the Decks and Play pages, the running game's bar, and behind your side of the counter.
 
 **Building**: **New deck → Build one** (pick the legend), **Build** on a deck, or **Build a deck** in a legend's card dialog opens
 the search page in deck mode (`?build=<deck>`): it only finds what the legend may play, every tile's − n + is the deck's count

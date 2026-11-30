@@ -10,7 +10,7 @@ function route() {
   if (id && LIB.deck(id)) deckView(id, ver); else listView();
 }
 // moving between the list and a deck: the deck's picture travels along
-const artOf = (id) => [...main.querySelectorAll("[data-deck]")].find((x) => x.dataset.deck === id)?.querySelector(".art");
+const artOf = (id) => [...main.querySelectorAll("[data-deck]")].find((x) => x.dataset.deck === id)?.querySelector(".pic");
 let here = location.hash;
 function go() {
   const from = (here.match(/^#d\/([^/]+)/) || [])[1], to = (location.hash.match(/^#d\/([^/]+)/) || [])[1];
@@ -26,9 +26,8 @@ function go() {
 function deckTile(d) {
   const legend = CARD_BY_ID.get(d.legend), ms = LIB.matches(d.id), r = record(ms), v = d.version && LIB.version(d.version);
   const miss = v ? missing(v.list).reduce((n, x) => n + x.need - x.have, 0) : 0;
-  const img = cardImg(legend);
   return `<a class="deck-tile" href="#d/${esc(d.id)}" data-deck="${esc(d.id)}" style="${domainStyle(legend)}">
-    <span class="art"${img ? ` style="background-image:url('${esc(img)}')"` : ""}></span>
+    ${coverPic(d)}
     <span class="body"><b>${esc(d.name)}</b><small>${esc(legend?.name || "no legend")}${v ? ` · v${v.n}` : ""}</small>
       <span class="rec">${recordText(r)}${r.n ? ` <small>${pct(r.pct)}</small>` : ""}${ms[0] ? ` <small>· ${day(ms[0].date)}</small>` : ""}</span>
       ${miss ? `<span class="miss" title="cards you have fewer copies of than the deck needs">${miss} missing</span>` : ""}
@@ -42,7 +41,7 @@ function listView() {
   const by = (s) => decks.filter((d) => d.status === s);
   const recent = LIB.matches().slice(0, 12);
   const building = DRAFT.all().filter((x) => x.id.startsWith("new-"));
-  const draftTile = (x) => { const l = CARD_BY_ID.get(x.legend), k = DRAFT.counts(x); return `<a class="deck-tile" href="./?build=${esc(x.id)}" style="${domainStyle(l)}"><span class="art"${cardImg(l) ? ` style="background-image:url('${esc(cardImg(l))}')"` : ""}></span><span class="body"><b>${esc(x.name || l?.champion || "New deck")}</b><small>${esc(l?.name || "")}</small><span class="todo">${k.main}/40</span></span></a>`; };
+  const draftTile = (x) => { const l = CARD_BY_ID.get(x.legend), k = DRAFT.counts(x); return `<a class="deck-tile" href="./?build=${esc(x.id)}" style="${domainStyle(l)}">${cardPic(l)}<span class="body"><b>${esc(x.name || l?.champion || "New deck")}</b><small>${esc(l?.name || "")}</small><span class="todo">${k.main}/40</span></span></a>`; };
   main.innerHTML = `
     <div class="head"><h1>Decks</h1><span class="grow"></span><a class="btn text" href="goldfish.html">Goldfish</a><button type="button" class="btn filled" id="new-open">＋ New deck</button></div>
     ${building.length ? `<h2>Being built</h2><div class="decks">${building.map(draftTile).join("")}</div>` : ""}
@@ -86,7 +85,7 @@ function matchTable(ms, withDeck = false) {
     const about = [withDeck ? LIB.deck(m.deck)?.name || (m.deck ? "deleted deck" : "no deck") : vn(m.deckver), day(m.date), m.game ? `game ${m.game}` : "", m.first == null ? "" : m.first ? "went first" : "went second", m.event, m.source === "tts" ? "TTS" : ""].filter(Boolean);
     const score = m.me || m.opp ? `${scoreOf(m.me)}–${scoreOf(m.opp)}` : "";
     return `<li><button type="button" class="list-row ${esc(m.result || "")}" data-m="${esc(m.id)}">
-      <span class="art" style="${artStyle(opp)}"></span>
+      ${cardPic(opp)}
       <span class="txt"><b>${opp ? esc(opp.name) : "Unknown legend"}${m.oppName ? ` <small>${esc(m.oppName)}</small>` : ""}</b><small>${esc(about.join(" · "))}</small>
         ${m.needsNotes || (m.tags || []).length || m.notes ? `<span class="notes">${m.needsNotes ? `<span class="todo">write notes</span> ` : ""}${(m.tags || []).map((t) => `<span class="chip">${esc(t)}</span>`).join(" ")} ${esc((m.notes || "").slice(0, 90))}${(m.notes || "").length > 90 ? "…" : ""}</span>` : ""}</span>
       <span class="res" title="${["me", "opp"].map((w) => `${w === "me" ? "me" : "opponent"}: ${KINDS.map((k) => `${m[w]?.[k] || 0} ${k}`).join(", ")}`).join("\n")}"><b>${esc(m.result || "?")}</b><small>${score}</small></span></button></li>`;
@@ -144,7 +143,7 @@ function deckView(id, verId) {
   main.innerHTML = `
     <p><a href="#">← Decks</a></p>
     <div class="deck-head">
-      ${cardImg(legend) ? `<img class="legend" src="${esc(cardImg(legend))}" alt="">` : ""}
+      <button type="button" class="cover-b" id="cover" title="Cover card">${coverPic(d, "legend")}</button>
       <div class="grow">
         <input class="title" id="name" value="${esc(d.name)}" aria-label="Deck name">
         <p class="note">${esc(legend?.name || "no legend")} · ${recordText(r)}${r.n ? ` · ${pct(r.pct)}` : ""}</p>
@@ -214,12 +213,33 @@ function deckView(id, verId) {
       LIB.removeDeck(id); location.hash = "";
     }
   };
+  $("#cover").onclick = () => coverSheet(id);
   if ($("#rules")) $("#rules").onclick = () => rulingsSheet(cardsOfList(cur.list));
   const ef = $("#edit-form");
   if ($("#edit")) $("#edit").onclick = () => { ef.hidden = false; $("#list").hidden = true; ef.list.focus(); };
   ef.querySelector(".cancel").onclick = () => { ef.hidden = true; $("#list").hidden = false; };
   ef.onsubmit = (e) => { e.preventDefault(); LIB.save(id, ef.list.value); route(); };
   if ($("#restore")) $("#restore").onclick = () => { LIB.save(id, shown.list); location.hash = `#d/${id}`; };
+}
+
+// the deck's picture: any printing of its cards first, or any card at all
+function coverSheet(id) {
+  const deck = LIB.deck(id), v = deck.version && LIB.version(deck.version), r = v ? readDeck(v.list) : null;
+  const own = [...new Set([CARD_BY_ID.get(deck.legend), r?.champion, ...(r?.main || []), ...(r?.battlefields || [])].filter(Boolean))];
+  const d = sheet({ title: "Cover", cls: "wide tall", html: `<input type="search" class="find" placeholder="Any card" aria-label="Find a card" autocomplete="off" spellcheck="false"><div class="cover-grid"></div>
+    <div class="row end sticky"><button type="button" class="btn text legend"${deck.cover ? "" : " disabled"}>The legend</button></div>` });
+  const tile = (c, p) => `<button type="button" data-p="${esc(p.id)}" aria-pressed="${deck.cover === p.id}" title="${esc(`${c.name} · ${p.id}`)}">${cardPic(c, { img: p.img })}</button>`;
+  const draw = () => {
+    const words = $(".find", d).value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const cards = words.length ? CARDS.filter((c) => c.supertype !== "Token" && words.every((w) => c.name.toLowerCase().includes(w))).slice(0, 40) : own;
+    $(".cover-grid", d).innerHTML = cards.flatMap((c) => c.printings.filter((p) => p.img).map((p) => tile(c, p))).join("") || `<p class="empty">No card like that.</p>`;
+  };
+  let t;
+  $(".find", d).oninput = () => { clearTimeout(t); t = setTimeout(draw, 150); };
+  const set = (cover) => { d.close(); LIB.setDeck(id, { cover }); };
+  $(".cover-grid", d).onclick = (e) => { const b = e.target.closest("[data-p]"); if (b) set(b.dataset.p); };
+  $(".legend", d).onclick = () => set(null);
+  draw();
 }
 
 main.addEventListener("click", (e) => { const b = e.target.closest("[data-card]"); if (b) cardRulings(CARD_BY_ID.get(b.dataset.card)); });

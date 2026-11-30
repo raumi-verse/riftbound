@@ -31,7 +31,7 @@ function setup() {
     <h1>New game</h1>
     ${decks.length ? `<fieldset class="deck-row"><legend>My deck</legend><div>${decks.map((d) => {
       const c = CARD_BY_ID.get(d.legend), r = record(LIB.matches(d.id));
-      return `<label class="deck-card" style="${domainStyle(c)}"><input type="radio" name="deck" value="${esc(d.id)}"${d.id === sel ? " checked" : ""}><span class="art" style="${artStyle(c)}"></span><b>${d.status === "pinned" ? "★ " : ""}${esc(d.name)}</b><small>${recordText(r)}</small></label>`;
+      return `<label class="deck-card" style="${domainStyle(c)}"><input type="radio" name="deck" value="${esc(d.id)}"${d.id === sel ? " checked" : ""}>${coverPic(d)}<b>${d.status === "pinned" ? "★ " : ""}${esc(d.name)}</b><small>${recordText(r)}</small></label>`;
     }).join("")}</div></fieldset>` : `<a class="btn filled big" href="decks.html">＋ New deck</a>`}
     ${legendField("oppLegend", "")}
     ${seg("Who goes first", "first", [["true", "Me"], ["false", "Them"], ["", "?"]], "")}
@@ -63,12 +63,14 @@ function setup() {
 let built = null;
 const sideOf = (g, who) => {
   const deck = LIB.deck(g.deck), c = CARD_BY_ID.get(who === "me" ? deck?.legend : g.oppLegend);
-  return { c, name: who === "me" ? deck?.name || "Me" : g.oppName || c?.champion || "Opponent" };
+  // your side shows the deck's cover, theirs their legend
+  const pic = who === "me" ? deckCover(deck) : { card: c, img: cardImg(c) };
+  return { c, pic, name: who === "me" ? deck?.name || "Me" : g.oppName || c?.champion || "Opponent" };
 };
 function half(g, who) {
-  const { c, name } = sideOf(g, who);
+  const { c, pic, name } = sideOf(g, who);
   return `<section class="side ${who}" style="${domainStyle(c)}" aria-label="${esc(name)}">
-    ${cardImg(c) ? `<span class="bg"><i style="background-image:url('${esc(cardImg(c))}')"></i></span>` : ""}
+    ${pic.img ? `<span class="bg"><i${pic.card?.landscape ? ' class="land"' : ""} style="background-image:url('${esc(pic.img)}')"></i></span>` : ""}
     <div class="who"><span>${esc(name)}</span><span class="turnmark" hidden>${who === "me" ? "your" : "their"} turn</span></div>
     <div class="total" aria-live="polite"><span></span><small>/ ${g.target}</small></div>
     <div class="progress"><i></i></div>
@@ -160,7 +162,7 @@ function endGame() {
 function afterSeries(deck) {
   built = null;
   const c = CARD_BY_ID.get(LIB.deck(deck)?.legend);
-  root.innerHTML = `<div class="setup done"><span class="art round" style="${artStyle(c)}"></span><h1>Saved</h1><p class="note">${recordText(record(LIB.matches(deck)))} with ${esc(LIB.deck(deck)?.name || "this deck")}</p>
+  root.innerHTML = `<div class="setup done">${coverPic(LIB.deck(deck), "round")}<h1>Saved</h1><p class="note">${recordText(record(LIB.matches(deck)))} with ${esc(LIB.deck(deck)?.name || "this deck")}</p>
     <div class="row"><a class="btn tonal big" href="decks.html#d/${esc(deck)}">See the deck</a><button type="button" class="btn filled big again">New game</button></div></div>`;
   $(".again", root).onclick = () => { saved = null; render(); };
 }
