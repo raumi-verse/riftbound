@@ -505,6 +505,9 @@ form.status { max-width: 26rem; }
 .deck-arts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .7rem; }
 .art-item { position: relative; display: block; color: var(--text); text-decoration: none !important; transition: transform .15s; }
 .art-item:hover { transform: translateY(-3px); }
+.art-item.land { grid-column: span 2; } /* a battlefield lies sideways: two cards wide */
+.art-item.land .pic { aspect-ratio: 1039 / 744; border-radius: 3.6% / 5%; }
+.art-item.land .pic img { width: 71.6%; height: auto; aspect-ratio: 744 / 1039; }
 .art-item .pic { width: 100%; box-shadow: 0 4px 14px #0006; }
 .art-item .n { position: absolute; left: 6px; bottom: 6px; min-width: 1.8rem; padding: .1rem .5rem; border-radius: 99px; background: #000d; color: #fff; font-weight: 700; text-align: center; }
 .art-item .miss { position: absolute; right: 6px; bottom: 6px; padding: .1rem .45rem; border-radius: 99px; background: var(--order); color: var(--crust); font-size: 12px; font-weight: 700; }

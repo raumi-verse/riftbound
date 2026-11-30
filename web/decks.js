@@ -131,7 +131,7 @@ function listHtml(list, arts = listMode === "arts") {
   };
   const art = ([c, n, p]) => {
     const have = c.printings.reduce((s, p) => s + COLL.n(p.id), 0), want = need.get(c.id) || n;
-    return `<a class="art-item" href="./#${encodeURIComponent(`id=${c.id}`)}" title="${esc(`${c.name}${p !== c.id ? ` · ${p}` : ""}`)}">${cardPic(c, { img: printImg(c, p) || cardImg(c) })}<span class="n">${n}</span>${c.banned ? `<span class="miss">banned</span>` : ""}${tracking && have < want ? `<span class="miss" title="you have ${have}">have ${have}</span>` : ""}</a>`;
+    return `<a class="art-item${c.landscape ? " land" : ""}" href="./#${encodeURIComponent(`id=${c.id}`)}" title="${esc(`${c.name}${p !== c.id ? ` · ${p}` : ""}`)}">${cardPic(c, { img: printImg(c, p) || cardImg(c) })}<span class="n">${n}</span>${c.banned ? `<span class="miss">banned</span>` : ""}${tracking && have < want ? `<span class="miss" title="you have ${have}">have ${have}</span>` : ""}</a>`;
   };
   const k = deckCopies(d);
   const sec = (title, cards) => {
@@ -146,7 +146,7 @@ function listHtml(list, arts = listMode === "arts") {
   // the pictures: the main deck in curve order, then what sits beside it on the table
   if (arts) {
     const block = (title, cards, sorted = true) => cards.length ? `<div class="dsec wide"><h3>${title} <small>${cards.length}</small></h3><div class="deck-arts">${(sorted ? group(cards) : inOrder(cards)).map(art).join("")}</div></div>` : "";
-    return `${block("Deck", k.main)}${block("Legend, champion, battlefields and runes", [...k.legend, ...k.champion, ...k.battlefields, ...k.runes], false)}${block("Sideboard", k.side)}${ok}`;
+    return `${block("Deck", k.main)}${block("Legend, champion and runes", [...k.legend, ...k.champion, ...k.runes], false)}${block("Battlefields", k.battlefields, false)}${block("Sideboard", k.side)}${ok}`;
   }
   return `${sec("Legend", k.legend)}${sec("Chosen champion", k.champion)}
     ${TYPE_ORDER_DECK.map((t) => sec(t + "s", ofType(t))).join("")}
