@@ -28,7 +28,6 @@ function setup() {
   try { last = JSON.parse(localStorage.getItem("rb-play-last")) || {}; } catch { /* */ }
   const sel = [want, last.deck].find((id) => decks.some((d) => d.id === id)) || decks[0]?.id;
   root.innerHTML = `<form class="setup fields">
-    <h1>New game</h1>
     ${decks.length ? `<fieldset class="deck-row"><legend>My deck</legend><div>${decks.map((d) => {
       const c = CARD_BY_ID.get(d.legend), r = record(LIB.matches(d.id));
       return `<label class="deck-card" style="${domainStyle(c)}"><input type="radio" name="deck" value="${esc(d.id)}"${d.id === sel ? " checked" : ""}>${coverPic(d)}<b>${d.status === "pinned" ? "★ " : ""}${esc(d.name)}</b><small>${recordText(r)}</small></label>`;
@@ -41,7 +40,7 @@ function setup() {
       <div class="field"><span>Points to win</span>${stepper("target", S.playTarget || 8, { min: 1, max: 30, label: "Points to win" })}</div>
       ${seg("Games", "bo", [[1, "Best of 1"], [3, "Best of 3"]], last.bo === 3 ? 3 : 1)}
     </div></details>
-    <div class="row sticky"><button type="button" class="btn text log"${decks.length ? "" : " disabled"}>Log a past game</button><span class="grow"></span><button class="btn filled big"${decks.length ? "" : " disabled"}>Start</button></div>
+    <div class="row sticky"><button type="button" class="btn tonal log"${decks.length ? "" : " disabled"}>Log a past game</button><span class="grow"></span><button class="btn filled big"${decks.length ? "" : " disabled"}>Start</button></div>
   </form>`;
   const f = $("form", root);
   $(".deck-row input:checked", root)?.closest("label").scrollIntoView({ block: "nearest", inline: "center" });

@@ -65,10 +65,9 @@ if (BUILD.on) {
   };
   const row = (d, c, n) => {
     const chosen = d.champion === c.id, can = DRAFT.canChampion(d, c), have = owned(c);
-    return `<li${chosen ? ' class="chosen"' : ""}>${c.energy != null && !["Battlefield", "Rune"].includes(c.type) ? `<img class="ic" src="icons/${c.energy}.svg" alt="${c.energy}">` : `<span class="ic"></span>`}
-      <button type="button" class="nm" data-show="${esc(c.id)}">${esc(c.name)}</button>${domainIcons(c)}
-      ${tracking() && have < n ? `<small class="short" title="You have ${have}">${have}/${n}</small>` : ""}
-      ${can ? `<button type="button" class="star${chosen ? " on" : ""}" data-chosen="${esc(c.id)}" title="${chosen ? "The chosen champion" : "Make this the chosen champion"}" aria-pressed="${chosen}">★</button>` : ""}
+    return `<li${chosen ? ' class="chosen"' : ""}${tracking() && have < n ? ` title="You have ${have} of ${n}"` : ""}>${c.energy != null && !["Battlefield", "Rune"].includes(c.type) ? `<img class="ic" src="icons/${c.energy}.svg" alt="${c.energy}">` : `<span class="ic"></span>`}
+      <button type="button" class="nm" data-show="${esc(c.id)}" data-img="${esc(cardImg(c) || "")}">${esc(c.name)}</button><span class="doms">${domainIcons(c)}</span>
+      <span class="star-slot">${can ? `<button type="button" class="star${chosen ? " on" : ""}" data-chosen="${esc(c.id)}" title="${chosen ? "The chosen champion" : "Make this the chosen champion"}" aria-pressed="${chosen}">★</button>` : ""}</span>
       ${BUILD.ctl(c)}</li>`;
   };
   function draw() {
@@ -89,7 +88,7 @@ if (BUILD.on) {
       ${isNew ? `<input class="bname" value="${esc(d.name)}" placeholder="${esc(legend?.champion || "Name")}" aria-label="Deck name" autocomplete="off">` : ""}
       <div class="bchips">${chip("main", k.main, 40, "min")}${chip("signatures", k.signatures, 3, "max")}${chip("battlefields", k.battlefields, 3, "is")}${miss ? `<span class="bchip over" title="Copies you don't have"><b>${miss}</b> missing</span>` : ""}</div>
       <div class="curve" aria-label="Energy curve">${curve.map((n, e) => `<span><i style="height:${(100 * n) / top}%"></i><small>${n || ""}</small><b>${e === 7 ? "7+" : e}</b></span>`).join("")}</div>
-      <div class="bruns">${DRAFT.runes(d).map(([r, n]) => `<span class="brun">${domainIcons(r)}<span class="own"><span role="button" data-shift="${esc(DRAFT.runes(d).find(([o]) => o.id !== r.id)?.[0].id || "")}" title="One less">−</span><b>${n}</b><span role="button" data-shift="${esc(r.id)}" title="One more">+</span></span></span>`).join("")}${chip("runes", k.runes, 12, "is")}</div>
+      <div class="bruns">${DRAFT.runes(d).map(([r, n]) => `<span class="brun" data-img="${esc(cardImg(r) || "")}">${domainIcons(r)}<span class="own"><span role="button" data-shift="${esc(DRAFT.runes(d).find(([o]) => o.id !== r.id)?.[0].id || "")}" title="One less">−</span><b>${n}</b><span role="button" data-shift="${esc(r.id)}" title="One more">+</span></span></span>`).join("")}${chip("runes", k.runes, 12, "is")}</div>
       ${problems.length ? `<div class="bproblems">${problems.map((p) => `<span class="bchip over">${esc(p)}</span>`).join("")}</div>` : ""}
       ${champ.length ? sec("Chosen champion", champ) : ""}
       ${TYPES.map(([t, title]) => sec(title, entries.filter(([c]) => c.id !== d.champion && (c.type === t || (t === "Unit" && !TYPES.some(([x]) => x === c.type)))))).join("")}

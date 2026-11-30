@@ -136,3 +136,21 @@ document.addEventListener("keydown", (e) => {
 }, true);
 // a tag typed but not confirmed counts too (before the form's own submit handler reads it)
 document.addEventListener("focusout", (e) => { if (e.target.matches?.(".tag-new") && e.target.value.trim()) addTag(e.target); });
+
+// a ⋯ menu (details.more) closes on a click elsewhere or Esc
+document.addEventListener("click", (e) => { for (const m of document.querySelectorAll("details.more[open]")) if (!m.contains(e.target)) m.open = false; });
+document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; const m = $("details.more[open]"); if (m) { m.open = false; $("summary", m).focus(); } });
+
+// a card's picture while hovering its name in a list ([data-img]): beside it, on the side with room
+let peek = null; // made on the first hover
+document.addEventListener("mouseover", (e) => {
+  const a = e.target.closest?.("[data-img]");
+  if (!a || !a.dataset.img || matchMedia("(hover: none)").matches) return;
+  if (!peek) { peek = document.createElement("img"); peek.className = "peek"; document.body.append(peek); }
+  peek.src = a.dataset.img;
+  const r = a.getBoundingClientRect(), w = 240;
+  peek.style.top = `${Math.min(window.innerHeight - 340, Math.max(8, r.top - 120))}px`;
+  peek.style.left = `${r.right + 16 + w < window.innerWidth ? r.right + 16 : Math.max(8, r.left - w - 16)}px`;
+  peek.hidden = false;
+});
+document.addEventListener("mouseout", (e) => { if (peek && e.target.closest?.("[data-img]")) peek.hidden = true; });

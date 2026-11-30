@@ -48,7 +48,7 @@ function chips(res) {
   for (const h of res.has) out.push(`<span class="chip dir">${h.neg ? "groups without" : "groups with"}: ${esc(h.shown)}</span>`);
   for (const [k, v] of Object.entries(res.dirs)) out.push(`<span class="chip dir">${k}: ${esc(v)}</span>`);
   for (const e of res.errors) out.push(`<span class="chip err">${esc(e)}</span>`);
-  out.push(statLine(stats(res.sections.flatMap((s) => s.rows))));
+  $("#stats").innerHTML = statLine(stats(res.sections.flatMap((s) => s.rows)));
   return out.join("");
 }
 

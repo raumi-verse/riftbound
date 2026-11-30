@@ -16,8 +16,10 @@
   <nav class="pages" aria-label="Pages"><a href="./" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="10" height="15" rx="2"/><path d="M17 6l3 1-3.5 13-7-2"/></svg><span>Cards</span></a><a href="collection.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 4v16M12 9h4M12 13h4"/></svg><span>Collection</span></a><a href="decks.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg><span>Decks</span></a><a href="play.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l6 3.5-6 3.5z"/></svg><span>Play</span></a></nav>
   <input id="q" type="search" placeholder="Search cards, e.g. d:fury e&lt;=3" aria-label="Search" autofocus spellcheck="false" autocomplete="off">
   <ul id="suggest" role="listbox" hidden></ul>
-  <span id="count"></span>
-  <button id="filter-toggle" class="btn tonal" title="Show / hide the filters">Filters</button>
+</header>
+<div class="toolbar">
+  <span id="count"></span><span id="stats"></span><span class="grow"></span>
+  <button id="filter-toggle" class="btn tonal">Filters</button>
   <details id="export" class="more">
     <summary class="icon-btn" aria-label="More: view, export, help" title="More">⋯</summary>
     <div class="menu">
@@ -30,7 +32,7 @@
       <button type="button" data-export="csv">Download CSV</button>
     </div>
   </details>
-</header>
+</div>
 <div id="filters"></div>
 <div id="chips"></div>
 <main id="results"></main>
