@@ -102,8 +102,8 @@ let domainMode = "any"; // any: d:fury|chaos · all: d:fury,chaos · within: d<=
 
 const allKeywords = [...new Set(CARDS.flatMap(keywords))].sort();
 const legendOptions = [...LEGENDS].sort((a, b) => cmp(a.champion + a.name, b.champion + b.name));
-const SORTS = [["", "default sort"], ["!order", "change the default…"], ["energy", "energy ↑"], ["-energy", "energy ↓"], ["might", "might ↑"], ["-might", "might ↓"],
-  ["name", "name"], ["domain,energy", "domain"], ["rarity", "rarity"], ["num", "set & number"], ["-own", "copies you have ↓"], ["-spare", "spares ↓"]];
+// the sort sheet's quick picks, then the usual orders
+const SORTS = [["energy,name", "Energy"], ["-energy,name", "Energy ↓"], ["-might,name", "Might ↓"], ["-own,name", "Copies you have ↓"], ["-spare,name", "Spares ↓"]];
 // your collection: one of these terms, the select's own
 const OWN_TERMS = [["", "any cards"], ["is:owned", "cards you have"], ["is:missing", "cards you don't have"], ["-is:playset", "short of a playset"], ["is:spare", "with spares"]];
 const ownRe = /(^|\s)(-?is:(?:owned|missing|playset|spare))(?=\s|$)/gi;
@@ -126,7 +126,7 @@ function buildFilters() {
       <select data-f="keyword">${opts([["", "any keyword"], ...allKeywords.map((k) => [k, cap(k)])])}</select>
       <select data-f="own" title="Your collection">${opts(OWN_TERMS)}</select>
       <select data-f="set">${opts([["", "any set"], ...SETS.map((x) => [x.id.toLowerCase(), `${x.id} · ${x.name}`])])}</select>
-      <select data-f="sort">${opts(SORTS)}</select>
+      <button type="button" class="sortb" title="Sort: by levels"></button>
       <select data-f="group">${opts(GROUPINGS)}</select>
       <button type="button" class="clear" title="Clear the search">✕</button>
     </div>
@@ -139,7 +139,8 @@ function syncFilters(q) {
   $("#filters [data-f=dmode]").value = dom.mode;
   const on = { domain: dom.vals, energy: readList(q, "energy"), type: readList(q, "type"), rarity: readList(q, "rarity") };
   $("#filters").querySelectorAll(".tg[data-f]").forEach((b) => b.classList.toggle("on", on[b.dataset.f].includes(b.dataset.v)));
-  for (const f of ["for", "keyword", "set", "sort", "group"]) {
+  showSort(q);
+  for (const f of ["for", "keyword", "set", "group"]) {
     const sel = $(`#filters select[data-f=${f}]`), v = readTerm(q, f)?.raw ?? "";
     if (v && ![...sel.options].some((o) => o.value === v)) sel.add(new Option(v, v)); // typed by hand
     sel.value = v;
@@ -152,6 +153,7 @@ function syncFilters(q) {
 $("#filters").addEventListener("click", (e) => {
   const q = $("#q").value;
   if (e.target.closest(".clear")) return setQuery("", true);
+  if (e.target.closest(".sortb")) return openSort();
   if (e.target.closest(".cnt")) { countsOn = !countsOn; localStorage.setItem("rb-counts", countsOn ? "on" : "off"); return render(); }
   const b = e.target.closest(".tg");
   if (!b) return;
@@ -174,8 +176,7 @@ $("#filters").addEventListener("change", (e) => {
     return setQuery(writeDomains(q, v, readDomains(q, domainMode).vals), true);
   }
   if (f === "own") return setQuery(writeOwn(q, v), true);
-  if (v === "!order") { sel.value = readTerm(q, "sort")?.raw ?? ""; return orderSheet(); }
-  const name = { for: "for", keyword: "kw", set: "set", sort: "sort", group: "group" }[f];
+  const name = { for: "for", keyword: "kw", set: "set", group: "group" }[f];
   setQuery(writeTerm(q, f, v ? `${name}:${quoteVal(v)}` : ""), true);
 });
 // the results as names, ids, a link back to them or a CSV; the button says what it did for a moment
@@ -316,8 +317,28 @@ STORE.on((kinds) => {
   });
 });
 
-// the default sort's option says what it is
-const showOrder = () => { const o = $("#filters select[data-f=sort] option[value='']"); if (o) o.textContent = S.defaultSort === "file" ? `default: ${orderText().toLowerCase()}` : "default sort"; };
+// the sort button says the levels: the search's own, or your order
+function showSort(q = $("#q").value) {
+  const b = $("#filters .sortb"), v = readTerm(q, "sort")?.raw;
+  if (!b) return;
+  b.classList.toggle("on", !!v);
+  b.innerHTML = `<span class="ic-sort" aria-hidden="true">↕</span> ${esc(v ? levelsText(parseLevels(v)) : S.defaultSort === "file" ? levelsText(parseLevels(fileOrder()), false) : "Default sort")}`;
+}
+const showOrder = () => showSort();
+function openSort() {
+  const q = $("#q").value, v = readTerm(q, "sort")?.raw;
+  const keys = [...SEARCH_SORT_KEYS, ...parseLevels(v).map((l) => l.k).filter((k) => !SEARCH_SORT_KEYS.includes(k))];
+  sortSheet({ title: "Sort", levels: parseLevels(v || fileOrder()), keys, presets: [...SORTS, ...ORDERS.filter(([o]) => !SORTS.some(([x]) => x === o))],
+    actions: [
+      ["Your order", () => setQuery(writeTerm(q, "sort", ""), true)],
+      ["Make it your order", (ls) => {
+        const bad = ls.filter((l) => l.desc || !ORDER_KEYS.includes(l.k));
+        if (!ls.length || bad.length) { toast(bad.some((l) => l.desc) ? "Your order goes low to high: no ↓" : `Your order can't use ${bad.map((l) => SORT_LABELS[l.k]).join(", ")}`); return false; }
+        STORE.put("pref", "order", { fileOrder: levelSpec(ls) });
+        setQuery(writeTerm(q, "sort", ""), true);
+      }],
+      ["Sort", (ls) => setQuery(writeTerm(q, "sort", ls.length ? `sort:${levelSpec(ls)}` : ""), true), "filled"]] });
+}
 STORE.on((kinds) => { if (kinds.has("pref")) { showOrder(); render(); } });
 
 buildFilters();

@@ -31,7 +31,7 @@ function totals() {
   $("#sets").innerHTML = tile("Every set", [...BY_SET.values()].flat(), "") + SET_LIST.map((s) => tile(setName(s), BY_SET.get(s), `set:${s.toLowerCase()}`)).join("");
 }
 
-const showOrder = () => { $("#order").textContent = `↕ ${orderText()}`; };
+const showOrder = () => { $("#order").textContent = `↕ ${levelsText(parseLevels(fileOrder()), false)}`; };
 $("#order").onclick = orderSheet;
 STORE.on((kinds) => { if (kinds.has("pref")) showOrder(); });
 showOrder();

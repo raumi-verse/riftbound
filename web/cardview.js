@@ -61,25 +61,66 @@ document.addEventListener("keydown", (e) => {
   if (b) { e.preventDefault(); b.click(); }
 });
 
-// How cards are sorted when nothing else is said, and filed: a few usual orders, or your own keys. Saved for your account.
-function orderSheet() {
-  const now = fileOrder(), known = ORDERS.some(([v]) => v === now);
-  const d = sheet({ title: "Your order", html: `<form>
-    <fieldset class="orders">${[...ORDERS, ["", "Your own"]].map(([v, l]) => `<label class="list-row"><input type="radio" name="o" value="${esc(v)}"${v === (known ? now : "") ? " checked" : ""}><span><b>${esc(l)}</b></span></label>`).join("")}</fieldset>
-    <label class="field own-order"${known ? " hidden" : ""}><span>Keys</span><input name="keys" class="mono" value="${esc(known ? "" : now)}" placeholder="domain,energy,name" spellcheck="false" autocomplete="off" autocapitalize="off"><small class="note">${ORDER_KEYS.join(", ")}</small></label>
-    <p class="err" hidden></p>
-    <div class="row end"><button type="button" class="btn text reset">${esc(S.fileOrder ? "As the site has it" : "Reset")}</button><button class="btn filled">Save</button></div></form>` });
-  const f = $("form", d);
-  f.addEventListener("change", () => { $(".own-order", d).hidden = f.o.value !== ""; });
-  f.onsubmit = (e) => {
-    e.preventDefault();
-    const spec = (f.o.value || f.keys.value).toLowerCase().replace(/\s+/g, "").split(",").filter(Boolean);
-    const bad = spec.filter((k) => !ORDER_KEYS.includes(k));
-    if (!spec.length || bad.length) { $(".err", d).hidden = false; $(".err", d).textContent = bad.length ? `not a key: ${bad.join(", ")}` : "which keys?"; return; }
-    STORE.put("pref", "order", { fileOrder: spec.join(",") });
-    d.close();
+// ---------- sorting in levels ----------
+// A sort as levels: sort by the first, then the second for what the first leaves equal, and so on. sortSheet shows
+// them numbered, each with its key, direction (↑ low first, ↓ high first), moves and ✕, with the usual orders as
+// presets. Used for a search's sort (with directions) and for your order, the box's filing order and the default sort.
+const SORT_LABELS = { domain: "Domain", energy: "Energy", might: "Might", power: "Power", rarity: "Rarity", type: "Type", set: "Set",
+  num: "Set & number", name: "Name", champion: "Champion", role: "Role", own: "Copies you have", ownp: "Copies of the printing",
+  spare: "Spares", aside: "Set aside" };
+const SEARCH_SORT_KEYS = ["energy", "might", "power", "domain", "rarity", "type", "set", "num", "name", "champion", "role", "own", "ownp", "spare", "aside"];
+const parseLevels = (spec) => String(spec || "").split(",").map((k) => k.trim()).filter(Boolean).map((k) => ({ k: k.replace(/^-/, ""), desc: k.startsWith("-") }));
+const levelSpec = (levels) => levels.map((l) => `${l.desc ? "-" : ""}${l.k}`).join(",");
+// "① Energy ↓ ② Name": the levels in a line
+const levelsText = (levels, dirs = true) => levels.map((l, i) => `${"①②③④⑤⑥⑦⑧⑨"[i] || `${i + 1}.`} ${SORT_LABELS[l.k] || l.k}${dirs && l.desc ? " ↓" : ""}`).join("  ");
+
+// sortSheet({title, levels, keys, directions, presets: [[spec, label]], actions: [[label, (levels) => …, cls]]})
+function sortSheet({ title, levels, keys, directions = true, presets = [], actions = [] }) {
+  let ls = levels.map((l) => ({ ...l }));
+  const d = sheet({ title, html: `<div class="sort-sheet">
+    <ol class="levels"></ol>
+    <button type="button" class="btn tonal add-level">＋ Then by…</button>
+    ${presets.length ? `<h3 class="sort-h">Or start from</h3><div class="sort-presets">${presets.map(([v, l]) => `<button type="button" class="chip-btn" data-preset="${esc(v)}">${esc(l)}</button>`).join("")}</div>` : ""}
+    <div class="row end sticky">${actions.map(([l, , cls], i) => `<button type="button" class="btn ${cls || "text"}" data-act="${i}">${esc(l)}</button>`).join("")}</div></div>` });
+  const opts = (sel) => keys.map((k) => `<option value="${esc(k)}"${k === sel ? " selected" : ""}>${esc(SORT_LABELS[k] || k)}</option>`).join("");
+  const draw = () => {
+    $(".levels", d).innerHTML = ls.map((l, i) => `<li data-i="${i}"><span class="lvl" aria-hidden="true">${i + 1}</span>
+      <select aria-label="Level ${i + 1}">${opts(l.k)}</select>
+      ${directions ? `<button type="button" class="icon-btn dir${l.desc ? " on" : ""}" data-do="dir" title="${l.desc ? "High to low (Z to A)" : "Low to high (A to Z)"}" aria-label="Direction">${l.desc ? "↓" : "↑"}</button>` : ""}
+      <button type="button" class="icon-btn" data-do="up" aria-label="Earlier"${i ? "" : " disabled"}>▲</button>
+      <button type="button" class="icon-btn" data-do="down" aria-label="Later"${i < ls.length - 1 ? "" : " disabled"}>▼</button>
+      <button type="button" class="icon-btn" data-do="del" aria-label="Remove"${ls.length > 1 ? "" : " disabled"}>✕</button></li>`).join("")
+      || `<li class="empty">No levels: ＋ to add one</li>`;
+    $(".add-level", d).disabled = ls.length >= keys.length;
+    d.querySelectorAll("[data-preset]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === levelSpec(ls))));
   };
-  $(".reset", d).onclick = () => { STORE.del("pref", "order"); d.close(); };
+  d.addEventListener("change", (e) => {
+    const li = e.target.closest(".levels li[data-i]");
+    if (li) { ls[+li.dataset.i].k = e.target.value; ls = ls.filter((l, j) => j === +li.dataset.i || l.k !== e.target.value); draw(); }
+  });
+  d.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const li = b.closest("li[data-i]"), i = li ? +li.dataset.i : -1;
+    if (b.dataset.do === "dir") ls[i].desc = !ls[i].desc;
+    else if (b.dataset.do === "up") [ls[i - 1], ls[i]] = [ls[i], ls[i - 1]];
+    else if (b.dataset.do === "down") [ls[i + 1], ls[i]] = [ls[i], ls[i + 1]];
+    else if (b.dataset.do === "del") ls.splice(i, 1);
+    else if (b.matches(".add-level")) ls.push({ k: keys.find((k) => !ls.some((l) => l.k === k)), desc: false });
+    else if (b.dataset.preset != null) ls = parseLevels(b.dataset.preset);
+    else if (b.dataset.act != null) { if (actions[+b.dataset.act][1](ls.map((l) => ({ ...l }))) !== false) d.close(); return; }
+    else return;
+    draw();
+  });
+  draw();
+  return d;
+}
+
+// Your order: how cards are filed in the box and sorted when nothing else is said. Saved for your account.
+function orderSheet() {
+  sortSheet({ title: "Your order", levels: parseLevels(fileOrder()), keys: ORDER_KEYS, directions: false, presets: ORDERS,
+    actions: [[S.fileOrder ? "As the site has it" : "Reset", () => STORE.del("pref", "order")],
+      ["Save", (ls) => { if (ls.length) STORE.put("pref", "order", { fileOrder: levelSpec(ls) }); }, "filled"]] });
 }
 
 // whether copies beyond a playset are spares
