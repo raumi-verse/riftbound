@@ -162,7 +162,7 @@ function matchTable(ms, withDeck = false) {
     const about = [withDeck ? LIB.deck(s.deck)?.name || (s.deck ? "deleted deck" : "no deck") : vn(s.deckver), day(s.date), `best of 3`, s.event, s.source === "tts" ? "TTS" : ""].filter(Boolean);
     return `<li class="series"><div class="list-row ${esc(s.result)}">${cardPic(opp)}
       <span class="txt"><b>${opp ? esc(opp.name) : "Unknown legend"}${s.oppName ? ` <small>${esc(s.oppName)}</small>` : ""}</b><small>${esc(about.join(" · "))}</small>${s.needsNotes ? `<span class="notes"><span class="todo">write notes</span></span>` : ""}</span>
-      <span class="res"><b>${esc(s.result)}</b><small>${s.wins.me}–${s.wins.opp}</small></span></div>
+      <span class="res" title="Best of 3: games won and lost"><b>${esc(s.result)}</b><small class="bo3">Bo3 · ${s.wins.me}–${s.wins.opp}</small></span></div>
       <ul class="games sub">${s.games.map((m) => game(m, true)).join("")}</ul></li>`;
   };
   return `<ul class="games">${seriesOf(ms).map((u) => (u.series ? series(u) : game(u, false))).join("")}</ul>`;
@@ -214,7 +214,7 @@ function listHtml(list, arts = listMode === "arts") {
   // the pictures: the main deck in curve order, then what sits beside it on the table
   if (arts) {
     const block = (title, cards, sorted = true) => cards.length ? `<div class="dsec wide"><h3>${title} <small>${cards.length}</small></h3><div class="deck-arts">${(sorted ? group(cards) : inOrder(cards)).map(art).join("")}</div></div>` : "";
-    return `${block("Deck", k.main)}${block("Legend, champion and runes", [...k.legend, ...k.champion, ...k.runes], false)}${block("Battlefields", k.battlefields, false)}${block("Sideboard", k.side)}${ok}`;
+    return `${block("Legend and champion", [...k.legend, ...k.champion], false)}${block("Deck", k.main)}${block("Runes", k.runes, false)}${block("Battlefields", k.battlefields, false)}${block("Sideboard", k.side)}${ok}`;
   }
   return `${sec("Legend", k.legend)}${sec("Chosen champion", k.champion)}
     ${TYPE_ORDER_DECK.map((t) => sec(t + "s", ofType(t))).join("")}

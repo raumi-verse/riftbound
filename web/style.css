@@ -569,6 +569,7 @@ ul.games { list-style: none; margin: 0 -.5rem; padding: 0; }
 /* a best of 3: the series, its games indented under it */
 .games .series > .list-row { cursor: default; }
 .games .series > .list-row:hover { background: none; }
+.games .res small.bo3 { display: inline-block; margin-top: .15rem; padding: 0 .5rem; border-radius: 99px; background: var(--tonal); color: var(--text); font-weight: 600; white-space: nowrap; }
 ul.games.sub { margin: -.3rem 0 .3rem 1.6rem; border-left: 2px solid var(--surface0); }
 .games.sub .list-row { min-height: 44px; padding-block: .3rem; }
 .games .res { text-align: right; text-transform: capitalize; }
