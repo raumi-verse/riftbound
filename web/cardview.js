@@ -11,8 +11,9 @@ const quote = (s) => /\s/.test(s) ? `"${s}"` : s;
 
 function imgSrc(r) { return r.p.img || r.printings.find((p) => p.img)?.img; }
 // − n + for one printing; the buttons are spans because they sit inside the card's button
-// which version − and + count: chosen on the collection page, plain English elsewhere
-let addAs = "";
+// which version − and + count, and scanning: one choice for both pages, remembered in the browser
+let addAs = (() => { try { return localStorage.getItem("rb-add-as") || ""; } catch { return ""; } })();
+if (!(addAs in VERSIONS)) addAs = "";
 const versNote = (id) => Object.keys(VERSIONS).filter((k) => k && COLL.v(id, k)).map((k) => `${COLL.v(id, k)} ${VER_SHORT[k]}`).join(" · ");
 // the languages to offer: settings' and the one chosen now
 const myLangs = () => [...(S.languages || ["en", "zh"]), langOf(addAs)];
@@ -27,12 +28,36 @@ const ownCtl = (id) => {
 const haveN = (r) => r._exp ? COLL.n(r.p.id) : r.printings.reduce((n, p) => n + COLL.n(p.id), 0);
 const haveBadge = (n) => (n ? `<span class="have" title="You have ${n}">×${n}</span>` : "");
 
-function gridSection(rows, binder = false) {
+// counts: each tile has − n + for the printing it shows, and what you don't have is dimmed
+function gridSection(rows, counts = false) {
   return `<div class="grid">${rows.map((r, i) => {
     const src = imgSrc(r);
-    return `<button class="card${r.landscape ? " land" : ""}${binder && !COLL.n(r.p.id) ? " unowned" : ""}" data-i="${i}" data-id="${esc(r.p.id)}" title="${esc(r.name)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${esc(r.name)}">` : `<span class="noimg">${esc(r.name)}</span>`}${r.errata && !binder ? `<span class="errata-b" title="Errata: ${esc(r.errata)}">errata</span>` : ""}${r.printings.length > 1 && !r._exp ? `<span class="nprint">${r.printings.length}</span>` : ""}${binder ? ownCtl(r.p.id) : haveBadge(haveN(r))}</button>`;
+    return `<button class="card${r.landscape ? " land" : ""}${counts && !COLL.n(r.p.id) ? " unowned" : ""}" data-i="${i}" data-id="${esc(r.p.id)}" title="${esc(r.name)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${esc(r.name)}">` : `<span class="noimg">${esc(r.name)}</span>`}${r.errata && !counts ? `<span class="errata-b" title="Errata: ${esc(r.errata)}">errata</span>` : ""}${r.printings.length > 1 && !r._exp ? `<span class="nprint">${r.printings.length}</span>` : ""}${counts ? ownCtl(r.p.id) : haveBadge(haveN(r))}</button>`;
   }).join("")}</div>`;
 }
+
+// the version + counts: a language and foil; every form.as on the page shows the same choice
+const AS_LANGS = [["en", "English"], ["zh", "Chinese"], ["fr", "French"], ["ko", "Korean"]];
+const asForm = (cls = "") => `<form class="as ${cls}"><select name="lang" aria-label="Language + adds">${AS_LANGS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select><label class="chip-check"><input type="checkbox" name="foil"><span>✦ Foil</span></label></form>`;
+function showAs() { for (const f of document.querySelectorAll("form.as")) { f.lang.value = langOf(addAs); f.foil.checked = isFoil(addAs); } }
+document.addEventListener("submit", (e) => { if (e.target.matches("form.as")) e.preventDefault(); });
+document.addEventListener("change", (e) => {
+  const f = e.target.closest("form.as");
+  if (!f) return;
+  addAs = verOf(f.lang.value, f.foil.checked);
+  try { localStorage.setItem("rb-add-as", addAs); } catch { /* */ }
+  showAs();
+});
+
+// hover a card and press + or −
+let hovered = null;
+document.addEventListener("mouseover", (e) => { hovered = e.target.closest("#results [data-id]")?.dataset.id ?? null; });
+document.addEventListener("keydown", (e) => {
+  if (!hovered || $("dialog[open]") || e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
+  const d = { "+": 1, "=": 1, "-": -1, "_": -1 }[e.key];
+  const b = d && $(`#results [data-own="${CSS.escape(hovered)}"] [data-d="${d}"]`);
+  if (b) { e.preventDefault(); b.click(); }
+});
 
 // How cards are sorted when nothing else is said, and filed: a few usual orders, or your own keys. Saved for your account.
 function orderSheet() {

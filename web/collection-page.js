@@ -1,95 +1,38 @@
 "use strict";
-// The collection page: totals, how full each set is, the binder of one set, and Add (scan, quick entry, a pasted
-// list). #OGN opens a set. Needs cardview.js, collection.js and scan.js first.
+// The collection page: the box. Totals, how full each set is (a set opens its cards on the search page, where − and
+// + count them), Add (scan, quick entry, a pasted list), the list to file, the spares and the timeline. Needs
+// cardview.js, collection.js and scan.js first.
 
-// every printing, by the set it was printed for, in number order
-const BINDER = new Map();
+// every printing but tokens, by the set it was printed for
+const BY_SET = new Map();
 for (const r of EXPANDED) {
   if (r.supertype === "Token") continue;
-  if (!BINDER.has(r.p.set)) BINDER.set(r.p.set, []);
-  BINDER.get(r.p.set).push({ ...r, _exp: true });
+  if (!BY_SET.has(r.p.set)) BY_SET.set(r.p.set, []);
+  BY_SET.get(r.p.set).push(r);
 }
-for (const list of BINDER.values()) list.sort((a, b) => (a.p.num ?? 999) - (b.p.num ?? 999) || a.p.id.localeCompare(b.p.id));
 const setName = (id) => SETS.find((s) => s.id === id)?.name || id;
-const SET_LIST = [...BINDER.keys()].sort((a, b) => SET_ORDER.indexOf(a) - SET_ORDER.indexOf(b));
+const SET_LIST = [...BY_SET.keys()].sort((a, b) => SET_ORDER.indexOf(a) - SET_ORDER.indexOf(b));
 const recall = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
 const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* */ } };
-// the biggest set is the first choice
-let set = recall("rb-set", [...SET_LIST].sort((a, b) => BINDER.get(b).length - BINDER.get(a).length)[0]);
-let show = recall("rb-binder", "all");
-let shown = []; // the tiles' rows
+const search = (q) => `./#${encodeURIComponent(`${q} show:printings`)}`;
 
 function totals() {
   const all = STORE.all("coll").filter((r) => r.data.n > 0);
   const copies = all.reduce((n, r) => n + r.data.n, 0);
   const cards = new Set(all.map((r) => PRINTS.get(r.id.toUpperCase())?.card.id).filter(Boolean)).size;
   $("#totals").innerHTML = `<span><b>${copies}</b> card${copies === 1 ? "" : "s"}</span><span><b>${cards}</b> different</span><span><b>${all.length}</b> printing${all.length === 1 ? "" : "s"}</span>`;
-  $("#sets").innerHTML = SET_LIST.map((s) => {
-    const list = BINDER.get(s), have = list.filter((r) => COLL.n(r.p.id)).length;
-    return `<button type="button" class="set-tile" data-set="${esc(s)}" aria-pressed="${s === set}"><b>${esc(setName(s))}</b><small>${have} / ${list.length}</small><span class="bar"><i style="width:${100 * have / list.length}%"></i></span></button>`;
-  }).join("");
+  const tile = (name, list, q) => {
+    const have = list.filter((r) => COLL.n(r.p.id)).length, spare = list.filter((r) => COLL.n(r.p.id) > KEEP.limit(r)).length;
+    return `<div class="set-tile"><a class="main" href="${search(q ? `${q} is:owned` : "is:owned")}"><b>${esc(name)}</b><span class="n"><b>${have}</b> / ${list.length}</span><span class="bar"><i style="width:${list.length ? 100 * have / list.length : 0}%"></i></span></a>
+      <span class="more"><a href="${search(q || "")}">All</a>${have < list.length ? `<a href="${search(`${q} is:missing`.trim())}">${list.length - have} missing</a>` : ""}${spare ? `<a href="${search(`${q} is:spare`.trim())}">${spare} with spares</a>` : ""}</span></div>`;
+  };
+  $("#sets").innerHTML = tile("Every set", [...BY_SET.values()].flat(), "") + SET_LIST.map((s) => tile(setName(s), BY_SET.get(s), `set:${s.toLowerCase()}`)).join("");
 }
-function binder() {
-  const name = $("#name").value.trim().toLowerCase();
-  const from = name ? SET_LIST.flatMap((s) => BINDER.get(s)).filter((r) => r.name.toLowerCase().includes(name) || r.p.id.toLowerCase().startsWith(name)) : BINDER.get(set) || [];
-  const keep = { all: () => true, owned: (r) => COLL.n(r.p.id) > 0, missing: (r) => !COLL.n(r.p.id), spares: (r) => COLL.n(r.p.id) > KEEP.limit(r) }[show] || (() => true);
-  shown = from.filter(keep).sort(sorter(S.defaultSort || "file", [])); // as the search sorts by default
-  const what = { all: "printings", owned: "printings you have", missing: "printings missing", spares: "printings with spares" }[show];
-  $("#results").innerHTML = `<section style="--w:${S.cardWidth}px"><h2>${esc(name ? `“${$("#name").value.trim()}”` : setName(set))} <small>${shown.length} ${what}</small></h2>${shown.length ? gridSection(shown, true)
-    : `<p class="empty">${show === "owned" && !name ? "Nothing from this set yet. <b>Add cards</b> scans them, or tap + on a card under <b>All</b>." : "No cards here."}</p>`}</section>`;
-}
-
-$("#sets").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-set]");
-  if (!b) return;
-  $("#name").value = "";
-  if (location.hash === `#${b.dataset.set}`) { pick(b.dataset.set); return; }
-  location.hash = b.dataset.set;
-});
-function pick(s) {
-  if (!BINDER.has(s)) return;
-  set = s;
-  remember("rb-set", s);
-  $("#sets").querySelectorAll("[data-set]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.set === s));
-  binder();
-}
-const fromHash = () => { const s = decodeURIComponent(location.hash.slice(1)).toUpperCase(); if (s) pick(s); };
-window.addEventListener("hashchange", fromHash);
 
 const showOrder = () => { $("#order").textContent = `↕ ${orderText()}`; };
 $("#order").onclick = orderSheet;
-STORE.on((kinds) => { if (kinds.has("pref")) { showOrder(); binder(); } });
+STORE.on((kinds) => { if (kinds.has("pref")) showOrder(); });
 showOrder();
-
-$("#show-form").addEventListener("change", (e) => { show = e.target.value; remember("rb-binder", show); binder(); });
-let nameTimer;
-$("#name").addEventListener("input", () => { clearTimeout(nameTimer); nameTimer = setTimeout(binder, 150); });
-
-let at = 0;
-onStep = (d) => { if (shown[at + d]) open(at + d); };
-function open(i) { at = i; showCard(shown[i], `${i + 1} / ${shown.length}`); }
-$("#results").addEventListener("click", (e) => { const el = e.target.closest("[data-i]"); if (el) open(Number(el.dataset.i)); });
-
-// hover a card and press + or −
-let hovered = null;
-$("#results").addEventListener("mouseover", (e) => { hovered = e.target.closest("[data-id]")?.dataset.id ?? null; });
-$("#results").addEventListener("mouseleave", () => { hovered = null; });
-document.addEventListener("keydown", (e) => {
-  if (e.key === "/" && !e.target.closest("input, textarea, select") && !$("dialog[open]")) { e.preventDefault(); $("#name").focus(); return; }
-  if (!hovered || $("dialog[open]") || e.target.closest("input, textarea, select") || e.ctrlKey || e.metaKey || e.altKey) return;
-  const d = { "+": 1, "=": 1, "-": -1, "_": -1 }[e.key];
-  if (d) { e.preventDefault(); $(`#results [data-own="${CSS.escape(hovered)}"] [data-d="${d}"]`)?.click(); }
-});
-
-// the version that + and scanning count, one choice for both
-addAs = recall("rb-add-as", "");
-if (!(addAs in VERSIONS)) addAs = "";
-const asForms = document.querySelectorAll("form.as");
-function showAs() { for (const f of asForms) { f.lang.value = langOf(addAs); f.foil.checked = isFoil(addAs); } }
-for (const f of asForms) {
-  f.addEventListener("submit", (e) => e.preventDefault());
-  f.addEventListener("change", () => { addAs = verOf(f.lang.value, f.foil.checked); remember("rb-add-as", addAs); showAs(); });
-}
 showAs();
 
 // ---------- copies counted as a version their printing doesn't exist in ----------
@@ -104,7 +47,7 @@ function foilNote() {
   box.innerHTML = `<span><b>${n}</b> cop${n === 1 ? "y is" : "ies are"} counted as a version that isn't made, mostly foil-only cards as non-foil.</span><button type="button" class="btn text leave">Leave them</button><button type="button" class="btn tonal fix">Correct them</button>`;
   $(".leave", box).onclick = () => { remember("rb-foil-ok", JSON.stringify([...dismissed, ...wrong.map((x) => `${x.id} ${x.from}`)])); foilNote(); };
   $(".fix", box).onclick = () => {
-    logged("edit", `${n} cop${n === 1 ? "y" : "ies"} corrected to the version that's made`, () => { for (const x of wrong) { COLL.add(x.id, x.n, x.to); COLL.add(x.id, -x.n, x.from); } }, { then: binder, say: `${n} corrected` });
+    logged("edit", `${n} cop${n === 1 ? "y" : "ies"} corrected to the version that's made`, () => { for (const x of wrong) { COLL.add(x.id, x.n, x.to); COLL.add(x.id, -x.n, x.from); } }, { then: totals, say: `${n} corrected` });
   };
 }
 
@@ -436,14 +379,9 @@ function pasteList() {
   f.t.focus();
 }
 
-// a tile's own count updates in cardview.js; the list itself only where it filters, and not while tapping + on it
 STORE.on((kinds) => { if (kinds.has("coll")) { totals(); foilNote(); } if (["coll", "aside", "keep"].some((k) => kinds.has(k))) showSpares(); });
 
 $("#synced").textContent = `${CARDS.length} cards · synced ${synced.slice(0, 10)}`;
-if (!BINDER.has(set)) set = SET_LIST[0];
-for (const r of $("#show-form").elements) if (r.name === "show") r.checked = r.value === show;
 totals();
-binder();
 foilNote();
 showSpares();
-fromHash();

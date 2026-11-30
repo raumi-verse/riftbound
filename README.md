@@ -47,7 +47,7 @@ energy, type, rarity, plus legend (`for:`), keyword, set, sort and grouping. It 
 
 With no `sort:` the cards come in **your order**: as they're filed in the box (`fileOrder` in `web/settings.js`), or what you
 pick under **change the default…** in the sort menu or **↕** on the Collection page; it's kept with your account, and the
-Collection binder and the filing list follow it too.
+filing list follows it too.
 
 Click a card for its details: ←/→ step through the results, the champion's other cards are below. Hovering a
 keyword shows its reminder text.
@@ -82,14 +82,17 @@ in the same turn.
 
 ## Collection
 
-`collection.html`: how full each set is, and a set's binder with − count + on every printing (All, Owned, Missing; hover a card and
-press `+` or `−`). The search shows a badge on cards you have, counts per printing in the card dialog, and knows your collection:
+`collection.html` is the box: **Add cards**, **File**, **Spares**, **Timeline**, and how full each set is. A set opens its
+printings on the search page (all, the ones you have, missing, with spares). There **± Counts** (or any filter on your
+collection) puts − count + on every tile, for the printing it shows, with the language and foil that + adds beside it;
+hover a card and press `+` or `−`. Otherwise tiles show a badge on cards you have, the card dialog counts per printing
+and version, and the search knows your collection:
 `own>=3` (copies in any printing), `own:0`, `ownp>=1 is:alt` (the alt arts you have), `is:owned`, `is:missing`, `sort:-own`;
 and of the [spares](#collection): `spare>=1` (copies beyond a printing's playset, put aside or not), `aside>=1` (put aside),
 `is:spare`, `is:playset` (a full playset of some printing; `-is:playset` what's short), `is:keep` (keeps every copy), `sort:-spare`.
 The filter bar has the usual ones: cards you have, don't have, short of a playset or with spares, and sorting by copies or spares.
-The CSV export has `own`, a column per version, `spare` and `aside`; the binder shows **Spares** too. Each printing is counted per language (English, Chinese, French, Korean) and foil:
-**+ adds** says which one the tiles' + means, the card dialog has the `languages` of `web/settings.js` (`is:foil`, `is:chinese`, `is:french`, `is:korean`). **Add cards**:
+The CSV export has `own`, a column per version, `spare` and `aside`. Each printing is counted per language (English, Chinese, French, Korean) and foil:
+the language and ✦ Foil next to **± Counts** say which one the tiles' + means (and the scan's, where it can't tell), the card dialog has the `languages` of `web/settings.js` (`is:foil`, `is:chinese`, `is:french`, `is:korean`). **Add cards**:
 
 - **Scan**: on a phone, hold cards into the frame one after another. The art is compared with every printing's (`web/art.js`,
   made by `art.py`), in any language and with glare left out; only when that leaves a doubt is the collector line

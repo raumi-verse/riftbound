@@ -1,18 +1,22 @@
 "use strict";
-// The search page: results, filter bar, suggestions, wiring. The query engine is query.js, tiles and the card dialog
-// are cardview.js, the collection has its own page (collection.html).
+// The search page: results, filter bar, suggestions, wiring, and your counts: with Counts on, or a filter on your
+// collection, every tile has − n +. The query engine is query.js, tiles and the card dialog are cardview.js; the
+// box (adding, filing, spares) is collection.html.
 
 // ---------- rendering ----------
 
 let view = localStorage.getItem("rb-view") || S.view;
+let countsOn = localStorage.getItem("rb-counts") === "on";
+// − n + on the tiles: asked for, or the search is about your collection
+const counting = (q = $("#q").value) => countsOn || !!readOwn(q);
 
 const COLS = [
   ["name", "Name"], ["champion", "Champion"], ["type", "Type"], ["domain", "Domains"],
   ["energy", "E"], ["might", ICONS.might()], ["power", ICONS.rune()], ["rarity", "Rarity"], ["set", "Set"], [null, "Text"],
 ];
-function listSection(rows) {
+function listSection(rows, counts = false) {
   return `<table class="list"><thead><tr>${COLS.map(([k, l]) => `<th${k ? ` data-sort="${k}" title="click: sort by this, shift-click: add as next key"` : ""}>${l}</th>`).join("")}</tr></thead><tbody>${rows.map((r, i) => `<tr data-i="${i}" data-id="${esc(r.p.id)}">
-    <td class="nm">${esc(r.name)}${r.role != null ? ` <small class="role">${["L", "C", "S", ""][r.role]}</small>` : ""}${r.errata ? ` <small class="errata-b" title="Errata: ${esc(r.errata)}">errata</small>` : ""}</td>
+    <td class="nm">${counts ? ownCtl(r.p.id) : ""}${esc(r.name)}${r.role != null ? ` <small class="role">${["L", "C", "S", ""][r.role]}</small>` : ""}${r.errata ? ` <small class="errata-b" title="Errata: ${esc(r.errata)}">errata</small>` : ""}</td>
     <td>${esc(r.champion || "")}</td>
     <td>${ICONS.type(r.type)} ${esc(r.type)}${r.supertype ? ` <small>${esc(r.supertype)}</small>` : ""}</td>
     <td>${dots(r.domains)}</td>
@@ -52,7 +56,9 @@ let current = null;
 function render() {
   const q = $("#q").value;
   syncFilters(q);
-  const res = (current = run(q, view));
+  const res = (current = run(q, view)), counts = counting(q);
+  document.body.toggleAttribute("data-counts", counts);
+  $("#filters .cnt")?.setAttribute("aria-pressed", countsOn);
   $("#chips").innerHTML = chips(res);
   $("#count").textContent = `${res.count} ${res.dirs.show?.startsWith("print") ? "printings" : "cards"}`;
   document.body.dataset.view = res.view;
@@ -63,9 +69,9 @@ function render() {
     if (s.group === "champion" && s.label !== "No champion") {
       // one sub-row per role: legend / champion units / signatures / other
       const byRole = [0, 1, 2, 3].map((role) => s.rows.map((r, i) => [r, i]).filter(([r]) => r.role === role)).filter((x) => x.length);
-      body = byRole.map((pairs) => `<div class="role-row" data-s="${si}"><h3>${ROLE_NAMES[pairs[0][0].role]}</h3>${(res.view === "grid" ? gridSection : listSection)(pairs.map(([r]) => r)).replace(/data-i="(\d+)"/g, (_, j) => `data-i="${pairs[j][1]}"`)}</div>`).join("");
+      body = byRole.map((pairs) => `<div class="role-row" data-s="${si}"><h3>${ROLE_NAMES[pairs[0][0].role]}</h3>${(res.view === "grid" ? gridSection : listSection)(pairs.map(([r]) => r), counts).replace(/data-i="(\d+)"/g, (_, j) => `data-i="${pairs[j][1]}"`)}</div>`).join("");
     } else {
-      body = `<div data-s="${si}">${(res.view === "grid" ? gridSection : listSection)(s.rows)}</div>`;
+      body = `<div data-s="${si}">${(res.view === "grid" ? gridSection : listSection)(s.rows, counts)}</div>`;
     }
     const head = s.label == null ? "" : `<h2>${s.group === "champion" && s.label !== "No champion" ? qlink(`champ="${s.label}" group:champion`, s.label) : esc(s.label)} <small>${s.rows.length}</small></h2>`;
     return `<section style="--w:${S.cardWidth}px">${head}${body}</section>`;
@@ -123,14 +129,16 @@ function buildFilters() {
       <select data-f="sort">${opts(SORTS)}</select>
       <select data-f="group">${opts(GROUPINGS)}</select>
       <button type="button" class="clear" title="Clear the search">✕</button>
-    </div>`;
+    </div>
+    <div class="fg counts"><button type="button" class="tg cnt" aria-pressed="false">± Counts</button>${asForm()}</div>`;
+  showAs();
 }
 
 function syncFilters(q) {
   const dom = readDomains(q, domainMode);
   $("#filters [data-f=dmode]").value = dom.mode;
   const on = { domain: dom.vals, energy: readList(q, "energy"), type: readList(q, "type"), rarity: readList(q, "rarity") };
-  $("#filters").querySelectorAll(".tg").forEach((b) => b.classList.toggle("on", on[b.dataset.f].includes(b.dataset.v)));
+  $("#filters").querySelectorAll(".tg[data-f]").forEach((b) => b.classList.toggle("on", on[b.dataset.f].includes(b.dataset.v)));
   for (const f of ["for", "keyword", "set", "sort", "group"]) {
     const sel = $(`#filters select[data-f=${f}]`), v = readTerm(q, f)?.raw ?? "";
     if (v && ![...sel.options].some((o) => o.value === v)) sel.add(new Option(v, v)); // typed by hand
@@ -144,6 +152,7 @@ function syncFilters(q) {
 $("#filters").addEventListener("click", (e) => {
   const q = $("#q").value;
   if (e.target.closest(".clear")) return setQuery("", true);
+  if (e.target.closest(".cnt")) { countsOn = !countsOn; localStorage.setItem("rb-counts", countsOn ? "on" : "off"); return render(); }
   const b = e.target.closest(".tg");
   if (!b) return;
   const { f, v } = b.dataset;
@@ -158,7 +167,7 @@ $("#filters").addEventListener("click", (e) => {
 });
 $("#filters").addEventListener("change", (e) => {
   const sel = e.target.closest("select");
-  if (!sel) return;
+  if (!sel || sel.closest("form.as")) return;
   const q = $("#q").value, f = sel.dataset.f, v = sel.value;
   if (f === "dmode") {
     domainMode = v;
@@ -297,6 +306,8 @@ STORE.on((kinds) => {
   if (kinds.has("ruling") && /\bis:(ruling|noted)/i.test($("#q").value)) render();
   if (!["coll", "aside", "keep"].some((k) => kinds.has(k))) return;
   loadOwned();
+  // the tiles' own counts follow by themselves (cardview.js); the list isn't sorted out again while tapping + on it
+  if (counting()) return;
   if (/\b(ownp?|spares?|aside)[:=<>!]|is:(owned|missing|foil|chinese|french|korean|spare|playset|keep)|(sort|order):\S*(own|spare|aside)/i.test($("#q").value)) render();
   else document.querySelectorAll("#results .card").forEach((el) => {
     const r = current.sections[el.closest("[data-s]").dataset.s].rows[el.dataset.i], b = $(".have", el), n = haveN(r);
