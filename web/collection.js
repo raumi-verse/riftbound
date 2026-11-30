@@ -32,6 +32,8 @@ function wrongFoils() {
   return STORE.all("coll").flatMap(({ id }) => Object.keys(VERSIONS).map((from) => ({ id, n: COLL.v(id, from), from, to: autoVer(id, from) })).filter((x) => x.n > 0 && x.to !== x.from));
 }
 // "ogn 42 zh foil": the version words at the end, and the rest; ver undefined without any
+// "Chinese", "zh", "中文" -> zh; English for anything else
+const langCode = (s = "") => { const w = String(s).trim().toLowerCase(); return /^(zh|cn|chi|中)/.test(w) ? "zh" : /^fr/.test(w) ? "fr" : /^(ko|kr|한)/.test(w) ? "ko" : "en"; };
 function splitVersion(s) {
   let lang, foil, m;
   while ((m = s.match(/^(.*\S)\s+(foil|zh|cn|chinese|中文|fr|french|ko|kr|korean|한국어|en|english)$/i))) {
@@ -291,14 +293,25 @@ function parseBulk(text) {
     e.n += n;
     items.set(key, e);
   };
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#") && !l.startsWith("//"));
+  const lines = text.replace(/^\ufeff/, "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#") && !l.startsWith("//"));
   const head = lines[0]?.toLowerCase().split(",").map((x) => x.trim().replace(/^"|"$/g, ""));
-  if (head && head.length > 1 && head.includes("id")) { // CSV
-    const id = head.indexOf("id"), cnt = ["own", "count", "quantity", "qty", "n", "copies"].map((k) => head.indexOf(k)).find((i) => i >= 0);
+  const idCol = head && ["id", "variant number", "printing", "printing id", "card id", "card number"].map((k) => head.indexOf(k)).find((i) => i >= 0);
+  if (head && head.length > 1 && idCol != null) { // CSV: this page's export, or Piltover Archive's (Variant Number, Quantity, Foil, Language)
+    const id = idCol, cnt = ["own", "count", "quantity", "qty", "n", "copies"].map((k) => head.indexOf(k)).find((i) => i >= 0);
+    const lang = ["language", "lang"].map((k) => head.indexOf(k)).find((i) => i >= 0), foil = head.indexOf("foil");
+    const cellsOf = (l) => l.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"'));
+    // a row per version, "Foil" true or false: not the columns of copies per version this page writes
+    const perRow = lang != null || (foil >= 0 && lines.slice(1).some((l) => /^(true|false|yes|no)$/i.test(cellsOf(l)[foil]?.trim())));
     for (const l of lines.slice(1)) {
-      const cells = l.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"'));
+      const cells = cellsOf(l);
       const n = cnt == null ? 1 : parseInt(cells[cnt]) || 0;
-      const hit = PRINTS.get((cells[id] || "").toUpperCase());
+      const hit = PRINTS.get((cells[id] || "").trim().toUpperCase());
+      if (perRow) {
+        if (!n) continue;
+        const f = foil >= 0 ? /^(true|yes|1|foil)$/i.test(cells[foil]?.trim()) : undefined, lg = langCode(cells[lang]);
+        add(hit, n, l, hit && (f === undefined ? said(hit.p.id, verOf(lg)) : verOf(lg, f)));
+        continue;
+      }
       const x = Object.keys(VERSIONS).filter(Boolean).map((k) => [k, head.includes(k) ? parseInt(cells[head.indexOf(k)]) || 0 : 0]).filter(([, c]) => c);
       if (!x.length || !hit) { if (n) add(hit, n, l); continue; }
       const plain = n - x.reduce((a, [, c]) => a + c, 0);

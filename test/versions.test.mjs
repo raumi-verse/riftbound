@@ -59,6 +59,17 @@ function frame(i, glare) {
   }
   return artMatch(d, w, h, ix);
 }
+test("Piltover Archive's collection export: a row per version", () => {
+  const csv = "\ufeffVariant Number,Card Name,Set,Set Prefix,Rarity,Variant Type,Variant Label,Foil,Quantity,Language,Condition,Grading Company,Grading Value,Grading Label,Notes\n"
+    + "OGN-001,Blazing Scorcher,Origins,OGN,Common,Standard,Standard,true,1,Chinese,Near Mint,,,,\n"
+    + "OGN-001,Blazing Scorcher,Origins,OGN,Common,Standard,Standard,false,2,English,Near Mint,,,,\n"
+    + 'OGN-068,"Caitlyn, Patrolling",Origins,OGN,Rare,Standard,Standard,true,1,English,,\n'
+    + "OGN-041a,x,Origins,OGN,Showcase,Alt Art,Alt Art,false,0,English,,\n";
+  const { items, problems } = parseBulk(csv);
+  assert.equal(problems.length, 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(items.map((i) => [i.id, i.ver, i.n]))), [["OGN-001", "zh-foil", 1], ["OGN-001", "", 2], ["OGN-068", "foil", 1]]);
+});
+
 test("the art finds its printing, also under glare", () => {
   for (let i = 5; i < ix.ids.length; i += 97) for (const glare of [false, true]) {
     const m = frame(i, glare);

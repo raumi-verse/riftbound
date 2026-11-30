@@ -347,13 +347,16 @@ function quickEntry() {
   };
 }
 
-function pasteList() {
-  const d = sheet({ title: "Paste a list", cls: "wide", html: `<form>
+// text: a file's, dropped or opened
+function pasteList(text = "") {
+  const d = sheet({ title: "Paste a list", cls: "wide paste-sheet", html: `<form>
+    <label class="btn tonal file-btn">📂 Open a file<input type="file" name="file" accept=".csv,.txt,text/csv,text/plain" hidden></label>
     <textarea name="t" rows="7" class="mono" spellcheck="false" autocomplete="off" aria-label="The list" placeholder="ogn 42 3&#10;OGN-042a zh foil&#10;3 Jinx, Demolitionist&#10;a CSV export, or a deck code"></textarea>
     ${seg("Counts", "mode", [["add", "Add to mine"], ["set", "Replace mine"]], "add")}
     <div class="pv"></div>
     <div class="row end"><button class="btn filled" disabled>Apply</button></div></form>` });
   const f = $("form", d);
+  f.t.value = text;
   let pasted = null, t;
   const preview = () => {
     pasted = parseBulk(f.t.value);
@@ -366,6 +369,9 @@ function pasteList() {
     $(".btn.filled", d).disabled = !items.length;
   };
   f.t.oninput = () => { clearTimeout(t); t = setTimeout(preview, 250); };
+  f.file.onchange = async () => { const file = f.file.files[0]; if (file) { f.t.value = await file.text(); preview(); } };
+  d.fill = (s) => { f.t.value = s; preview(); }; // a file dropped while it's open
+  if (text) preview();
   f.addEventListener("change", preview);
   f.onsubmit = (e) => {
     e.preventDefault();
@@ -384,3 +390,20 @@ $("#synced").textContent = `${CARDS.length} cards · synced ${synced.slice(0, 10
 totals();
 foilNote();
 showSpares();
+
+// a list dropped on the page: a CSV (this page's export, Piltover Archive's) or text, into Paste a list
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+let dragDepth = 0;
+document.addEventListener("dragenter", (e) => { if (!hasFiles(e)) return; dragDepth++; document.body.setAttribute("data-drop", ""); });
+document.addEventListener("dragleave", (e) => { if (!hasFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; document.body.removeAttribute("data-drop"); } });
+document.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+document.addEventListener("drop", async (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  document.body.removeAttribute("data-drop");
+  const file = e.dataTransfer.files[0];
+  if (!file || file.size > 5e6) return toast("Not a list");
+  const text = await file.text(), open = $(".paste-sheet[open]");
+  if (open) open.fill(text); else { $("dialog[open]")?.close(); pasteList(text); }
+});
