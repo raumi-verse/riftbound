@@ -32,13 +32,13 @@ function setup() {
       const c = CARD_BY_ID.get(d.legend), r = record(LIB.matches(d.id));
       return `<label class="deck-card" style="${domainStyle(c)}"><input type="radio" name="deck" value="${esc(d.id)}"${d.id === sel ? " checked" : ""}>${coverPic(d)}<b>${d.status === "pinned" ? "★ " : ""}${esc(d.name)}</b><small>${recordText(r)}</small></label>`;
     }).join("")}</div></fieldset>` : `<a class="btn filled big" href="decks.html">＋ New deck</a>`}
+    <div class="bo-pick">${seg("Match", "bo", [[1, "Best of 1"], [3, "Best of 3"]], last.bo === 3 ? 3 : 1)}</div>
     ${legendField("oppLegend", "")}
-    ${seg("Who goes first", "first", [["true", "Me"], ["false", "Them"], ["", "?"]], "")}
+    ${seg("Who goes first", "first", [["", "Decide later"], ["true", "Me"], ["false", "Them"]], "")}
     <details class="more-fields"><summary>More</summary><div class="fields">
       <div><label class="field"><span>Opponent</span><input name="oppName" placeholder="name" value="${esc(last.oppName || "")}" autocomplete="off"></label>${fillChips("oppName", usualNames())}</div>
       <div><label class="field"><span>Event</span><input name="event" placeholder="e.g. Nexus Night" value="${esc(last.event || "")}" autocomplete="off"></label>${fillChips("event", usualEvents())}</div>
       <div class="field"><span>Points to win</span>${stepper("target", S.playTarget || 8, { min: 1, max: 30, label: "Points to win" })}</div>
-      ${seg("Games", "bo", [[1, "Best of 1"], [3, "Best of 3"]], last.bo === 3 ? 3 : 1)}
     </div></details>
     <div class="row sticky"><button type="button" class="btn tonal log"${decks.length ? "" : " disabled"}>Log a past game</button><span class="grow"></span><button class="btn filled big"${decks.length ? "" : " disabled"}>Start</button></div>
   </form>`;
@@ -84,6 +84,7 @@ function counter(g) {
     root.innerHTML = `<div class="counter">
       ${half(g, "opp")}
       <div class="mid">
+        <div class="ask-first" hidden><b>Who goes first?</b><span class="grow"></span><button type="button" class="btn tonal" data-first="true">Me</button><button type="button" class="btn tonal" data-first="false">Them</button></div>
         <div class="won" hidden><b></b><span class="grow"></span><button type="button" class="btn text undo">Undo</button><button type="button" class="btn filled finish">Finish</button></div>
         <div class="strip"><button type="button" class="icon-btn undo" aria-label="Undo the last point or turn" title="Undo">↶</button>
           <button type="button" class="icon-btn flip" aria-label="Turn the opponent's half to face them" title="Turn the opponent's half to face them">⇅</button>
@@ -95,6 +96,8 @@ function counter(g) {
     </div>`;
     root.querySelectorAll(".undo").forEach((b) => (b.onclick = () => setGame(GAME.undo(getGame()))));
     $(".turn", root).onclick = () => setGame(GAME.nextTurn(getGame()));
+    // decided at the table, after the game was started: whose turn it is from then on
+    root.querySelectorAll("[data-first]").forEach((b) => (b.onclick = () => setGame({ ...getGame(), first: b.dataset.first === "true" })));
     $(".flip", root).onclick = () => { faceToFace = !faceToFace; try { localStorage.setItem("rb-face", String(faceToFace)); } catch { /* */ } paint(getGame()); };
     $(".rules", root).onclick = () => { const v = LIB.version(getGame().deckver); rulingsSheet(v ? cardsOfList(v.list) : []); };
     root.querySelectorAll(".finish").forEach((b) => (b.onclick = endGame));
@@ -115,8 +118,10 @@ function paint(g) {
   }
   root.querySelectorAll(".undo").forEach((b) => (b.disabled = !g.log.length));
   $(".turn", root).textContent = `Turn ${g.turn} →`;
-  $(".series", root).textContent = g.bo > 1 ? `game ${g.game} · ${g.wins.me}–${g.wins.opp}` : "";
+  $(".series", root).textContent = g.bo > 1 ? `Bo3 · G${g.game} · ${g.wins.me}–${g.wins.opp}` : "Bo1";
+  $(".series", root).classList.toggle("bo3", g.bo > 1);
   $(".won", root).hidden = !w;
+  $(".ask-first", root).hidden = !!w || g.first != null;
   if (w) $(".won b", root).textContent = `${sideOf(g, w).name} reached ${g.target}`;
 }
 // a tap adds one, holding takes one off
