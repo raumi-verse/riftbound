@@ -516,6 +516,10 @@ ul.cards { list-style: none; margin: 0 0 .4rem; padding: 0; }
 ul.cards li { display: flex; gap: .4rem; align-items: center; padding: .18rem 0; break-inside: avoid; }
 ul.cards .n { width: 1.3rem; text-align: right; color: var(--subtext); font-variant-numeric: tabular-nums; }
 ul.cards .ic { width: 1.15em; }
+/* the power cost beside the energy: one domain's rune per point, or n and any rune */
+ul.cards .pw { display: inline-flex; align-items: center; min-width: 1.3em; font-size: 13px; }
+.pw img { width: 1.05em; height: 1.05em; vertical-align: -.15em; }
+.blist .nm .pw { font-size: 12px; }
 ul.cards a { color: var(--text); }
 #edit-form { display: grid; gap: .5rem; }
 ol.versions { padding-left: 1.6rem; }
@@ -764,4 +768,4 @@ body[data-build] { --build-w: 380px; padding-right: var(--build-w); }
 .art-opt .pic { width: 100%; }
 .art-opt .own { background: var(--surface0); color: var(--text); font-size: 14px; border-radius: 99px; display: inline-flex; align-items: center; }
 .art-opt .own [role=button] { width: 2rem; height: 2rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; cursor: pointer; font-size: 17px; }
-.cards .pr { color: var(--subtext); font-size: 11px; }
+ul.cards .prt { color: var(--subtext); font-size: 11px; white-space: nowrap; }
