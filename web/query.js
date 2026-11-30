@@ -345,10 +345,9 @@ const firstLegend = new Map();
 for (const l of [...LEGENDS].sort((a, b) => cmp(domainKey(a), domainKey(b)) || cmp(a.id, b.id))) if (!firstLegend.has(l.champion)) firstLegend.set(l.champion, l);
 // The order of the box and of the default sort: your own (a "pref" record, set on the page, synced) or settings'.
 const ORDER_KEYS = ["domain", "rarity", "energy", "might", "power", "type", "set", "num", "name", "champion"];
-const fileOrder = () => (typeof STORE !== "undefined" && STORE.get("pref", "order")?.fileOrder) || S.fileOrder || "domain,rarity,energy,power,set,num";
-// "Domain, rarity, energy" for people
+const fileOrder = () => (typeof STORE !== "undefined" && STORE.get("pref", "order")?.fileOrder) || S.fileOrder || "domain,set,rarity,name";
 // the usual orders, and how they're called
-const ORDERS = [["domain,rarity,energy,power,set,num", "Domain, rarity, energy, power, set"], ["domain,energy,name", "Domain, energy, name"],
+const ORDERS = [["domain,set,rarity,name", "Domain, set, rarity, name"], ["domain,rarity,energy,power,set,num", "Domain, rarity, energy, power, set"], ["domain,energy,name", "Domain, energy, name"],
   ["set,num", "Set and number"], ["rarity,domain,energy,name", "Rarity, domain, energy"], ["type,energy,name", "Type, energy, name"], ["name", "Name"]];
 const orderText = (spec = fileOrder()) => ORDERS.find(([v]) => v === spec)?.[1] || spec.split(",").join(", ").replace(/^./, (c) => c.toUpperCase());
 function fileKey(r) {
@@ -364,7 +363,7 @@ const SORT_KEYS = {
   type: (r) => TYPE_ORDER.indexOf(r.type),
   domain: domainKey, d: domainKey,
   rarity: (r) => RARITY_ORDER.indexOf(r.p.rarity),
-  set: (r) => [SET_ORDER.indexOf(r.p.set), r.p.num ?? 0],
+  set: (r) => SET_ORDER.indexOf(r.p.set),
   num: (r) => [SET_ORDER.indexOf(r.p.set), r.p.num ?? 0],
   champion: (r) => r.champion ? r.champion.toLowerCase() : "￿",
   role: (r) => r.role ?? 9,

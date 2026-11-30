@@ -97,7 +97,7 @@ let domainMode = "any"; // any: d:fury|chaos · all: d:fury,chaos · within: d<=
 const allKeywords = [...new Set(CARDS.flatMap(keywords))].sort();
 const legendOptions = [...LEGENDS].sort((a, b) => cmp(a.champion + a.name, b.champion + b.name));
 const SORTS = [["", "default sort"], ["!order", "change the default…"], ["energy", "energy ↑"], ["-energy", "energy ↓"], ["might", "might ↑"], ["-might", "might ↓"],
-  ["name", "name"], ["domain,energy", "domain"], ["rarity", "rarity"], ["set", "set & number"], ["-own", "copies you have ↓"], ["-spare", "spares ↓"]];
+  ["name", "name"], ["domain,energy", "domain"], ["rarity", "rarity"], ["num", "set & number"], ["-own", "copies you have ↓"], ["-spare", "spares ↓"]];
 // your collection: one of these terms, the select's own
 const OWN_TERMS = [["", "any cards"], ["is:owned", "cards you have"], ["is:missing", "cards you don't have"], ["-is:playset", "short of a playset"], ["is:spare", "with spares"]];
 const ownRe = /(^|\s)(-?is:(?:owned|missing|playset|spare))(?=\s|$)/gi;

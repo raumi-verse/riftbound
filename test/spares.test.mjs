@@ -122,12 +122,22 @@ test("your own order: the default sort and the filing follow it", () => {
   const sorter = G("sorter"), fileOrder = G("fileOrder"), orderText = G("orderText");
   const rows = G("EXPANDED").filter((r) => r.p.set === "OGN" && !r.supertype && r.type === "Unit").slice(0, 40);
   const ids = () => [...rows].sort(sorter("file", [])).map((r) => r.p.id);
-  assert.equal(orderText(), "Domain, rarity, energy, power, set");
+  assert.equal(orderText(), "Domain, set, rarity, name");
   const byDomain = ids();
+  // domain, then set, then rarity: never back to an earlier set or rarity within a domain
+  const key = G("SORT_KEYS"), sorted = [...rows].sort(sorter("file", []));
+  for (let i = 1; i < sorted.length; i++) {
+    const [a, b] = [sorted[i - 1], sorted[i]];
+    if (G("cmp")(key.domain(a), key.domain(b))) continue;
+    assert.ok(key.set(a) < key.set(b) || (key.set(a) === key.set(b) && key.rarity(a) <= key.rarity(b)), `${a.p.id} before ${b.p.id}`);
+  }
+  // within one set and domain the collector numbers go by rarity, then name
   STORE.put("pref", "order", { fileOrder: "set,num" });
-  assert.equal(fileOrder(), "set,num");
-  assert.equal(orderText(), "Set and number");
   assert.deepEqual(ids(), [...rows].map((r) => r.p.id).sort());
+  STORE.put("pref", "order", { fileOrder: "name" });
+  assert.equal(fileOrder(), "name");
+  assert.equal(orderText(), "Name");
+  assert.deepEqual(ids(), [...rows].sort((a, b) => a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1).map((r) => r.p.id));
   assert.notDeepEqual(ids(), byDomain);
   STORE.del("pref", "order");
   assert.deepEqual(ids(), byDomain);

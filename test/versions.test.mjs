@@ -103,9 +103,9 @@ test("filing: main cards, then legends with their signatures, then battlefields"
   const runs = legends.map((c) => c.champion).filter((c, i, a) => c !== a[i - 1]);
   assert.equal(runs.length, new Set(runs).size);
   for (const ch of runs) { const t = legends.filter((c) => c.champion === ch).map((c) => c.type === "Legend"); assert.deepEqual(t, [...t].sort((a, b) => b - a), ch); }
-  const main = s.filter((c) => pile(c) === 0), D = G("SETTINGS").domainOrder, RA = G("RARITY_ORDER");
+  const main = s.filter((c) => pile(c) === 0), D = G("SETTINGS").domainOrder, RA = G("RARITY_ORDER"), SO = G("SET_ORDER");
   for (let i = 1; i < main.length; i++) {
-    const k = (c) => [c.domains.length ? D.indexOf(c.domains[0]) : 99, RA.indexOf(c.printings[0].rarity), c.energy ?? 999, c.power ?? 999];
+    const k = (c) => [c.domains.length ? D.indexOf(c.domains[0]) : 99, SO.indexOf(c.printings[0].set), RA.indexOf(c.printings[0].rarity), c.name.toLowerCase()];
     const a = k(main[i - 1]), b = k(main[i]), d = a.findIndex((x, j) => x !== b[j]);
     assert.ok(d < 0 || a[d] < b[d], `${main[i - 1].name} / ${main[i].name}`);
   }

@@ -38,10 +38,10 @@ window.SETTINGS = {
   defaultQuery: "",
 
   // Sort used when the query has no sort:, and in the Collection binder, and the order cards are filed in after scanning. Keys: name, energy (e), might (m), power (p), type,
-  // domain, rarity, set, champion, role, num, and file: as the cards are filed in the box, by fileOrder; then the
+  // domain, rarity, set (the set alone), num (set and collector number), champion, role, and file: as the cards are filed in the box, by fileOrder; then the
   // legends, each followed by its signatures; then the battlefields. A leading "-" sorts that key descending.
   // fileOrder is everyone's until they pick their own (the search's sort menu or the Collection page: "Your order").
-  fileOrder: "domain,rarity,energy,power,set,num",
+  fileOrder: "domain,set,rarity,name",
   defaultSort: "file",
 
   // Inside group:champion the legend comes first, then champion units, then signatures, then other
