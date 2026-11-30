@@ -479,6 +479,11 @@ body[data-drop]::after { content: "Drop the list"; position: fixed; inset: 1rem;
 .deck-tile .body > b { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 2rem; }
 .deck-tile .pin { position: absolute; top: .2rem; right: .3rem; width: 44px; height: 44px; border: 0; background: none; color: var(--surface1); font-size: 20px; cursor: pointer; }
 .deck-tile .pin.on, .deck-tile .pin:hover { color: var(--order); }
+/* copy the deck code, or the TTS command */
+.tile-acts { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .25rem; }
+.tile-acts:empty { display: none; }
+.tile-acts .chip-btn { min-height: 30px; font-size: 13px; }
+.toolbar .tile-acts { display: contents; }
 .miss { color: var(--red); font-size: 13px; }
 .todo { color: var(--order); font-size: 13px; }
 details.archived { margin-top: 1.6rem; }

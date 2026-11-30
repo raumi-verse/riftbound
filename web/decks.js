@@ -33,7 +33,7 @@ function deckTile(d) {
     <span class="body"><b>${esc(d.name)}</b><small>${esc(legend?.name || "no legend")}${v ? ` · v${v.n}` : ""}</small>
       <span class="rec">${recordText(r)}${r.n ? ` <small>${pct(r.pct)}</small>` : ""}${ms[0] ? ` <small>· ${day(ms[0].date)}</small>` : ""}</span>
       ${miss ? `<span class="miss" title="cards you have fewer copies of than the deck needs">${miss} missing</span>` : ""}
-      ${ms.some((m) => m.needsNotes) ? `<span class="todo" title="games from the table without notes yet">notes to write</span>` : ""}${DRAFT.get(d.id) ? `<span class="todo">being built</span>` : ""}${(d.tags || []).length ? `<span class="tile-tags">${d.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</span>` : ""}</span>
+      ${ms.some((m) => m.needsNotes) ? `<span class="todo" title="games from the table without notes yet">notes to write</span>` : ""}${DRAFT.get(d.id) ? `<span class="todo">being built</span>` : ""}${outActs(d, v)}${(d.tags || []).length ? `<span class="tile-tags">${d.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</span>` : ""}</span>
     <button type="button" class="pin${d.status === "pinned" ? " on" : ""}" data-pin="${esc(d.id)}" title="${d.status === "pinned" ? "Unpin" : "Pin: your main decks, on top everywhere"}">★</button></a>`;
 }
 
@@ -83,6 +83,17 @@ function compareSheet(deckId, bId, aId) {
   };
   draw();
 }
+
+// taking a deck elsewhere: its Piltover deck code, and (signed in, so the table can fetch it) the Tabletop Simulator
+// chat command that loads it
+const ttsCommand = (deckId) => `rb deck ${deckId}`;
+const outActs = (d, v, cls = "chip-btn") => `<span class="tile-acts">${v?.code ? `<button type="button" class="${cls}" data-copyc="${esc(v.code)}" data-what="Deck code" title="Copy the deck code (Piltover Archive, TTS, other tools)">⧉ Code</button>` : ""}${SYNC.state().name ? `<button type="button" class="${cls}" data-copyc="${esc(ttsCommand(d.id))}" data-what="Paste it in the TTS chat" title="Copy the chat command that loads this deck on the Tabletop Simulator table: ${esc(ttsCommand(d.id))}">▶ TTS</button>` : ""}</span>`;
+main.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copyc]");
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  try { await navigator.clipboard.writeText(b.dataset.copyc); toast(`Copied · ${b.dataset.what}`); } catch { toast("Couldn't copy"); }
+});
 
 // a deck's tags, each a link to the decks with it
 const tagChips = (tags = [], on = "") => tags.map((t) => `<a class="chip-btn" href="#tag/${encodeURIComponent(t)}" aria-pressed="${t === on}">${esc(t)}</a>`).join("");
@@ -228,6 +239,7 @@ function deckView(id, verId) {
     <div class="toolbar">
       <a class="btn tonal" href="#" aria-label="Back to the decks">←<span class="lbl"> Decks</span></a><span class="grow"></span>
       <a class="btn filled" href="play.html#deck=${esc(id)}">▶ Play</a>
+      ${outActs(d, cur, "btn tonal")}
       <a class="btn tonal" href="./?build=${esc(id)}">${DRAFT.get(id) ? "Go on building" : "Build"}</a>
       <button type="button" class="btn tonal" id="log">Log a game</button>
       ${cur ? `<a class="btn tonal" href="goldfish.html#${encodeURIComponent(cur.code || cur.list)}">Goldfish</a>` : ""}
