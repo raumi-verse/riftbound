@@ -26,7 +26,7 @@ function totals() {
   const tile = (name, list, q) => {
     const have = list.filter((r) => COLL.n(r.p.id)).length, spare = list.filter((r) => COLL.n(r.p.id) > KEEP.limit(r)).length;
     return `<div class="set-tile"><a class="main" href="${search(q ? `${q} is:owned` : "is:owned")}"><b>${esc(name)}</b><span class="n"><b>${have}</b> / ${list.length}</span><span class="bar"><i style="width:${list.length ? 100 * have / list.length : 0}%"></i></span></a>
-      <span class="more"><a href="${search(q || "")}">All</a>${have < list.length ? `<a href="${search(`${q} is:missing`.trim())}">${list.length - have} missing</a>` : ""}${spare ? `<a href="${search(`${q} is:spare`.trim())}">${spare} with spares</a>` : ""}</span></div>`;
+      <span class="more"><a href="${search(q || "is:owned or is:missing")}">All</a>${have < list.length ? `<a href="${search(`${q} is:missing`.trim())}">${list.length - have} missing</a>` : ""}${spare ? `<a href="${search(`${q} is:spare`.trim())}">${spare} with spares</a>` : ""}</span></div>`;
   };
   $("#sets").innerHTML = tile("Every set", [...BY_SET.values()].flat(), "") + SET_LIST.map((s) => tile(setName(s), BY_SET.get(s), `set:${s.toLowerCase()}`)).join("");
 }

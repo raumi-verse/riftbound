@@ -218,3 +218,11 @@ test("spares: spare, aside, is:spare, is:playset, is:keep, sort:spare, CSV", () 
   } finally { ctx.OWNED = ctx.ASIDE = ctx.KEEPALL = undefined; }
   assert.equal(run("is:owned").count, 0); // no collection: nothing owned
 });
+
+test("a set's search has every printing the collection counts for it, runes too", () => {
+  const n = {};
+  for (const c of Q("CARDS")) if (c.supertype !== "Token") for (const p of c.printings) n[p.set] = (n[p.set] || 0) + 1;
+  for (const [set, k] of Object.entries(n)) assert.equal(res(`set:${set.toLowerCase()} show:printings`).count, k, set);
+  assert.equal(res("is:owned or is:missing show:printings").count, Object.values(n).reduce((a, b) => a + b), "every set");
+  assert.ok(!res("fury").sections.some((s) => s.rows.some((r) => r.type === "Rune")), "otherwise no runes");
+});

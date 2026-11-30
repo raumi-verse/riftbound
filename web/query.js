@@ -423,7 +423,9 @@ function run(q, view = S.view) {
   const expand = dirs.show ? dirs.show.startsWith("print") : !S.foldPrintings;
   // judged per printing; folded, a card shows its first printing that matches (r:showcase shows the showcase art)
   let all = EXPANDED;
-  if (S.hideTokensAndRunes && !/token|rune|basic|\bid[:=]/i.test(q)) all = all.filter((r) => r.supertype !== "Token" && r.type !== "Rune");
+  // tokens and runes only when asked for; runes also in a set or your collection, which count them (collection.html)
+  const runes = /rune|basic|\bid[:=]|\bs(et)?[:=]|\bis[:=](owned|missing|spare)/i.test(q), tokens = /token|\bid[:=]/i.test(q);
+  if (S.hideTokensAndRunes) all = all.filter((r) => (tokens || r.supertype !== "Token") && (runes || r.type !== "Rune"));
   let list = all.filter((r) => test(tree, r));
   if (!expand) {
     const seen = new Set();
