@@ -22,7 +22,7 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET") return;
-  if (url.hostname === "cdn.piltoverarchive.com") return e.respondWith(cacheFirst(IMAGES, req, true));
+  if (url.hostname === "cdn.piltoverarchive.com" || (url.hostname === "openrift.app" && url.pathname.startsWith("/media/"))) return e.respondWith(cacheFirst(IMAGES, req, true));
   if (url.hostname === "cdn.jsdelivr.net" && /@\d/.test(url.pathname)) return e.respondWith(cacheFirst(LIBS, req, true)); // pinned versions only
   if (url.origin !== location.origin) return;
   if (url.pathname.includes("/icons/")) return e.respondWith(cacheFirst(ICONS, req));

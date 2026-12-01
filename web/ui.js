@@ -12,7 +12,7 @@
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const cardImg = (c) => c && (c.printings.find((p) => p.id === c.id)?.img || c.printings.find((p) => p.img)?.img);
-// a card as a picture, whole: card-shaped, a landscape one (battlefields) turned to fit; the domains' colours behind it
+// a card as a picture, whole: card-shaped (a battlefield lying, .land, where the box is shaped so); the domains' colours behind it
 const cardPic = (c, { img = cardImg(c), cls = "" } = {}) => `<span class="pic${c?.landscape ? " land" : ""}${cls ? ` ${cls}` : ""}" style="${domainStyle(c)}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" draggable="false">` : ""}</span>`;
 // a deck's picture: its cover (any printing of any card, deck.cover) or else its legend. -> {card, img}
 function deckCover(deck) {

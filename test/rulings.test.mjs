@@ -39,7 +39,7 @@ test("errata: marked, their header gone from the text", () => {
   const e = CARDS.filter((c) => c.errata);
   assert.ok(e.length >= 60);
   for (const c of CARDS) assert.doesNotMatch(c.text, /Card Errata Text/, c.name);
-  assert.equal(G("run")("is:errata").count, e.length);
+  assert.equal(G("run")("is:errata").count, e.filter((c) => c.supertype !== "Token").length); // tokens stay hidden
   assert.match(G("errataLine")(e[0]), /errata/);
   assert.equal(G("errataLine")(CARDS.find((c) => !c.errata)), "");
 });

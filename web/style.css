@@ -103,7 +103,7 @@ fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .pic { position: relative; display: block; flex: none; aspect-ratio: 744 / 1039; border-radius: 5% / 3.6%; overflow: hidden; background: linear-gradient(135deg, var(--c1), var(--c2)); }
 .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* the files of landscape cards stand on their side: turned upright, the middle of the card fills the box */
-.pic.land img { inset: auto; left: 50%; top: 50%; width: 139.65%; height: 139.65%; translate: -50% -50%; rotate: 90deg; }
+/* battlefields' files lie on their side already (OpenRift): in a card-shaped box their middle fills it */
 .pic.none { display: grid; place-items: center; background: var(--surface0); color: var(--overlay); font-size: 26px; }
 .list-row { display: flex; align-items: center; gap: .9rem; width: 100%; min-height: 64px; padding: .5rem .8rem; border: 0; border-radius: var(--r-m); background: none; text-align: left; cursor: pointer; }
 .list-row:hover { background: var(--raised2); }
@@ -191,7 +191,7 @@ section > h2 small { margin-left: .3rem; }
 /* battlefields: the picture is the card on its side, turned upright in a landscape box (the img's height = the box's width) */
 .card.land { grid-column: span 2; border-radius: 3.3% / 4.5%; }
 .card.land, dialog .same button.land, .rot { aspect-ratio: 1039 / 744; position: relative; overflow: hidden; }
-.card.land img, dialog .same button.land img, dialog .big .rot img { position: absolute; left: 50%; top: 50%; width: 71.6%; max-width: none; max-height: none; margin: 0; aspect-ratio: 744 / 1039; transform: translate(-50%, -50%) rotate(90deg); }
+.card.land img, dialog .same button.land img, dialog .big .rot img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; object-fit: cover; }
 .card.land .noimg { position: absolute; inset: 0; aspect-ratio: auto; }
 .rot { display: block; border-radius: 12px; }
 .card:hover { outline: 2px solid var(--accent); }
@@ -515,7 +515,6 @@ form.status { max-width: 26rem; }
 .art-item:hover { transform: translateY(-3px); }
 .art-item.land { grid-column: span 2; } /* a battlefield lies sideways: two cards wide */
 .art-item.land .pic { aspect-ratio: 1039 / 744; border-radius: 3.6% / 5%; }
-.art-item.land .pic img { width: 71.6%; height: auto; aspect-ratio: 744 / 1039; }
 .art-item .pic { width: 100%; box-shadow: 0 4px 14px #0006; }
 .art-item .n { position: absolute; left: 6px; bottom: 6px; min-width: 1.8rem; padding: .1rem .5rem; border-radius: 99px; background: #000d; color: #fff; font-weight: 700; text-align: center; }
 .art-item .miss { position: absolute; right: 6px; bottom: 6px; padding: .1rem .45rem; border-radius: 99px; background: var(--order); color: var(--crust); font-size: 12px; font-weight: 700; }
@@ -622,7 +621,7 @@ img.peek { position: fixed; z-index: 20; width: 230px; border-radius: 12px; box-
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
 .side .bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--crust) 30%, transparent), color-mix(in srgb, var(--crust) 70%, transparent) 70%); }
 .side .total, .side .who { text-shadow: 0 2px 16px #000c; }
-.side .bg i.land { top: 50%; bottom: auto; width: 100cqh; height: 100cqw; translate: -50% -50%; rotate: 90deg; background-size: cover; background-position: center; -webkit-mask-image: none; mask-image: none; }
+.side .bg i.land { width: 100cqw; background-size: cover; background-position: center; -webkit-mask-image: none; mask-image: none; }
 .side > *:not(.bg) { position: relative; }
 .side .who { display: flex; align-items: center; gap: .5rem; font-weight: 600; max-width: 100%; }
 .side .who span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

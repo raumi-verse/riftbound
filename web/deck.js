@@ -10,10 +10,13 @@ for (const c of CARDS) {
   BY_NAME.set(c.name.toLowerCase(), c);
   for (const p of c.printings) BY_PRINT.set(p.id.toUpperCase(), c);
 }
+// ids from before the card data changed source (sync.py), as the printing they are now
+for (const [old, now] of Object.entries((typeof DATA !== "undefined" && DATA.aliases) || {})) { const c = BY_PRINT.get(now.toUpperCase()); if (c && !BY_PRINT.has(old.toUpperCase())) BY_PRINT.set(old.toUpperCase(), c); }
 // a printing id from a deck code; signed printings are "*" here, "s" in Piltover's own tools
 const cardByCode = (code) => BY_PRINT.get(code.toUpperCase()) || BY_PRINT.get(code.toUpperCase().replace(/S$/, "*")) || BY_PRINT.get(code.toUpperCase().replace(/[A-Z*]$/, ""));
 // the printing a code names exactly, as the card data spells it; null for a code that only names the card
 const PRINT_ID = new Map(CARDS.flatMap((c) => c.printings.map((p) => [p.id.toUpperCase(), p.id])));
+for (const [old, now] of Object.entries((typeof DATA !== "undefined" && DATA.aliases) || {})) if (!PRINT_ID.has(old.toUpperCase())) PRINT_ID.set(old.toUpperCase(), now);
 const printByCode = (code) => PRINT_ID.get(code.toUpperCase()) || PRINT_ID.get(code.toUpperCase().replace(/S$/, "*")) || null;
 
 // ---------- the printing of each copy ----------

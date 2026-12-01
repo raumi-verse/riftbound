@@ -40,17 +40,20 @@ def old():
 
 def tiny(data):
     im = Image.open(io.BytesIO(data)).convert("RGB")
+    if im.width > im.height:  # a battlefield's file lying (OpenRift): stood up as the card stands in the camera
+        im = im.rotate(90, expand=True)
     x0, y0, x1, y1 = BOX
     return np.asarray(im.resize((W, H), Image.BOX, box=(x0 * im.width, y0 * im.height, x1 * im.width, y1 * im.height))).reshape(-1)
 
 
 def load(url, folder):
+    url = url.replace("-full.webp", "-400w.webp")  # OpenRift's smaller size is plenty for 16 x 12, and lighter on them
     name = url.rsplit("/", 1)[1]
     if folder:
         for f in (folder / name, folder / name.replace("*", "_st")):
             if f.exists():
                 return f.read_bytes()
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (riftbound card browser)"})
+    req = urllib.request.Request(url, headers={"User-Agent": "riftbound-browser/1 (personal card browser)"})
     with urllib.request.urlopen(req, timeout=30) as r:
         return r.read()
 

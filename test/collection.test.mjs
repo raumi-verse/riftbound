@@ -28,7 +28,8 @@ test("quick entry", () => {
   assert.equal(entry("ogn 300s"), "OGN-300* 1");
   assert.equal(entry("7", "OGN"), "OGN-007 1");
   assert.equal(entry("7 2", "OGN"), "OGN-007 2");
-  assert.equal(entry("ogn-151b-nexus"), "OGN-151b-Nexus 1");
+  assert.equal(entry("unl-001-nexus"), "UNL-001-Nexus 1"); // a promo sharing its code with the plain card
+  assert.equal(entry("ogn-151b-nexus"), "OGN-151b 1"); // an id from before (DATA.aliases): the printing it is now
   assert.match(entry("7"), /which set/);
   assert.match(entry("xyz 7"), /no set XYZ/);
   assert.match(entry("ogn 888"), /no card OGN 888/);

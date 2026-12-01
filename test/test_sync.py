@@ -1,4 +1,4 @@
-"""What sync.py reads out of the card texts: python3 -m unittest discover test"""
+"""How sync.py turns OpenRift's catalog into the page's cards: python3 -m unittest discover test"""
 import sys
 import unittest
 from pathlib import Path
@@ -6,23 +6,52 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import sync  # noqa: E402
 
+SET = {"id": "s1", "slug": "UNL", "name": "Unleashed", "releases": {"EN": {"releasedAt": "2026-05-08"}}}
+CHANNELS = [{"id": "c0", "slug": "nexus", "label": "Nexus Night", "parentId": None},
+            {"id": "c1", "slug": "nexus-unl", "label": "Unleashed", "parentId": "c0"}]
 
-class Errata(unittest.TestCase):
-    def test_header(self):
-        self.assertEqual(sync.errata_of("Card Errata Text – From Origins Card Errata:\n[ACTION] Deal 3."), ("Origins Card Errata", "[ACTION] Deal 3."))
-        self.assertEqual(sync.errata_of("𝗖𝗮𝗿𝗱 𝗘𝗿𝗿𝗮𝘁𝗮 𝗧𝗲𝘅𝘁 – 𝗙𝗿𝗼𝗺 𝗥𝗶𝗼𝘁 𝗙𝗔𝗤 𝗮𝗻𝗱 𝗥𝘂𝗹𝗲𝘀 𝗨𝗽𝗱𝗮𝘁𝗲\nDeal 3."), ("Riot FAQ and Rules Update", "Deal 3."))
 
-    def test_plain(self):
-        self.assertEqual(sync.errata_of("Deal 3 to a unit."), (None, "Deal 3 to a unit."))
-        self.assertEqual(sync.errata_of(None), (None, ""))
+def card(name, types=("unit",), supers=(), tags=(), **kw):
+    return {"name": name, "types": list(types), "superTypes": list(supers), "domains": ["fury"], "tags": list(tags), "energy": 2,
+            "might": 3, "power": 1, "errata": [], "bans": [], **kw}
 
-    def test_foil(self):
-        def v(i, mode):
-            return {"variantNumber": i, "rarity": "Rare", "variantType": "Standard", "variantLabel": "Standard", "artist": "", "imageUrl": "", "flavorText": None, "foilMode": mode,
-                    "set": {"prefix": "OGN"}, "card": {"id": i, "name": i, "type": "Unit", "super": None, "tags": None, "colors": [], "energy": 1, "might": 1, "power": 0,
-                                                       "description": "", "banEffectiveDate": None}}
-        cards, _ = sync.build([v("OGN-001", "foil_only"), v("OGN-002", "nonfoil_only"), v("OGN-003", "both"), v("OGN-004", None)], [{"prefix": "OGN", "name": "Origins", "releaseDate": "2025-10-31"}])
-        self.assertEqual([c["printings"][0].get("foil") for c in cards], ["only", "no", None, None])
+
+def printing(cid, code, finish="normal", markers=(), channels=(), img="i1", **kw):
+    return {"cardId": cid, "shortCode": code, "setId": "s1", "rarity": "rare", "artVariant": "normal", "isSigned": False,
+            "isOvernumbered": False, "markers": list(markers), "finish": finish, "images": [{"imageId": img}] if img else [],
+            "artist": "A", "printedRulesText": "[Shield] _(+1 :rb_might: while I\u2019m a defender.)_", "printedEffectText": None,
+            "flavorText": None, "language": "EN", "size": "standard", "distributionChannels": [{"channel": c} for c in channels], **kw}
+
+
+def catalog(cards, prints):
+    return {"sets": [SET], "distributionChannels": CHANNELS, "cards": cards, "printings": {str(i): p for i, p in enumerate(prints)}}
+
+
+class Build(unittest.TestCase):
+    def test_printings(self):
+        cards, sets, _ = sync.build(catalog({"a": card("Kog\u2019Maw, Caustic")}, [
+            printing("a", "UNL-001", "normal"), printing("a", "UNL-001", "foil"),                   # one printing, both finishes
+            printing("a", "UNL-001", "foil", ["promo"], ["nexus-unl"], img="i2"),                  # the Nexus Night promo
+            printing("a", "UNL-001", "metal", ["promo"], img=None)]))                              # metal, no picture of its own
+        c = cards[0]
+        self.assertEqual(c["name"], "Kog'Maw, Caustic")
+        self.assertEqual(c["text"], "[Shield] (+1 :rb_might: while I'm a defender.)")
+        self.assertEqual([(p["id"], p["set"], p.get("foil"), p["promo"]) for p in c["printings"]],
+                         [("UNL-001", "UNL", None, False), ("UNL-001-Nexus", "UNL-NN", "only", True), ("UNL-001-Metal", "UNL", None, True)])
+        self.assertEqual(c["printings"][2]["img"], c["printings"][0]["img"])  # borrowed from the plain one
+        self.assertEqual(c["printings"][1]["kind"], "Nexus Night · Unleashed")
+        self.assertEqual([s["id"] for s in sets], ["UNL", "UNL-NN"])
+
+    def test_legend_name_and_ids_kept(self):
+        old = {"cards": [{"id": "UNL-002", "name": "Jinx, Loose Cannon", "printings": [{"id": "UNL-002", "set": "UNL", "promo": False},
+                                                                                       {"id": "UNL-002-Old", "set": "UNL-NN", "promo": True}]}]}
+        cards, _, aliases = sync.build(catalog({"j": card("Jinx, Rebel", supers=("champion",), tags=("Jinx",)),
+                                                "l": card("Loose Cannon, Starter", types=("legend",), supers=("champion",), tags=("Jinx",))},
+                                               [printing("j", "UNL-001"), printing("l", "UNL-002"),
+                                                printing("l", "UNL-002", "foil", ["promo"], ["nexus-unl"])]), old)
+        legend = next(c for c in cards if c["type"] == "Legend")
+        self.assertEqual((legend["id"], legend["name"], legend["champion"], legend["supertype"]), ("UNL-002", "Jinx, Loose Cannon", "Jinx", None))
+        self.assertEqual(aliases, {"UNL-002-Old": "UNL-002-Nexus"})
 
 
 if __name__ == "__main__":

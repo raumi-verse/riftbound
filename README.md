@@ -6,7 +6,7 @@ and grouping, in particular **each champion's legend, champion units and signatu
 notes, synced between your devices and the [Tabletop Simulator table](#tabletop-simulator).
 
 ```sh
-python3 sync.py            # pull all cards from Piltover Archive into web/cards.js (a few seconds)
+python3 sync.py            # pull all cards from OpenRift into web/cards.js (one request, a few seconds)
 python3 sync.py --images   # also keep the card pictures in web/img/ for offline use
 xdg-open web/index.html    # the page; nothing runs in the background
 ```
@@ -14,8 +14,11 @@ xdg-open web/index.html    # the page; nothing runs in the background
 Hosted at https://rb.raumi.dev; a GitHub Action syncs the cards every Monday (or on "Run workflow").
 Once opened there it also works offline (cards, icons and the pictures you've seen) and can be installed as an
 app on a phone.
-Card data and pictures come from the unofficial [Piltover Archive](https://piltoverarchive.com) API (Riftcodex lacked
-Radiance and the Nexus Night/Worlds printings).
+Card data and pictures come from [OpenRift](https://openrift.app)'s free API: every English printing, the promos too
+(146 Nexus Night ones, regionals, bundles), with where each came from and its finishes. Piltover Archive had a fifth of
+the promos; ids it gave that are gone now (`OGN-151b-Nexus`) live on as `aliases` in `cards.js`, and copies counted
+under them move to the printing's id by themselves. A promo sharing its code with the plain card gets a suffix
+(`UNL-001-Nexus`, `OGN-263-ReleaseOgn`), metal ones their finish too (`OGN-263-Prize-Metal`).
 
 ## Searching
 
@@ -121,7 +124,7 @@ copies first: English, English foil, Chinese, Chinese foil, or the foils of a la
 **Timeline**: scans, filed cards, corrections, spares and counts on this device (not what other devices sync), each to undo or do
 again by itself, whatever came after.
 
-Where a printing is only made as foil, or never, it's counted as that by itself (`foil` from Piltover's data); ✦ still overrides it,
+Where a printing is only made as foil, or never, it's counted as that by itself (`foil` from OpenRift's finishes); ✦ still overrides it,
 and the Collection page offers to correct copies counted before.
 
 ## Rulings

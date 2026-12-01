@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Pull every Riftbound card from Piltover Archive and write web/cards.js for the browser.
+"""Pull every Riftbound card from OpenRift and write web/cards.js for the browser.
 
-    python3 sync.py            # cards only, images are loaded from Piltover Archive's CDN
+    python3 sync.py            # cards only, images are loaded from OpenRift
     python3 sync.py --images   # also keep every picture in web/img/ for offline use
 
-The game's symbols (domains, might, exhaust, energy, types, rarities, keyword banners) are kept in web/icons/;
-only missing ones are downloaded.
+OpenRift (openrift.app, free, no key) has every printing: the promos (Nexus Nights, regionals, bundles) with where
+they came from, finishes, signed and over-numbered ones. One request for the whole catalog; English printings only.
+A printing's id is its collector code ("OGN-007a"); a promo that shares its code with the plain card gets a suffix
+("UNL-001-Nexus"), metal ones the finish too ("OGN-263-Prize-Metal"). Ids the page had before and that are gone now stay as
+aliases (cards.js "aliases"), so collections and decks keep their cards.
+
+The game's symbols (domains, might, exhaust, energy, types, rarities, keyword banners) are kept in web/icons/; only
+missing ones are downloaded, from Piltover Archive's CDN.
 """
 import json
 import re
@@ -18,77 +24,42 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-API = "https://piltoverarchive.com/api/external/v1"
-CDN = "https://cdn.piltoverarchive.com"
+OPENRIFT = "https://openrift.app"
+CDN = "https://cdn.piltoverarchive.com"  # the symbols only
 UA = {"User-Agent": "riftbound-browser/1 (personal card browser)"}
 WEB = Path(__file__).resolve().parent / "web"
 DOMAINS = {"fury", "calm", "mind", "body", "chaos", "order"}
-PROMO_SETS = re.compile(r"-NN$|^(ARC|WRLD\d+|W\d+)$")  # Nexus Nights, box sets, Worlds bundles
+STD = {"normal", "foil"}  # finishes of one printing; metal ones are printings of their own
 
 
-def get(path, tries=5):
+def get_json(url, tries=5):
     for n in range(tries):
         try:
-            with urllib.request.urlopen(urllib.request.Request(API + path, headers=UA), timeout=60) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
                 return json.load(r)
         except Exception as e:
             if n == tries - 1:
                 raise
-            print(f"  retry {path}: {e}", file=sys.stderr)
+            print(f"  retry {url}: {e}", file=sys.stderr)
             time.sleep(2 * (n + 1))
 
 
-def fetch_all():
-    variants, page = [], 1
-    while True:
-        d = get(f"/cards?limit=100&page={page}")
-        variants += d["data"]
-        if not d["pagination"]["hasNext"]:
-            return variants
-        page += 1
+def fetch_catalog():
+    return get_json(f"{OPENRIFT}/api/v1/catalog?langs=EN")
 
 
-def rules_text(s):
-    """Piltover's [Might] [Tap] [2] [Fury] [REACTION] -> the page's :rb_…: icons and [Reaction] keywords."""
-    s = unicodedata.normalize("NFKC", s or "").strip()  # errata headers come in 𝗯𝗼𝗹𝗱 letters
-
-    def token(m):
-        t = m.group(1)
-        low = t.lower()
-        if t.isdigit():
-            return f":rb_energy_{t}:"
-        if low == "might":
-            return ":rb_might:"
-        if low == "tap":
-            return ":rb_exhaust:"
-        if low == "rune":
-            return ":rb_rune_rainbow:"
-        if low in DOMAINS:
-            return f":rb_rune_{low}:"
-        if re.fullmatch(r"[A-Za-z][A-Za-z -]*(?: \d+)?", t):  # [REACTION], [deflect], [SHield 2] -> [Reaction]…
-            t = t.title()
-        return f"[{t}]"
-
-    return re.sub(r"\[([^\]]+)\]", token, s)
-
-
-ERRATA = re.compile(r"^Card Errata Text\s*[–—-]\s*From ([^\n]+?):?\s*\n")
-
-
-def errata_of(s):
-    """Text that replaces the printed one starts with where it's from -> (that, the text) or (None, the text)."""
+def plain(s):
+    """Straight quotes, and reminder text without its _italics_ marks: the page sets reminders itself."""
     s = unicodedata.normalize("NFKC", s or "").strip()
-    m = ERRATA.match(s)
-    return (m.group(1), s[m.end():].strip()) if m else (None, s)
+    s = s.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
+    return re.sub(r"(?<!\w)_(\(.*?\))_(?!\w)", r"\1", s, flags=re.S)
 
 
-def champions(variants):
+def champions(cards):
     """Champions are named by their champion units ("Jinx, Rebel"); a legend's champion is its tag."""
-    champs = {v["card"]["name"].split(", ")[0] for v in variants
-              if v["card"]["super"] == "Champion" and ", " in v["card"]["name"]}
-    for v in variants:
-        c = v["card"]
-        if c["type"] == "Legend" and c["tags"] and not any(t in champs for t in c["tags"]):
+    champs = {c["name"].split(", ")[0] for c in cards if "champion" in c["superTypes"] and "legend" not in c["types"] and ", " in c["name"]}
+    for c in cards:
+        if "legend" in c["types"] and c["tags"] and not any(t in champs for t in c["tags"]):
             champs.add(c["tags"][-1])
     return champs
 
@@ -103,70 +74,193 @@ def champion_of(c, champs):
     return next((t for t in tags if t in champs), None)
 
 
-def build(variants, sets):
-    set_date = {s["prefix"]: s["releaseDate"][:10] for s in sets}
-    champs = champions(variants)
+def channel_chain(slug, channels):
+    """["Nexus Night", "Unleashed"]: a distribution channel and its parents, outermost first, without "Tournament"."""
+    out, c = [], channels.get(slug)
+    while c:
+        out.append(c["label"])
+        c = channels.get(c.get("parentId"))
+    return [x for x in reversed(out) if x != "Tournament"]
+
+
+def suffix_of(slug):
+    """A promo's id suffix from where it came from: nexus-unl -> Nexus, …-prize-wall -> Prize."""
+    if slug.startswith("nexus-"):
+        return "Nexus"
+    if slug.startswith("worlds-"):
+        return "Worlds"
+    for end, word in (("prize-wall", "Prize"), ("best-of", "BestOf"), ("-1st", "First"), ("-top8", "Top8"), ("participation", "Participation")):
+        if slug.endswith(end):
+            return word
+    return "".join(w.capitalize() for w in slug.split("-"))
+
+
+FINISH_WORD = {"metal": "Metal", "metal-deluxe": "MetalDeluxe", "shatter-foil": "Shatter"}
+SET_OF_CHANNEL = {"worlds-2025": "WRLD25"}
+
+
+def build(catalog, old=None):
+    """OpenRift's catalog (and the cards.js before, for its ids) -> (cards, sets, aliases) in the page's format."""
+    old = old or {}
+    sets = {s["id"]: s for s in catalog["sets"]}
+    channels = {c["slug"]: c for c in catalog["distributionChannels"]}
+    channels.update({c["id"]: c for c in catalog["distributionChannels"]})
+    set_date = {s["slug"]: (s["releases"].get("EN") or min(s["releases"].values(), key=lambda r: r["releasedAt"], default={})).get("releasedAt", "9999")[:10]
+                for s in catalog["sets"]}
+    cards_in = catalog["cards"]
+    champs = champions(list(cards_in.values()))
+    old_cards = {c["id"]: c for c in old.get("cards", [])}
 
     by_card = defaultdict(list)
-    for v in variants:
-        by_card[v["card"]["id"]].append(v)
+    for p in catalog["printings"].values():
+        if p["language"] == "EN" and p.get("size", "standard") == "standard":
+            by_card[p["cardId"]].append(p)
 
-    cards = []
-    for prints in by_card.values():
-        def rank(v):
-            sid = v["set"]["prefix"]
-            return (bool(PROMO_SETS.search(sid)) or v["variantType"] == "Promo", v["variantType"] != "Standard",
-                    set_date.get(sid, "9999"), v["variantNumber"])
+    def image(p, size="full"):
+        return f"{OPENRIFT}/media/cards/{p['images'][0]['imageId']}-{size}.webp" if p.get("images") else None
 
-        prints.sort(key=rank)
-        base = prints[0]
-        c = base["card"]
-        tags = c["tags"] or []
-        champ = champion_of(c, champs)
+    cards, used_sets = [], {}
+    for cid, prints in by_card.items():
+        c = cards_in[cid]
+        # one printing per physical card: foil and normal of it together; metal finishes, stamps and sources apart
+        groups = defaultdict(list)
+        for p in prints:
+            chans = tuple(sorted(x["channel"] for x in p["distributionChannels"]))
+            finish = "std" if p["finish"] in STD else p["finish"]
+            groups[(p["shortCode"], tuple(sorted(map(str, p["markers"]))), chans, p["artVariant"], p["isSigned"], p["isOvernumbered"], finish)].append(p)
+
+        def rank(key):
+            code, markers, chans, art, signed, over, finish = key
+            setslug = sets[groups[key][0]["setId"]]["slug"]
+            return (bool(markers) or bool(chans), finish != "std", art != "normal", signed, over, set_date.get(setslug, "9999"), code)
+
+        keys = sorted(groups, key=rank)
+        # ids: the plain one keeps the code, the others get a suffix
+        ids, taken = {}, set()
+        by_code = defaultdict(list)
+        for k in keys:
+            by_code[k[0]].append(k)
+        for code, ks in by_code.items():
+            for i, k in enumerate(ks):
+                _, markers, chans, art, signed, over, finish = k
+                base = code if re.search(r"-\w*\d", code) else f"{code}-{re.sub(r'[^A-Za-z0-9]+', '', c['name'])}"  # tokens: "OGN"
+                words = [] if i == 0 else ([suffix_of(chans[0])] if chans else []) + ([FINISH_WORD.get(finish, finish.title())] if finish != "std" else [])
+                pid = cand = "-".join([base, *words])
+                n = 2
+                while cand in taken:
+                    cand, n = f"{pid}-{n}", n + 1
+                taken.add(cand)
+                ids[k] = cand
+
+        types = [("Card" if t == "other" else t.capitalize()) for t in c["types"]]
+        ctype = " ".join(types)
+        supertype = None if "legend" in c["types"] else (c["superTypes"][0].capitalize() if c["superTypes"] else None)
+        printings = []
+        plain_img = {}
+        for k in keys:
+            ps = groups[k]
+            img = next((image(p) for p in ps if p.get("images")), None)
+            if img and k[-1] == "std":
+                plain_img.setdefault(k[0], img)
+        for k in keys:
+            code, markers, chans, art, signed, over, finish = k
+            ps = groups[k]
+            p0 = ps[0]
+            setslug = sets[p0["setId"]]["slug"]
+            pset = next((f"{ch.split('-')[1].upper()}-NN" for ch in chans if ch.startswith("nexus-")), None) or next((SET_OF_CHANNEL[ch] for ch in chans if ch in SET_OF_CHANNEL), setslug)
+            if pset not in used_sets:
+                if pset.endswith("-NN"):
+                    parent = next((x for x in catalog["sets"] if x["slug"] == pset[:-3]), sets[p0["setId"]])
+                    used_sets[pset] = {"id": pset, "name": f"{parent['name']} | Nexus Night", "date": set_date.get(parent["slug"], "9999")}
+                elif pset in SET_OF_CHANNEL.values():
+                    used_sets[pset] = {"id": pset, "name": channels[chans[0]]["label"], "date": set_date.get(setslug, "9999")}
+                else:
+                    used_sets[pset] = {"id": pset, "name": sets[p0["setId"]]["name"], "date": set_date.get(setslug, "9999")}
+            finishes = {p["finish"] for p in ps}
+            kind = [{"altart": "Alt Art", "ultimate": "Ultimate"}.get(art, "")]
+            kind += ["Overnumbered" if over else "", "Signed" if signed else "", {"metal": "Metal", "metal-deluxe": "Metal Deluxe", "shatter-foil": "Shatter Foil"}.get(finish, "")]
+            if chans:
+                kind.append(" · ".join(channel_chain(chans[0], channels)))
+            m = re.search(r"-[A-Z]*(\d+)", code)
+            printings.append({
+                "id": ids[k],
+                "set": pset,
+                "num": int(m.group(1)) if m and not re.search(r"-[A-Z]+\d", code) else None,
+                "rarity": p0["rarity"].capitalize(),
+                "kind": " · ".join(x for x in kind if x),
+                "alt": art != "normal",
+                "overnumbered": over,
+                "signature": signed,
+                "promo": bool(markers) or bool(chans),
+                "artist": next((p["artist"] for p in ps if p.get("artist")), "") or "",
+                "img": next((image(p) for p in ps if p.get("images")), None) or plain_img.get(code),
+                # exists only as foil, or not as foil; nothing: both (or not known)
+                **({"foil": "only"} if finishes == {"foil"} else {"foil": "no"} if finishes == {"normal"} else {}),
+            })
+        # the card's id: the one it had, else its plain printing
+        new_ids = [p["id"] for p in printings]
+        card_id = next((i for i in new_ids if i in old_cards), new_ids[0])
+        base = groups[keys[0]][0]
+        errata = c["errata"][0] if c.get("errata") else None
+        text = plain(errata["correctedRulesText"] if errata and errata.get("correctedRulesText") else base.get("printedRulesText"))
+        effect = plain(errata["correctedEffectText"] if errata and errata.get("correctedEffectText") else base.get("printedEffectText"))
+        ban = next((b["bannedAt"] for b in c.get("bans") or [] if b.get("formatId") == "standard"), None)
+        tags = [plain(t) for t in c["tags"] or []]
+        champ = champion_of({"name": c["name"], "tags": c["tags"], "type": "Legend" if "legend" in c["types"] else ctype}, champs)
+        champ = plain(champ) if champ else None
+        name = plain(c["name"])
+        if "legend" in c["types"] and champ and not name.startswith(f"{champ}, "):  # OpenRift names a legend by its title alone
+            name = f"{champ}, {name.removesuffix(', Starter')}"
         role = None
         if champ:
-            role = 0 if c["type"] == "Legend" else 1 if c["super"] == "Champion" else 2 if c["super"] == "Signature" else 3
-        errata, text = errata_of(c["description"])
-        text = rules_text(text)
+            role = 0 if "legend" in c["types"] else 1 if supertype == "Champion" else 2 if supertype == "Signature" else 3
         cards.append({
-            "id": base["variantNumber"],
-            "name": c["name"],
+            "id": card_id,
+            "name": name,
             "champion": champ,
             "role": role,
-            "type": c["type"],
-            "supertype": c["super"],
-            "domains": [d["name"] for d in c["colors"] or []],
-            "energy": c["energy"],
-            "might": c["might"],
-            "power": c["power"],
-            "rarity": base["rarity"],
+            "type": ctype,
+            "supertype": supertype,
+            "domains": [d.capitalize() for d in c["domains"] if d != "colorless"],
+            "energy": c["energy"] or 0,  # 0 where a card has none, as the page always had it
+            "might": c["might"] or 0,
+            "power": c["power"] or 0,
+            "rarity": base["rarity"].capitalize(),
             "tags": tags,
             "text": text,
-            "alltext": "\n".join(filter(None, [text, rules_text(c.get("effect")), rules_text(c.get("attachText"))])),
-            "flavour": base["flavorText"],
-            "banned": c["banEffectiveDate"],
-            **({"errata": errata} if errata else {}),
-            "landscape": c["type"] == "Battlefield",
-            "printings": [{
-                "id": v["variantNumber"],
-                "set": v["set"]["prefix"],
-                "num": int(m.group(1)) if (m := re.search(r"-(\d+)", v["variantNumber"])) else None,
-                "rarity": v["rarity"],
-                "kind": "" if v["variantType"] == "Standard" else (v["variantLabel"] or v["variantType"]),
-                "alt": v["variantType"] == "Alt Art",
-                "overnumbered": v["variantType"].startswith("Overnumbered"),
-                "signature": v["variantType"].endswith("Signed"),
-                "promo": v["variantType"] == "Promo" or bool(PROMO_SETS.search(v["set"]["prefix"])),
-                "artist": v["artist"],
-                "img": v["imageUrl"],
-                # exists only as foil, or not as foil; nothing: both (or not known)
-                **({"foil": {"foil_only": "only", "nonfoil_only": "no"}[v["foilMode"]]} if v.get("foilMode") in ("foil_only", "nonfoil_only") else {}),
-            } for v in prints],
+            "alltext": "\n".join(filter(None, [text, effect])),
+            "flavour": plain(base.get("flavorText")) or None,
+            "banned": ban,
+            **({"errata": errata.get("source") or "Errata"} if errata else {}),
+            "landscape": "battlefield" in c["types"],
+            "printings": printings,
         })
     cards.sort(key=lambda c: c["id"])
-    sets_out = sorted(({"id": s["prefix"], "name": s["name"], "date": set_date[s["prefix"]]} for s in sets),
-                      key=lambda s: (s["date"], s["id"]))
-    return cards, sets_out
+    sets_out = sorted(used_sets.values(), key=lambda s: (s["date"], s["id"]))
+    return cards, sets_out, aliases_for(cards, old)
+
+
+def aliases_for(cards, old):
+    """Ids the page had that are gone now -> the printing (or card) they are now: the same card by name, the printing
+    whose id starts the same way, a promo for a promo, the same set. Older aliases stay, pointed at what exists."""
+    new = {p["id"]: (c, p) for c in cards for p in c["printings"]}
+    by_name = {c["name"]: c for c in cards}
+    out = {}
+    for oc in old.get("cards", []):
+        c = by_name.get(oc["name"])
+        for op in [*oc["printings"], {"id": oc["id"], "set": None, "promo": False}]:
+            if op["id"] in new or op["id"] in out or not c:
+                continue
+            num = re.match(r"[A-Z0-9]+-[A-Z]*(\d+)", op["id"])
+
+            def score(p):
+                m = re.match(r"[A-Z0-9]+-[A-Z]*(\d+)", p["id"])
+                return (bool(num and m and m.group(1) == num.group(1)), p["promo"] == op.get("promo"), p["set"] == op.get("set"), -len(p["id"]))
+            out[op["id"]] = max(c["printings"], key=score)["id"]
+    for k, v in (old.get("aliases") or {}).items():
+        if k not in new and k not in out:
+            out[k] = out.get(v, v) if v in new or v in out else v
+    return {k: v for k, v in sorted(out.items()) if v in new}
 
 
 def download(url, f):
@@ -231,21 +325,22 @@ def save_images(cards):
 
 
 def main():
-    print("fetching sets and cards from Piltover Archive…", file=sys.stderr)
-    sets = get("/sets")["data"]
-    variants = fetch_all()
-    cards, sets = build(variants, sets)
+    print("fetching the catalog from OpenRift…", file=sys.stderr)
+    out = WEB / "cards.js"
+    old = json.loads(out.read_text().removeprefix("window.DATA = ").rstrip().rstrip(";")) if out.exists() else {}
+    catalog = fetch_catalog()
+    cards, sets, aliases = build(catalog, old)
+    variants = [p for c in cards for p in c["printings"]]
     keywords = save_icons(cards)
     if "--images" in sys.argv:
         print("saving images…", file=sys.stderr)
         save_images(cards)
-    out = WEB / "cards.js"
-    if out.exists():  # same cards as last time: leave the file (and its date) alone, so git sees no change
-        old = json.loads(out.read_text().removeprefix("window.DATA = ").rstrip().rstrip(";"))
-        if old["cards"] == cards and old["sets"] == sets and old.get("keywords") == keywords:
+    if old:  # same cards as last time: leave the file (and its date) alone, so git sees no change
+        if old["cards"] == cards and old["sets"] == sets and old.get("keywords") == keywords and old.get("aliases", {}) == aliases:
             print(f"{len(variants)} printings, no changes", file=sys.stderr)
             return
-    data = {"synced": datetime.now(timezone.utc).isoformat(timespec="seconds"), "sets": sets, "keywords": keywords, "cards": cards}
+    data = {"synced": datetime.now(timezone.utc).isoformat(timespec="seconds"), "source": "OpenRift (openrift.app)", "sets": sets,
+            "keywords": keywords, "aliases": aliases, "cards": cards}
     out.write_text("window.DATA = " + json.dumps(data, ensure_ascii=False) + ";\n")
     champs = {c["champion"] for c in cards if c["champion"]}
     print(f"{len(variants)} printings -> {len(cards)} cards, {len(champs)} champions -> web/cards.js", file=sys.stderr)

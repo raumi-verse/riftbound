@@ -15,6 +15,9 @@
 const PRINTS = new Map(); // "OGN-042A" -> {card, p}
 for (const c of CARDS) for (const p of c.printings) PRINTS.set(p.id.toUpperCase(), { card: c, p });
 const SET_IDS = new Set([...PRINTS.keys()].map((id) => id.split("-")[0]));
+// ids the page had before the card data changed source (sync.py): they find the printing they are now
+const ALIASES = (typeof DATA !== "undefined" && DATA.aliases) || {};
+for (const [old, now] of Object.entries(ALIASES)) { const hit = PRINTS.get(now.toUpperCase()); if (hit && !PRINTS.has(old.toUpperCase())) PRINTS.set(old.toUpperCase(), hit); }
 
 const LANGS = { en: ["English", "EN"], zh: ["Chinese", "中"], fr: ["French", "FR"], ko: ["Korean", "한"] };
 const verOf = (lang, foil) => [lang in LANGS && lang !== "en" ? lang : "", foil ? "foil" : ""].filter(Boolean).join("-");
@@ -343,4 +346,31 @@ function parseBulk(text) {
     add(card && PRINTS.get(card.id.toUpperCase()), n, l, card && said(card.id, ver));
   }
   return { items: [...items.values()], problems };
+}
+
+// copies and set-aside counts kept under an old id (ALIASES) move to the printing's id now, once, here or when another
+// device sends them
+function migrateIds() {
+  for (const kind of ["coll", "aside"]) {
+    for (const { id, data } of STORE.all(kind)) {
+      const now = ALIASES[id];
+      if (!now || now === id) continue;
+      const have = STORE.get(kind, now);
+      if (kind === "coll") {
+        const x = { ...(have?.x || {}) };
+        for (const [k, n] of Object.entries(data.x || {})) x[k] = (x[k] || 0) + n;
+        const n = (have?.n || 0) + (data.n || 0);
+        STORE.put(kind, now, Object.keys(x).length ? { n, x } : { n });
+      } else {
+        const c = { ...(have || {}) };
+        for (const [k, n] of Object.entries(data || {})) c[k] = (c[k] || 0) + n;
+        STORE.put(kind, now, c);
+      }
+      STORE.del(kind, id);
+    }
+  }
+}
+if (Object.keys(ALIASES).length && typeof STORE.on === "function") {
+  migrateIds();
+  STORE.on((kinds) => { if (kinds.has("coll") || kinds.has("aside")) { if (STORE.all("coll").some((r) => ALIASES[r.id]) || STORE.all("aside").some((r) => ALIASES[r.id])) migrateIds(); } });
 }
