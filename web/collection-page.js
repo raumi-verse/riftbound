@@ -73,7 +73,7 @@ function logged(kind, text, fn, { then = () => {}, say = text } = {}) {
 const copies = (n, what = "") => `${n} ${what}${what ? " " : ""}cop${n === 1 ? "y" : "ies"}`;
 // {zh: 2, foil: 1} -> "2 Chinese and 1 English foil"
 const verList = (counts) => Object.entries(counts).map(([v, n]) => `${n} ${VERSIONS[v]}`).join(" and ");
-const cardRow = (x, { key, small, tick = "", pressed = false }) => `<button type="button" class="list-row" data-k="${esc(key)}" aria-pressed="${pressed}">${x.p.img ? `<img src="${esc(x.p.img)}" alt="" loading="lazy" draggable="false">` : ""}<span class="txt"><b>${x.n > 1 ? `${x.n}× ` : ""}${esc(x.card.name)} <small>${esc(x.id)} · ${VERSIONS[x.ver || ""]}</small></b>${small}</span>${tick ? `<span class="tick" aria-hidden="true">${tick}</span>` : ""}</button>`;
+const cardRow = (x, { key, small, tick = "", pressed = false }) => `<button type="button" class="list-row" data-k="${esc(key)}" aria-pressed="${pressed}">${x.p.img ? `<img src="${esc(sized(x.p.img))}" alt="" loading="lazy" draggable="false">` : ""}<span class="txt"><b>${x.n > 1 ? `${x.n}× ` : ""}${esc(x.card.name)} <small>${esc(x.id)} · ${VERSIONS[x.ver || ""]}</small></b>${small}</span>${tick ? `<span class="tick" aria-hidden="true">${tick}</span>` : ""}</button>`;
 // the rows of a list, [[key, html, cls]], keeping those that stay as they are, so pictures don't flash and the list
 // doesn't jump
 function drawRows(ul, rows) {
@@ -339,7 +339,7 @@ function quickEntry() {
     ev.preventDefault();
     const e = parseEntry(inp.value, lastSet);
     if (e.error != null) { if (e.error) out.innerHTML = `<p class="err">${esc(e.error)}</p>`; return; }
-    const ver = isFoil(e.ver) ? e.ver : autoVer(e.id, e.ver ?? addAs), before = COLL.n(e.id), k = TIMELINE.record("add", `${e.n > 0 ? "+" : "−"}${Math.abs(e.n)} ${VERSIONS[ver]} · ${e.card.name}`, () => COLL.add(e.id, e.n, ver)), n = COLL.n(e.id), src = e.p.img || imgSrc({ p: e.p, printings: e.card.printings });
+    const ver = isFoil(e.ver) ? e.ver : autoVer(e.id, e.ver ?? addAs), before = COLL.n(e.id), k = TIMELINE.record("add", `${e.n > 0 ? "+" : "−"}${Math.abs(e.n)} ${VERSIONS[ver]} · ${e.card.name}`, () => COLL.add(e.id, e.n, ver)), n = COLL.n(e.id), src = sized(e.p.img) || imgSrc({ p: e.p, printings: e.card.printings });
     lastSet = e.set;
     inp.value = "";
     out.innerHTML = `<div class="entered">${src ? `<img src="${esc(src)}" alt="">` : ""}<span><b>${esc(e.card.name)}</b><small>${esc(e.id)}${e.p.kind ? ` · ${esc(e.p.kind)}` : ""} · ${VERSIONS[ver]}</small><span class="now">${n - before > 0 ? "+" : ""}${n - before} · you have <b>${n}</b></span></span><button type="button" class="btn tonal">Undo</button></div>`;

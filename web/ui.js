@@ -11,9 +11,12 @@
 
 const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+// OpenRift's pictures come in 120w, 240w, 400w and full: tiles, thumbnails and previews take 400w (a third of full),
+// the card dialog the full one
+const sized = (url, w = "400w") => (url && /openrift\.app\/media\/cards\//.test(url) ? url.replace(/-(full|\d+w)\.webp$/, `-${w}.webp`) : url);
 const cardImg = (c) => c && (c.printings.find((p) => p.id === c.id)?.img || c.printings.find((p) => p.img)?.img);
 // a card as a picture, whole: card-shaped (a battlefield lying, .land, where the box is shaped so); the domains' colours behind it
-const cardPic = (c, { img = cardImg(c), cls = "" } = {}) => `<span class="pic${c?.landscape ? " land" : ""}${cls ? ` ${cls}` : ""}" style="${domainStyle(c)}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" draggable="false">` : ""}</span>`;
+const cardPic = (c, { img = cardImg(c), cls = "" } = {}) => `<span class="pic${c?.landscape ? " land" : ""}${cls ? ` ${cls}` : ""}" style="${domainStyle(c)}">${img ? `<img src="${esc(sized(img))}" alt="" loading="lazy" draggable="false">` : ""}</span>`;
 // a deck's picture: its cover (any printing of any card, deck.cover) or else its legend. -> {card, img}
 function deckCover(deck) {
   // the cover chosen, else the legend in the printing the deck has it in (the first of a version's ids)
@@ -154,7 +157,7 @@ document.addEventListener("mouseover", (e) => {
   const a = e.target.closest?.("[data-img]");
   if (!a || !a.dataset.img || matchMedia("(hover: none)").matches) return;
   if (!peek) { peek = document.createElement("img"); peek.className = "peek"; document.body.append(peek); }
-  peek.src = a.dataset.img;
+  peek.src = sized(a.dataset.img);
   const r = a.getBoundingClientRect(), w = 240;
   peek.style.top = `${Math.min(window.innerHeight - 340, Math.max(8, r.top - 120))}px`;
   peek.style.left = `${r.right + 16 + w < window.innerWidth ? r.right + 16 : Math.max(8, r.left - w - 16)}px`;

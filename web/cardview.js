@@ -9,7 +9,7 @@ let onStep = () => {}; // ‹ › and ←/→ in the card dialog; the page sets 
 const qlink = (q, text) => `<a href="${SEARCH}#${encodeURIComponent(q)}">${esc(text)}</a>`;
 const quote = (s) => /\s/.test(s) ? `"${s}"` : s;
 
-function imgSrc(r) { return r.p.img || r.printings.find((p) => p.img)?.img; }
+function imgSrc(r) { return sized(r.p.img || r.printings.find((p) => p.img)?.img); }
 // − n + for one printing; the buttons are spans because they sit inside the card's button
 // which version − and + count, and scanning: one choice for both pages, remembered in the browser
 let addAs = (() => { try { return localStorage.getItem("rb-add-as") || ""; } catch { return ""; } })();

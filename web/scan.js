@@ -701,7 +701,7 @@ function initScan(onAdd, pending = () => []) {
       lastPile = pl;
       const langs = [...new Set([...myLangs(), langOf(t.ver)])];
       const warn = [t.sure ? "" : "check the printing", t.guess ? "check the language" : "", t.again ? "the same card again, or counted twice?" : ""].filter(Boolean);
-      return `${head}<li data-k="${esc(t.k)}" class="${warn.length ? "unsure" : ""}"><button type="button" class="look" aria-label="Compare with the scan">${p.img ? `<img src="${esc(p.img)}" alt="">` : "?"}</button>
+      return `${head}<li data-k="${esc(t.k)}" class="${warn.length ? "unsure" : ""}"><button type="button" class="look" aria-label="Compare with the scan">${p.img ? `<img src="${esc(sized(p.img))}" alt="">` : "?"}</button>
         <span class="nm"><b>${esc(card.name)}</b><span class="sel">${opts}</span>${place.has(t.k) && !spare ? `<small class="place">${placeText(place.get(t.k))}</small>` : ""}${warn.map((w) => `<small class="warn">${w}</small>`).join("")}</span>
         <span class="vers-btns">${langs.map((l) => `<button type="button" data-lang="${l}" aria-pressed="${langOf(t.ver) === l}" aria-label="${LANGS[l][0]}">${LANGS[l][1]}</button>`).join("")}<button type="button" data-foil aria-pressed="${isFoil(t.ver)}" aria-label="Foil"${p.foil ? ` class="fixed" title="${p.foil === "only" ? "only made as foil" : "not made as foil"}"` : ""}>✦</button></span>
         ${warn.length ? `<button type="button" class="icon-btn ok" aria-label="It's right" title="It's right">✓</button>` : ""}<button type="button" class="icon-btn drop" aria-label="Take it off the list" title="Take it off the list">✕</button></li>`;
@@ -977,7 +977,7 @@ function initScan(onAdd, pending = () => []) {
   // the scanned frame beside the card it was taken for
   function compare(t) {
     const { card, p } = PRINTS.get(t.id.toUpperCase()), x = shots.get(t.k);
-    sheet({ title: card.name, cls: "wide", html: `<div class="compare">${x ? `<figure><img src="${esc(x.frame)}" alt=""><figcaption>your scan</figcaption></figure>` : ""}<figure>${p.img ? `<img src="${esc(p.img)}" alt="">` : ""}<figcaption>${esc(p.id)}</figcaption></figure></div>${x ? "" : `<p class="note">The scan's picture is only kept until the page is closed.</p>`}` });
+    sheet({ title: card.name, cls: "wide", html: `<div class="compare">${x ? `<figure><img src="${esc(x.frame)}" alt=""><figcaption>your scan</figcaption></figure>` : ""}<figure>${p.img ? `<img src="${esc(sized(p.img))}" alt="">` : ""}<figcaption>${esc(p.id)}</figcaption></figure></div>${x ? "" : `<p class="note">The scan's picture is only kept until the page is closed.</p>`}` });
   }
   $s(".undo-last").onclick = () => {
     const t = tally.at(-1);
