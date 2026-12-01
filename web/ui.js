@@ -23,6 +23,11 @@ function deckCover(deck) {
   const card = hit?.card || (deck?.legend && CARDS.find((c) => c.id === deck.legend)) || null;
   return { card, img: hit?.p.img || cardImg(card) };
 }
+// small badges: a card's errata and ban, as on tiles, lists and the card dialog
+const errataBadge = (c) => (c?.errata ? `<span class="errata-b" title="Errata: ${esc(c.errata)}">errata</span>` : "");
+const bannedBadge = (c) => (c?.banned ? `<span class="errata-b banned-b" title="Banned since ${esc(String(c.banned).slice(0, 10))}">⦸ banned</span>` : "");
+const cardBadges = (c) => (c?.errata || c?.banned ? `<span class="badges">${bannedBadge(c)}${errataBadge(c)}</span>` : "");
+const tagText = (t) => `#${t}`;
 const coverPic = (deck, cls = "") => { const { card, img } = deckCover(deck); return cardPic(card, { img, cls }); };
 const splitTags = (s) => [...new Set(String(s).split(",").map((t) => t.trim()).filter(Boolean))];
 // the colour of a legend's game or deck: its domains

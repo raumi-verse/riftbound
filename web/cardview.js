@@ -49,7 +49,7 @@ function gridSection(rows, counts = false) {
   const ctl = (r) => (counts === "deck" ? BUILD.ctl(r) : counts ? ownCtl(r.p.id) : haveBadge(haveN(r)));
   return `<div class="grid">${rows.map((r, i) => {
     const src = imgSrc(r);
-    return `<button class="card${r.landscape ? " land" : ""}${counts === true && !COLL.n(r.p.id) ? " unowned" : ""}" data-i="${i}" data-id="${esc(r.p.id)}" title="${esc(r.name)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${esc(r.name)}">` : `<span class="noimg">${esc(r.name)}</span>`}${r.errata && !counts ? `<span class="errata-b" title="Errata: ${esc(r.errata)}">errata</span>` : ""}${r.printings.length > 1 && !r._exp ? `<span class="nprint">${r.printings.length}</span>` : ""}${ctl(r)}</button>`;
+    return `<button class="card${r.landscape ? " land" : ""}${counts === true && !COLL.n(r.p.id) ? " unowned" : ""}" data-i="${i}" data-id="${esc(r.p.id)}" title="${esc(r.name)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${esc(r.name)}">` : `<span class="noimg">${esc(r.name)}</span>`}${!counts ? cardBadges(r) : r.banned ? `<span class="badges">${bannedBadge(r)}</span>` : ""}${r.printings.length > 1 && !r._exp ? `<span class="nprint">${r.printings.length}</span>` : ""}${ctl(r)}</button>`;
   }).join("")}</div>`;
 }
 
@@ -159,7 +159,7 @@ function showCard(r, pos) {
     <nav class="step"><button type="button" data-step="-1" title="Previous (←)">‹</button><span>${pos || ""}</span><button type="button" data-step="1" title="Next (→)">›</button><button type="button" class="close" title="Close (Esc)">✕</button></nav>
     <h2>${esc(r.name)}</h2>
     <p class="line">${dots(r.domains)} ${ICONS.type(r.type)} ${esc([r.supertype, r.type].filter(Boolean).join(" "))}${stats ? ` · ${stats}` : ""}</p>
-    ${r.banned ? `<p class="banned">Banned since ${esc(r.banned.slice(0, 10))}</p>` : ""}
+    ${r.banned ? `<p class="errata-line">${bannedBadge(r)} since ${esc(r.banned.slice(0, 10))}: not allowed in decks.</p>` : ""}
     ${errataLine(r)}
     <div class="tx">${richText(r.text, r)}</div>
     ${r.flavour ? `<p class="flav">${esc(r.flavour)}</p>` : ""}

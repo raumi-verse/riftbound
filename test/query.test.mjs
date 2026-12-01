@@ -226,3 +226,13 @@ test("a set's search has every printing the collection counts for it, runes too"
   assert.equal(res("is:owned or is:missing show:printings").count, Object.values(n).reduce((a, b) => a + b), "every set");
   assert.ok(!res("fury").sections.some((s) => s.rows.some((r) => r.type === "Rune")), "otherwise no runes");
 });
+
+test("a term knows where it stands, so its chip can take it out", () => {
+  const dropSpan = Q("dropSpan");
+  const drop = (q, i) => { const t = run(q).tree, terms = []; (function walk(n) { if (n.at) terms.push(n); (n.and || n.or || []).forEach(walk); if (n.not) walk(n.not); })(t); const [a, b] = terms[i].at; return dropSpan(q, a, b); };
+  assert.equal(drop("d:fury e<=3 sort:name", 0), "e<=3 sort:name");
+  assert.equal(drop("d:fury -t:spell", 1), "d:fury");
+  assert.equal(drop("(t:unit or t:spell) e:2", 1), "(t:unit) e:2");
+  assert.equal(drop('"get excited" fury', 0), "fury");
+  assert.equal(drop('for:(jinx) e:1', 0), "e:1");
+});

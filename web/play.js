@@ -73,7 +73,7 @@ function half(g, who) {
     <div class="who"><span>${esc(name)}</span><span class="turnmark" hidden>${who === "me" ? "your" : "their"} turn</span></div>
     <div class="total" aria-live="polite"><span></span><small>/ ${g.target}</small></div>
     <div class="progress"><i></i></div>
-    <div class="btns">${KINDS.map((k) => `<button type="button" data-who="${who}" data-kind="${k}" title="Tap: one more. Hold: one less."><b>+1</b><span>${KIND_LABEL[k]}</span><small></small></button>`).join("")}</div>
+    <div class="btns">${KINDS.map((k) => `<button type="button" class="k-${k}" data-who="${who}" data-kind="${k}" title="Tap: one more. Hold: one less."><i>${KIND_ICON[k]}</i><span>${KIND_LABEL[k]}</span><small></small></button>`).join("")}</div>
   </section>`;
 }
 function counter(g) {
@@ -118,7 +118,8 @@ function paint(g) {
   }
   root.querySelectorAll(".undo").forEach((b) => (b.disabled = !g.log.length));
   $(".turn", root).textContent = `Turn ${g.turn} →`;
-  $(".series", root).textContent = g.bo > 1 ? `Bo3 · G${g.game} · ${g.wins.me}–${g.wins.opp}` : "Bo1";
+  $(".series", root).innerHTML = g.bo > 1 ? `<b>Bo3</b><small>game ${g.game} · ${g.wins.me}–${g.wins.opp}</small>` : "<b>Bo1</b>";
+  $(".series", root).title = g.bo > 1 ? `Best of 3: game ${g.game}, ${g.wins.me}–${g.wins.opp} in games` : "Best of 1";
   $(".series", root).classList.toggle("bo3", g.bo > 1);
   $(".won", root).hidden = !w;
   $(".ask-first", root).hidden = !!w || g.first != null;

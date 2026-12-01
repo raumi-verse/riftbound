@@ -16,7 +16,7 @@ const COLS = [
 ];
 function listSection(rows, counts = false) {
   return `<table class="list"><thead><tr>${COLS.map(([k, l]) => `<th${k ? ` data-sort="${k}" title="click: sort by this, shift-click: add as next key"` : ""}>${l}</th>`).join("")}</tr></thead><tbody>${rows.map((r, i) => `<tr data-i="${i}" data-id="${esc(r.p.id)}">
-    <td class="nm">${counts === "deck" ? BUILD.ctl(r) : counts ? ownCtl(r.p.id) : ""}${esc(r.name)}${r.role != null ? ` <small class="role">${["L", "C", "S", ""][r.role]}</small>` : ""}${r.errata ? ` <small class="errata-b" title="Errata: ${esc(r.errata)}">errata</small>` : ""}</td>
+    <td class="nm">${counts === "deck" ? BUILD.ctl(r) : counts ? ownCtl(r.p.id) : ""}${esc(r.name)}${r.role != null ? ` <small class="role">${["L", "C", "S", ""][r.role]}</small>` : ""}${cardBadges(r) ? ` ${cardBadges(r)}` : ""}</td>
     <td>${esc(r.champion || "")}</td>
     <td>${ICONS.type(r.type)} ${esc(r.type)}${r.supertype ? ` <small>${esc(r.supertype)}</small>` : ""}</td>
     <td>${dots(r.domains)}</td>
@@ -30,7 +30,8 @@ function explain(n, top) {
   if (n.or) { const s = n.or.map((x) => explain(x)).join(' <b class="op">or</b> '); return top ? s : `( ${s} )`; }
   if (n.and) { const s = n.and.map((x) => explain(x)).join(" "); return n.and.length > 1 && !top ? `( ${s} )` : s; }
   if (n.not) return `<b class="op">not</b> ${explain(n.not)}`;
-  return `<span class="chip">${esc(`${n.f === "any" ? "name/text" : n.f} ${n.op} ${n.v.shown}`)}</span>`;
+  const text = esc(`${n.f === "any" ? "name/text" : n.f} ${n.op} ${n.v.shown}`);
+  return n.at ? `<button type="button" class="chip x" data-drop="${n.at.join(",")}" title="Take this out of the search">${text}<span aria-hidden="true">✕</span></button>` : `<span class="chip">${text}</span>`;
 }
 
 // energy 1–12 · avg 4.4 · median 4 · might 0–12 · avg 4.2 · median 4 (90 units)
@@ -46,7 +47,7 @@ function statLine(st) {
 function chips(res) {
   const out = [explain(res.tree, true)];
   for (const h of res.has) out.push(`<span class="chip dir">${h.neg ? "groups without" : "groups with"}: ${esc(h.shown)}</span>`);
-  for (const [k, v] of Object.entries(res.dirs)) out.push(`<span class="chip dir">${k}: ${esc(v)}</span>`);
+  for (const [k, v] of Object.entries(res.dirs)) out.push(`<button type="button" class="chip dir x" data-dropdir="${esc(k)}" title="Take this out of the search">${k}: ${esc(v)}<span aria-hidden="true">✕</span></button>`);
   for (const e of res.errors) out.push(`<span class="chip err">${esc(e)}</span>`);
   $("#stats").innerHTML = statLine(stats(res.sections.flatMap((s) => s.rows)));
   return out.join("");
@@ -179,6 +180,18 @@ $("#filters").addEventListener("change", (e) => {
   const name = { for: "for", keyword: "kw", set: "set", group: "group" }[f];
   setQuery(writeTerm(q, f, v ? `${name}:${quoteVal(v)}` : ""), true);
 });
+// a filter's chip takes it out of the search (in a deck being built, not the deck's own legend filter)
+$("#chips").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-drop], [data-dropdir]");
+  if (!b) return;
+  const q = $("#q").value;
+  if (b.dataset.dropdir) return setQuery(writeTerm(q, b.dataset.dropdir, ""), true);
+  const full = BUILD.on ? BUILD.query(q) : q, off = full.length - q.length;
+  const [a, z] = b.dataset.drop.split(",").map(Number);
+  if (a < off) return toast("That's the deck's own filter");
+  setQuery(dropSpan(q, a - off, z - off), true);
+});
+
 // the results as names, ids, a link back to them or a CSV; the button says what it did for a moment
 $("#export .menu").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-export]");

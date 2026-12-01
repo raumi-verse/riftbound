@@ -32,8 +32,8 @@ function deckTile(d) {
     ${coverPic(d)}
     <span class="body"><b>${esc(d.name)}</b><small>${esc(legend?.name || "no legend")}${v ? ` · v${v.n}` : ""}</small>
       <span class="rec">${recordText(r)}${r.n ? ` <small>${pct(r.pct)}</small>` : ""}${ms[0] ? ` <small>· ${day(ms[0].date)}</small>` : ""}</span>
-      ${miss ? `<span class="miss" title="cards you have fewer copies of than the deck needs">${miss} missing</span>` : ""}
-      ${ms.some((m) => m.needsNotes) ? `<span class="todo" title="games from the table without notes yet">notes to write</span>` : ""}${DRAFT.get(d.id) ? `<span class="todo">being built</span>` : ""}${outActs(d, v)}${(d.tags || []).length ? `<span class="tile-tags">${d.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</span>` : ""}</span>
+      ${miss ? `<span class="pillnote miss" title="cards you have fewer copies of than the deck needs">${miss} missing</span>` : ""}
+      ${ms.some((m) => m.needsNotes) ? `<span class="pillnote todo" title="games from the table without notes yet">notes to write</span>` : ""}${DRAFT.get(d.id) ? `<span class="pillnote todo">being built</span>` : ""}${outActs(d, v)}${(d.tags || []).length ? `<span class="tile-tags">${d.tags.map((t) => `<span class="chip tag">${esc(tagText(t))}</span>`).join("")}</span>` : ""}</span>
     <button type="button" class="pin${d.status === "pinned" ? " on" : ""}" data-pin="${esc(d.id)}" title="${d.status === "pinned" ? "Unpin" : "Pin: your main decks, on top everywhere"}">★</button></a>`;
 }
 
@@ -96,7 +96,7 @@ main.addEventListener("click", async (e) => {
 });
 
 // a deck's tags, each a link to the decks with it
-const tagChips = (tags = [], on = "") => tags.map((t) => `<a class="chip-btn" href="#tag/${encodeURIComponent(t)}" aria-pressed="${t === on}">${esc(t)}</a>`).join("");
+const tagChips = (tags = [], on = "") => tags.map((t) => `<a class="chip-btn tag" href="#tag/${encodeURIComponent(t)}" aria-pressed="${t === on}">${esc(tagText(t))}</a>`).join("");
 
 function listView(tag = "") {
   document.title = "Riftbound decks";
@@ -153,7 +153,7 @@ function matchTable(ms, withDeck = false) {
     return `<li><button type="button" class="list-row ${esc(m.result || "")}" data-m="${esc(m.id)}">
       ${inSeries ? "" : cardPic(opp)}
       <span class="txt"><b>${inSeries ? `Game ${m.game || "?"}` : opp ? esc(opp.name) : "Unknown legend"}${m.oppName && !inSeries ? ` <small>${esc(m.oppName)}</small>` : ""}</b><small>${esc(about.filter((x) => !inSeries || !/^game /.test(x)).join(" · "))}</small>
-        ${m.needsNotes || (m.tags || []).length || m.notes ? `<span class="notes">${m.needsNotes ? `<span class="todo">write notes</span> ` : ""}${(m.tags || []).map((t) => `<span class="chip">${esc(t)}</span>`).join(" ")} ${esc((m.notes || "").slice(0, 90))}${(m.notes || "").length > 90 ? "…" : ""}</span>` : ""}</span>
+        ${m.needsNotes || (m.tags || []).length || m.notes ? `<span class="notes">${m.needsNotes ? `<span class="todo">write notes</span> ` : ""}${(m.tags || []).map((t) => `<span class="chip tag">${esc(tagText(t))}</span>`).join(" ")} ${esc((m.notes || "").slice(0, 90))}${(m.notes || "").length > 90 ? "…" : ""}</span>` : ""}</span>
       <span class="res" title="${["me", "opp"].map((w) => `${w === "me" ? "me" : "opponent"}: ${KINDS.map((k) => `${m[w]?.[k] || 0} ${k}`).join(", ")}`).join("\n")}"><b>${esc(m.result || "?")}</b><small>${score}</small></span></button></li>`;
   };
   // a best of 3: one row for the series, its games under it
@@ -191,7 +191,7 @@ function listHtml(list, arts = listMode === "arts") {
     return [...m.values()];
   };
   const group = (copies) => inOrder(copies).sort(([a, , x], [b, , y]) => (a.energy ?? 99) - (b.energy ?? 99) || a.name.localeCompare(b.name) || (x === a.id ? -1 : y === b.id ? 1 : x.localeCompare(y)));
-  const banned = (c) => (c.banned ? ` <span class="errata-b banned-b" title="Banned since ${esc(c.banned.slice(0, 10))}">banned</span>` : "");
+  const banned = (c) => (c.banned ? ` ${bannedBadge(c)}` : "");
   const row = ([c, n, p]) => {
     const have = c.printings.reduce((s, p) => s + COLL.n(p.id), 0), want = need.get(c.id) || n;
     return `<li><span class="n">${n}</span>${c.energy != null && !["Legend", "Battlefield", "Rune"].includes(c.type) ? `<img class="ic" src="icons/${c.energy}.svg" alt="${c.energy}">` : `<span class="ic"></span>`}<span class="pw">${powerIcons(c)}</span>

@@ -14,6 +14,12 @@ const legendTitle = (l) => l.name.replace(/^.*?,\s*/, "");
 const toLocalInput = (iso) => { const d = iso ? new Date(iso) : new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 const KINDS = ["conquer", "hold", "extra"];
 const KIND_LABEL = { conquer: "Conquer", hold: "Hold", extra: "Extra" };
+// a point's kind as a picture: a flag planted (conquer), a tower kept (hold), a star (anything else)
+const KIND_ICON = {
+  conquer: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M6 4h11l-2.5 4L17 12H6z" fill="currentColor"/></svg>`,
+  hold: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V9h2.5V6H9v3h2V6h2v3h2V6h2.5v3H20v12h-6v-5a2 2 0 0 0-4 0v5z" fill="currentColor"/></svg>`,
+  extra: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.8 6.1 6.7.7-5 4.5 1.4 6.6L12 17l-5.9 3.4 1.4-6.6-5-4.5 6.7-.7z" fill="currentColor"/></svg>`,
+};
 const decksToPick = (also) => LIB.decks().filter((d) => d.status !== "archived" || d.id === also)
   .sort((a, b) => STATUSES.indexOf(a.status) - STATUSES.indexOf(b.status) || a.name.localeCompare(b.name));
 

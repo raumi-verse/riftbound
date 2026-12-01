@@ -126,8 +126,13 @@ function subquery(f, raw, errors) {
 
 function tokenize(q) {
   const toks = [], dirs = {}, errors = [], has = [];
-  let i = 0;
+  let i = 0, start = 0, open = null;
+  // every term knows where it stands in the query (at: [start, end]), so a chip can take it out again
+  const push = toks.push.bind(toks);
+  toks.push = (t) => { if (t.k === "term") open = t.at = [start, start]; return push(t); };
   while (i < q.length) {
+    if (open) { open[1] = i; open = null; }
+    start = i;
     const c = q[i];
     if (/\s/.test(c)) { i++; continue; }
     if (c === "(" || c === ")") { toks.push({ k: c }); i++; continue; }
@@ -206,6 +211,7 @@ function tokenize(q) {
     try { toks.push({ k: "term", f: "any", op: ":", v: parseValue(word), src: word }); }
     catch (e) { errors.push(`bad regex ${word}`); }
   }
+  if (open) open[1] = i;
   return { toks, dirs, errors, has };
 }
 
@@ -522,6 +528,12 @@ const termRe = (key) => new RegExp(`(^|\\s)(${TERM_FIELDS[key][0]})(${TERM_FIELD
 function readTerm(q, key) {
   const m = termRe(key).exec(q);
   return m ? { op: m[3], raw: m[4].replace(/^"|"$/g, "").toLowerCase() } : null;
+}
+// the query without the text at [a, b] (a term, and a "-" right before it); "( or x)" and the like tidied up
+function dropSpan(q, a, b) {
+  let s = q.slice(0, a).replace(/-$/, "") + " " + q.slice(b);
+  for (let k = 0; k < 4; k++) s = s.replace(/\(\s*or\s+/gi, "(").replace(/\s+or\s*\)/gi, ")").replace(/(^|\s)or\s+or(\s|$)/gi, "$1or$2").replace(/^\s*or\s+|\s+or\s*$/gi, "").replace(/-?\(\s*\)/g, "");
+  return s.replace(/\s{2,}/g, " ").trim();
 }
 function writeTerm(q, key, term) {
   q = q.replace(termRe(key), "$1").replace(/\s{2,}/g, " ").trim();

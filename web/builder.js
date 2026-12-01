@@ -109,7 +109,7 @@ if (BUILD.on) {
   const row = (d, c, n) => {
     const chosen = d.champion === c.id, can = DRAFT.canChampion(d, c), have = owned(c), alt = DRAFT.altN(d, c.id);
     return `<li${chosen ? ' class="chosen"' : ""}${tracking() && have < n ? ` title="You have ${have} of ${n}"` : ""}>${c.energy != null && !["Battlefield", "Rune"].includes(c.type) ? `<img class="ic" src="icons/${c.energy}.svg" alt="${c.energy}">` : `<span class="ic"></span>`}
-      <button type="button" class="nm" data-show="${esc(c.id)}" data-img="${esc(imgIn(d, c) || "")}">${c.power ? `<span class="pw">${powerIcons(c)}</span> ` : ""}${esc(c.name)}${alt ? ` <small class="alt-n" title="${alt} in another printing">◧${alt < n ? alt : ""}</small>` : ""}</button><span class="doms">${domainIcons(c)}${c.banned ? ` <span class="errata-b banned-b" title="Banned since ${esc(c.banned.slice(0, 10))}">banned</span>` : ""}</span><span class="art-slot">${artB(d, c)}</span>
+      <button type="button" class="nm" data-show="${esc(c.id)}" data-img="${esc(imgIn(d, c) || "")}">${c.power ? `<span class="pw">${powerIcons(c)}</span> ` : ""}${esc(c.name)}${alt ? ` <small class="alt-n" title="${alt} in another printing">◧${alt < n ? alt : ""}</small>` : ""}</button><span class="doms">${domainIcons(c)}${c.banned ? ` ${bannedBadge(c)}` : ""}</span><span class="art-slot">${artB(d, c)}</span>
       <span class="star-slot">${can ? `<button type="button" class="star${chosen ? " on" : ""}" data-chosen="${esc(c.id)}" title="${chosen ? "The chosen champion" : "Make this the chosen champion"}" aria-pressed="${chosen}">★</button>` : ""}</span>
       ${BUILD.ctl(c)}</li>`;
   };
