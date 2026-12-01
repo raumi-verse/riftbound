@@ -18,7 +18,22 @@ const versNote = (id) => Object.keys(VERSIONS).filter((k) => k && COLL.v(id, k))
 // the languages to offer: settings' and the one chosen now
 const myLangs = () => [...(S.languages || ["en", "zh"]), langOf(addAs)];
 // every version of a printing on its own, in the card dialog
-const versionRows = (id) => `<div class="versions" data-id="${esc(id)}">${Object.entries(VERSIONS).filter(([k]) => COLL.v(id, k) || (myLangs().includes(langOf(k)) && k === autoVer(id, k))).map(([k, l]) => `<span class="ver"><span>${l}</span><span class="own" data-own="${esc(id)}" data-ver="${k}"><span role="button" data-d="-1" title="One less">−</span><b>${COLL.v(id, k)}</b><span role="button" data-d="1" title="One more">+</span></span></span>`).join("")}</div>`;
+// every version of a printing as a pill with its count (the ones you have, and your languages as the printing exists);
+// the chosen one's pill is lit and − n + counts it. Tapping a pill chooses it, as the language and ✦ pills do.
+const versionRows = (id) => `<div class="vpills" data-id="${esc(id)}"></div>`;
+function fillVersions(el) {
+  const id = el.dataset.id, as = autoVer(id, addAs);
+  const vers = Object.keys(VERSIONS).filter((k) => k === as || COLL.v(id, k) || (myLangs().includes(langOf(k)) && k === autoVer(id, k)));
+  el.innerHTML = `${vers.map((k) => `<button type="button" class="vpill${k === as ? " on" : ""}${COLL.v(id, k) ? "" : " zero"}" data-setas="${k}" title="${VERSIONS[k]}">${VER_SHORT[k]}<b>${COLL.v(id, k)}</b></button>`).join("")}
+    <span class="own" data-own="${esc(id)}" data-ver="${as}"><span role="button" data-d="-1" title="One less ${esc(VERSIONS[as])}">−</span><b>${COLL.v(id, as)}</b><span role="button" data-d="1" title="One more ${esc(VERSIONS[as])}">+</span></span>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-setas]");
+  if (!b) return;
+  addAs = b.dataset.setas;
+  try { localStorage.setItem("rb-add-as", addAs); } catch { /* */ }
+  showAs();
+});
 const ownCtl = (id) => {
   const n = COLL.n(id);
   return `<span class="own${n ? "" : " none"}" data-own="${esc(id)}"><span role="button" tabindex="-1" data-d="-1" title="One less">−</span><b>${n}</b><span class="vers">${versNote(id)}</span><span role="button" tabindex="-1" data-d="1" title="One more (hover and press +)">+</span></span>`;
@@ -38,10 +53,16 @@ function gridSection(rows, counts = false) {
   }).join("")}</div>`;
 }
 
-// the version + counts: a language and foil; every form.as on the page shows the same choice
-const AS_LANGS = [["en", "English"], ["zh", "Chinese"], ["fr", "French"], ["ko", "Korean"]];
-const asForm = (cls = "") => `<form class="as ${cls}"><select name="lang" aria-label="Language + adds">${AS_LANGS.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select><label class="chip-check"><input type="checkbox" name="foil"><span>✦ Foil</span></label></form>`;
-function showAs() { for (const f of document.querySelectorAll("form.as")) { f.lang.value = langOf(addAs); f.foil.checked = isFoil(addAs); } }
+// the version + counts: a language and foil, as pills; every form.as on the page shows the same choice
+const AS_LANGS = Object.entries(LANGS).map(([v, [name, short]]) => [v, name, short]);
+const asPills = (label) => `<span class="pills" role="radiogroup" aria-label="${esc(label)}">${AS_LANGS.map(([v, name, short]) => `<label class="pill" title="${name}"><input type="radio" name="lang" value="${v}"><span>${short}</span></label>`).join("")}</span><label class="pill foil" title="Foil"><input type="checkbox" name="foil"><span>✦</span></label>`;
+const asForm = (cls = "", label = "Language + adds") => `<form class="as ${cls}">${asPills(label)}</form>`;
+// a form.as written into the page (collection.html) gets its pills here
+for (const f of document.querySelectorAll("form.as[data-label]")) f.innerHTML = asPills(f.dataset.label);
+function showAs() {
+  for (const f of document.querySelectorAll("form.as")) { f.lang.value = langOf(addAs); f.foil.checked = isFoil(addAs); }
+  document.querySelectorAll(".vpills").forEach(fillVersions);
+}
 document.addEventListener("submit", (e) => { if (e.target.matches("form.as")) e.preventDefault(); });
 document.addEventListener("change", (e) => {
   const f = e.target.closest("form.as");
@@ -151,6 +172,7 @@ function showCard(r, pos) {
     <h3>Printings <small>your copies</small></h3>
     ${keepCheck(r)}
     <div class="prints">${r.printings.map((p) => `<div class="prw"><button class="pr" data-id="${esc(p.id + p.kind)}">${ICONS.rarity(p.rarity)} ${esc(p.set)} ${p.num ?? ""} · ${esc(p.rarity)}${p.kind ? ` · ${esc(p.kind)}` : ""}${p.artist ? `<small>${esc(p.artist)}</small>` : ""}</button>${versionRows(p.id)}</div>`).join("")}</div>`;
+  d.querySelectorAll(".vpills").forEach(fillVersions);
   d.querySelectorAll(".pr").forEach((b, i) => (b.onclick = () => show(r.printings[i])));
   d.querySelectorAll(".same button").forEach((b) => (b.onclick = () => showCard(FOLDED.find((c) => c.id === b.dataset.id), "")));
   d.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => onStep(Number(b.dataset.step))));
@@ -195,6 +217,7 @@ document.addEventListener("click", (e) => {
 }, true);
 STORE.on((kinds) => {
   if (!kinds.has("coll")) return;
+  document.querySelectorAll(".vpills").forEach(fillVersions);
   document.querySelectorAll("[data-own]").forEach((el) => {
     const { own: id, ver } = el.dataset, n = ver === undefined ? COLL.n(id) : COLL.v(id, ver);
     $("b", el).textContent = n;

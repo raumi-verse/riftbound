@@ -240,7 +240,23 @@ ol.versions { display: block; }
 .own .vers { font-size: 11px; white-space: nowrap; padding-right: .2rem; }
 .as { display: flex; align-items: center; gap: .6rem; padding: .7rem 0 0; color: var(--subtext); font-weight: 600; }
 .as > span { white-space: nowrap; }
-.as select { flex: 0 1 14rem; width: auto; border-radius: 99px; }
+/* pills: a language (one of them) and ✦ foil (on or off) */
+.pills { display: inline-flex; gap: 2px; padding: 3px; border-radius: 99px; background: var(--raised2); }
+.pill { position: relative; cursor: pointer; }
+.pill input { position: absolute; opacity: 0; pointer-events: none; }
+.pill span { display: inline-flex; align-items: center; justify-content: center; min-width: 2.4rem; min-height: 34px; padding: 0 .6rem; border-radius: 99px; color: var(--subtext); font-weight: 700; font-size: 14px; transition: background .15s, color .15s; }
+.pill:hover span { color: var(--text); }
+.pill input:checked + span { background: var(--accent); color: var(--crust); }
+.pill input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pill.foil span { background: var(--raised2); min-width: 2.6rem; }
+.pill.foil input:checked + span { background: linear-gradient(135deg, #f6d365, #c3a6ff 50%, #8fd3f4); color: #111; }
+/* a printing's versions in the card dialog: a pill each with its count, − n + for the lit one */
+.vpills { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; margin-top: .35rem; }
+.vpill { display: inline-flex; align-items: center; gap: .35rem; min-height: 32px; padding: 0 .7rem; border: 0; border-radius: 99px; background: var(--surface0); color: var(--text); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.vpill b { font-variant-numeric: tabular-nums; }
+.vpill.zero { color: var(--subtext); } .vpill.zero b { opacity: .6; }
+.vpill.on { background: var(--accent); color: var(--crust); } .vpill.on b { opacity: 1; }
+.vpills .own { margin-left: auto; }
 .scan .as { padding: .5rem .7rem 0; }
 .chip-check { position: relative; cursor: pointer; }
 .chip-check input { position: absolute; opacity: 0; }
