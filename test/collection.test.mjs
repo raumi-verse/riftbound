@@ -74,3 +74,17 @@ test("COLL counts in the store", () => {
   assert.equal(COLL.n("OGN-008"), 1);
   assert.equal(COLL.n("OGN-009"), 1);
 });
+
+test("OpenRift's collection export: code, finish and promo find the printing", () => {
+  const csv = "Card ID,Card Name,Rarity,Type,Domain,Finish,Art Variant,Promo,Quantity\n"
+    + "OGN-001,Blazing Scorcher,common,unit,fury,Foil,normal,nexus,1\n"
+    + "OGN-007,Fury Rune,common,rune,fury,Normal,normal,,3\n"
+    + "OGN-007a,Fury Rune,showcase,rune,fury,Foil,altart,,1\n"
+    + "OGN-299,Daughter of the Void,showcase,legend,mind,Metal (Deluxe),normal,regional-qualifier-ogn-best-of,1\n"
+    + "OGN-001,Blazing Scorcher,common,unit,fury,Normal,normal,judge,2\n";
+  const r = parseBulk(csv);
+  assert.deepEqual([...r.items].map((x) => `${x.id} ${x.ver} ${x.n}`), ["OGN-001-Nexus foil 1", "OGN-007  3", "OGN-007a foil 1", "OGN-299-BestOf-MetalDeluxe  1", "OGN-001  2"]);
+  assert.equal(r.problems.length, 1, "a promo this page doesn't have is said");
+  const zh = parseBulk("Card ID,Card Name,Finish,Art Variant,Promo,Quantity,Language\nOGN-007,Fury Rune,Normal,normal,,2,Chinese\n");
+  assert.equal(`${zh.items[0].id} ${zh.items[0].ver}`, "OGN-007 zh");
+});

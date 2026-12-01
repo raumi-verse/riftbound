@@ -391,7 +391,7 @@ totals();
 foilNote();
 showSpares();
 
-// a list dropped on the page: a CSV (this page's export, Piltover Archive's) or text, into Paste a list
+// a list dropped on the page: a CSV (this page's export, Piltover Archive's, OpenRift's) or text, into Paste a list
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
 let dragDepth = 0;
 document.addEventListener("dragenter", (e) => { if (!hasFiles(e)) return; dragDepth++; document.body.setAttribute("data-drop", ""); });

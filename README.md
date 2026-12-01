@@ -112,7 +112,8 @@ the language and ✦ Foil next to **± Counts** say which one the tiles' + means
   picture in this browser, under **Corrections**, to download and tune the scan with. `scanDebug: true` in `web/settings.js` shows what each frame gave.
 - **Quick entry**: `ogn 42`, `OGN-042a x2`, `3x sfd 7`, `sfd r01 -1`, then a number alone for the same set; `zh`, `fr`, `ko` and `foil` at the end for those.
 - **Paste a list**: quick entries, printing ids, `3 Name` lines, a CSV with an `id` and an `own`/`count` column (this page's
-  export) or Piltover Archive's collection export (`Variant Number`, `Quantity`, `Foil`, `Language`), or a deck code; add to
+  export) or Piltover Archive's collection export (`Variant Number`, `Quantity`, `Foil`, `Language`), or OpenRift's
+  (`Card ID`, `Finish`, `Promo`, `Quantity`: scan there, export, drop the file here; it has no language, so English), or a deck code; add to
   what you have or replace the counts, with a preview and undo. **Open a file** there, or drop a file anywhere on the page.
 
 **Spares**: the box holds a playset of each printing (`playset` in `web/settings.js`: 3, legends and battlefields 1, runes 12), the best

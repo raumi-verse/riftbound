@@ -286,6 +286,23 @@ function parsePlain(line, lastSet) {
 
 // A pasted list. CSV with an id column (this page's export, or id,count); a deck code; else per line a quick entry
 // ("ogn 42 3"), a printing id, or "3 Name" / "Name x3" (the card's base printing; "Name (OGN-042a)" picks one).
+// OpenRift's code, finish and promo -> one of our printings: the code itself, or the code with the suffix sync.py
+// gave a promo or a metal finish ("UNL-001" + "nexus" -> UNL-001-Nexus); promoLost when only the plain one fits
+function openRiftPrinting(code = "", finish = "", promo = "") {
+  // the suffix sync.py gives a promo from where it came from (suffix_of there)
+  const slug = promo.trim().toLowerCase();
+  const word = !slug ? "" : slug.startsWith("nexus") ? "nexus" : slug.startsWith("worlds") ? "worlds" : /prize-wall$/.test(slug) ? "prize"
+    : /best-of$/.test(slug) ? "bestof" : /-1st$/.test(slug) ? "first" : /-top8$/.test(slug) ? "top8" : /participation$/.test(slug) ? "participation" : slug.replace(/[^a-z0-9]/g, "");
+  const c = code.trim().toUpperCase(), metal = /metal/i.test(finish);
+  const cands = [...new Set([PRINTS.get(c), ...CARDS.flatMap((card) => card.printings.filter((p) => p.id.toUpperCase().startsWith(c + "-")).map((p) => PRINTS.get(p.id.toUpperCase())))].filter(Boolean))];
+  if (!cands.length) return null;
+  const suffix = (h) => h.p.id.slice(c.length).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const fits = (h) => h.p.promo && suffix(h).startsWith(word);
+  const score = (h) => (metal === /metal/.test(suffix(h)) ? 4 : 0) + (word ? (fits(h) ? 2 : 0) : (h.p.id.toUpperCase() === c ? 2 : 0)) + (/deluxe/i.test(finish) === /deluxe/.test(suffix(h)) ? 1 : 0);
+  const best = cands.reduce((a, b) => (score(b) > score(a) ? b : a));
+  return word && !fits(best) ? { ...best, promoLost: true } : best;
+}
+
 function parseBulk(text) {
   const items = new Map(), problems = [];
   const said = (id, ver) => (ver === undefined || isFoil(ver) ? ver : autoVer(id, ver)); // "foil" said counts as said
@@ -298,11 +315,22 @@ function parseBulk(text) {
   };
   const lines = text.replace(/^\ufeff/, "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#") && !l.startsWith("//"));
   const head = lines[0]?.toLowerCase().split(",").map((x) => x.trim().replace(/^"|"$/g, ""));
+  const cellsOf = (l) => l.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"'));
+  if (head && head.includes("art variant") && head.includes("card id")) { // OpenRift's own export: a row per printing
+    const col = (k) => head.indexOf(k), [id, fin, promo, qty, lang] = ["card id", "finish", "promo", "quantity", "language"].map(col);
+    for (const l of lines.slice(1)) {
+      const cells = cellsOf(l), n = qty < 0 ? 1 : parseInt(cells[qty]) || 0;
+      if (!n) continue;
+      const hit = openRiftPrinting(cells[id], cells[fin], cells[promo]);
+      if (hit?.promoLost) problems.push(`${cells[id]} ${cells[promo]}: no such promo here, counted as ${hit.p.id}`);
+      add(hit, n, l, hit && verOf(lang >= 0 ? langCode(cells[lang]) : "en", /foil/i.test(cells[fin] || "") && !/metal/i.test(cells[fin] || "")));
+    }
+    return { items: [...items.values()], problems };
+  }
   const idCol = head && ["id", "variant number", "printing", "printing id", "card id", "card number"].map((k) => head.indexOf(k)).find((i) => i >= 0);
   if (head && head.length > 1 && idCol != null) { // CSV: this page's export, or Piltover Archive's (Variant Number, Quantity, Foil, Language)
     const id = idCol, cnt = ["own", "count", "quantity", "qty", "n", "copies"].map((k) => head.indexOf(k)).find((i) => i >= 0);
     const lang = ["language", "lang"].map((k) => head.indexOf(k)).find((i) => i >= 0), foil = head.indexOf("foil");
-    const cellsOf = (l) => l.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"'));
     // a row per version, "Foil" true or false: not the columns of copies per version this page writes
     const perRow = lang != null || (foil >= 0 && lines.slice(1).some((l) => /^(true|false|yes|no)$/i.test(cellsOf(l)[foil]?.trim())));
     for (const l of lines.slice(1)) {
