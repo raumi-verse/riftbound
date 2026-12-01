@@ -84,10 +84,16 @@ function compareSheet(deckId, bId, aId) {
   draw();
 }
 
-// taking a deck elsewhere: its Piltover deck code, and (signed in, so the table can fetch it) the Tabletop Simulator
-// chat command that loads it
-const ttsCommand = (deckId) => `rb deck ${deckId}`;
-const outActs = (d, v, cls = "chip-btn") => `<span class="tile-acts">${v?.code ? `<button type="button" class="${cls}" data-copyc="${esc(v.code)}" data-what="Deck code" title="Copy the deck code (Piltover Archive, TTS, other tools)">⧉ Code</button>` : ""}${SYNC.state().name ? `<button type="button" class="${cls}" data-copyc="${esc(ttsCommand(d.id))}" data-what="Paste it in the TTS chat" title="Copy the chat command that loads this deck on the Tabletop Simulator table: ${esc(ttsCommand(d.id))}">▶ TTS</button>` : ""}</span>`;
+// taking a deck elsewhere: its deck code to copy (Piltover Archive, the TTS table, other tools), and Rift Atlas, the
+// browser simulator, opened with the deck loaded (its hub reads ?deckCode=)
+const riftAtlas = (code) => `https://play.riftatlas.com/?deckCode=${encodeURIComponent(code)}`;
+const outActs = (d, v, cls = "chip-btn") => (v?.code ? `<span class="tile-acts"><button type="button" class="${cls}" data-copyc="${esc(v.code)}" data-what="Deck code" title="Copy the deck code (Piltover Archive, the TTS table, other tools)">⧉ Code</button><button type="button" class="${cls}" data-open="${esc(riftAtlas(v.code))}" title="Play it on Rift Atlas, the browser simulator">▶ Rift Atlas</button></span>` : "");
+main.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-open]"); // a button, as a tile is a link already
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  window.open(b.dataset.open, "_blank", "noopener");
+});
 main.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copyc]");
   if (!b) return;
