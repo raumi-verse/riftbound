@@ -3,7 +3,7 @@
 // from the cache once seen. The page is never served from an old cache when the network works, so the
 // cache names only change if this file's layout of them does.
 const SHELL = "shell-v3", ICONS = "icons-v1", IMAGES = "images-v1", LIBS = "libs-v1"; // libs: the scan's OCR (jsdelivr)
-const KEEP_IMAGES = 1500; // card pictures, ~100 KB each (about every printing, ~150 MB); oldest dropped first
+const KEEP_IMAGES = 1500; // card pictures served from /img/ (sync.py --images), ~100 KB each; oldest dropped first
 const SHELL_FILES = ["./", "index.html", "style.css", "settings.js", "cards.js", "query.js", "app.js", "manifest.webmanifest",
   "goldfish.html", "deck.js", "sim.js", "goldfish.js", "store.js", "sync.js", "account.js", "collection.js", "timeline.js", "scan.js",
   "decks.html", "decks.js", "library.js", "ui.js", "play.html", "play.js", "shell.js", "cardview.js", "cardtext.js", "rulings.js", "match.js",
@@ -22,7 +22,9 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET") return;
-  if (url.hostname === "cdn.piltoverarchive.com" || (url.hostname === "openrift.app" && url.pathname.startsWith("/media/"))) return e.respondWith(cacheFirst(IMAGES, req, true));
+  // OpenRift's pictures: left to the browser. Its CDN sends no CORS headers, so a readable (cors) fetch fails, and
+  // an opaque copy in the cache would be counted at megabytes each; the HTTP cache keeps them a year (immutable).
+  if (url.hostname === "openrift.app") return;
   if (url.hostname === "cdn.jsdelivr.net" && /@\d/.test(url.pathname)) return e.respondWith(cacheFirst(LIBS, req, true)); // pinned versions only
   if (url.origin !== location.origin) return;
   if (url.pathname.includes("/icons/")) return e.respondWith(cacheFirst(ICONS, req));
