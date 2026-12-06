@@ -49,7 +49,7 @@ document.addEventListener("click", (e) => {
   const input = b.closest("form").elements[b.dataset.pickLegend];
   pickLegend(input.value, (id) => { input.value = id; b.innerHTML = pickFace(id); input.dispatchEvent(new Event("change", { bubbles: true })); b.focus(); });
 });
-function pickLegend(current, done, { title = "Opponent's legend", unknown = true } = {}) {
+function pickLegend(current, done, { title = "Opponent's legend", unknown = true, query = "" } = {}) {
   const recent = [...new Set(LIB.matches().map((m) => cardIdOf(m.oppLegend)).filter((id) => CARD_BY_ID.has(id)))].slice(0, 6).map((id) => CARD_BY_ID.get(id));
   const tile = (l) => `<button type="button" class="legend-tile" data-id="${esc(l.id)}" aria-pressed="${l.id === current}">${cardPic(l)}<b>${esc(l.champion || l.name)}</b><small>${esc(legendTitle(l))}</small></button>`;
   const d = sheet({ title, cls: "wide tall", html: `<input type="search" class="find" placeholder="Champion, title or domain" aria-label="Find a legend" autocomplete="off" spellcheck="false"><div class="legends"></div>` });
@@ -60,6 +60,7 @@ function pickLegend(current, done, { title = "Opponent's legend", unknown = true
       + `<div class="legend-grid">${words.length || !unknown ? "" : `<button type="button" class="legend-tile" data-id="" aria-pressed="${!current}"><span class="pic none">?</span><b>Unknown</b><small>choose later</small></button>`}${hits.map(tile).join("")}</div>`
       + (hits.length ? "" : `<p class="empty">No legend like that.</p>`);
   };
+  $(".find", d).value = query;
   $(".find", d).oninput = draw;
   const take = (id) => { d.close(); done(id); };
   $(".find", d).onkeydown = (e) => { if (e.key === "Enter" && e.target.value.trim()) { e.preventDefault(); const t = $(".legend-tile", d); if (t) take(t.dataset.id); } };

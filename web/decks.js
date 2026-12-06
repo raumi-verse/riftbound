@@ -114,13 +114,14 @@ function listView(tag = "") {
   const building = DRAFT.all().filter((x) => x.id.startsWith("new-"));
   const draftTile = (x) => { const l = CARD_BY_ID.get(x.legend), k = DRAFT.counts(x); return `<a class="deck-tile" href="./?build=${esc(x.id)}" style="${domainStyle(l)}">${cardPic(l)}<span class="body"><b>${esc(x.name || l?.champion || "New deck")}</b><small>${esc(l?.name || "")}</small><span class="todo">${k.main}/40</span></span></a>`; };
   main.innerHTML = `
-    <div class="toolbar"><button type="button" class="btn filled" id="new-open">＋ New deck</button><a class="btn tonal" href="goldfish.html">Goldfish</a>
+    <div class="toolbar"><button type="button" class="btn filled" id="new-open">＋ New deck</button><a class="btn tonal" href="goldfish.html">Goldfish</a><button type="button" class="btn tonal" id="dice">🎲 Domains</button>
       ${tags.length ? `<span class="grow"></span><span class="tags"><a class="chip-btn" href="#" aria-pressed="${!tag}">All</a>${tagChips(tags, tag)}</span>` : ""}</div>
     ${building.length && !tag ? `<h2>Being built</h2><div class="decks">${building.map(draftTile).join("")}</div>` : ""}
     ${by("pinned").length ? `<h2>Pinned</h2><div class="decks">${by("pinned").map(deckTile).join("")}</div>` : ""}
     ${by("active").length ? `<h2>${by("pinned").length ? "Others" : "Decks"}</h2><div class="decks">${by("active").map(deckTile).join("")}</div>` : ""}
     ${by("archived").length ? `<details class="archived"><summary>Archived (${by("archived").length})</summary><div class="decks">${by("archived").map(deckTile).join("")}</div></details>` : ""}
     ${recent.length && !tag ? `<h2>Recent games</h2>${matchTable(recent, true)}` : ""}`;
+  $("#dice").onclick = domainDice;
   $("#new-open").onclick = () => {
     const d = sheet({ title: "New deck", cls: "wide", html: `<button type="button" class="list-row build"><span class="lead" aria-hidden="true">＋</span><span><b>Build one</b></span></button><form class="fields">
       <label class="field"><span>or paste a deck code or list</span><textarea name="list" rows="9" class="mono" spellcheck="false" required placeholder="Legend:&#10;1 Jinx, Loose Cannon&#10;MainDeck:&#10;3 Blazing Scorcher&#10;…"></textarea></label>
@@ -135,6 +136,61 @@ function listView(tag = "") {
       location.hash = `#d/${r.deck}`;
     };
   };
+}
+
+// ---------- domain dice: one or two domains at random, spun on slot-machine reels ----------
+
+let diceCount = "any"; // "1", "2" or "any" (one or two)
+
+function domainDice() {
+  const d = sheet({ title: "Domains", cls: "dice", html: `
+    ${seg("How many", "count", [["1", "One"], ["2", "Two"], ["any", "One or two"]], diceCount)}
+    <div class="reels" aria-hidden="true"><div class="reel"><div class="strip"></div></div><div class="reel"><div class="strip"></div></div></div>
+    <p class="dice-out" aria-live="polite"></p>
+    <div class="row end"><button type="button" class="btn tonal legend-go" disabled>Find a legend</button><button type="button" class="btn filled roll">🎲 Roll</button></div>` });
+  const reels = [...d.querySelectorAll(".reel")], out = $(".dice-out", d), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const icon = (x) => `<span class="face" style="--c:var(--${x})"><img src="icons/${x}.webp" alt=""></span>`;
+  let picked = [], spinning = 0;
+  const roll = () => {
+    if (spinning) return;
+    const n = diceCount === "any" ? 1 + (Math.random() < .5) : +diceCount;
+    const pool = [...DOMAINS];
+    picked = Array.from({ length: n }, () => pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    d.style.cssText = "";
+    d.classList.remove("landed");
+    out.textContent = "";
+    $(".legend-go", d).disabled = true;
+    reels.forEach((reel, i) => {
+      reel.hidden = i >= n;
+      if (i >= n) return;
+      reel.classList.remove("hit");
+      reel.style.setProperty("--c", `var(--${picked[i]})`);
+      // a run of random faces ending on the pick; the strip slides up until the pick sits in the window
+      const run = Array.from({ length: 18 + i * 8 }, () => DOMAINS[Math.floor(Math.random() * DOMAINS.length)]);
+      const strip = $(".strip", reel);
+      strip.getAnimations().forEach((a) => a.cancel());
+      strip.innerHTML = [...run, picked[i]].map(icon).join("");
+      const done = () => { reel.classList.add("hit"); if (!--spinning) land(); };
+      spinning++;
+      if (still) { strip.style.transform = `translateY(calc(var(--s) * -${run.length}))`; done(); return; }
+      strip.animate([{ transform: "translateY(0)", filter: "blur(2px)" }, { offset: .7, filter: "blur(1px)" }, { transform: `translateY(calc(var(--s) * -${run.length}))`, filter: "blur(0)" }],
+        { duration: 1300 + i * 550, easing: "cubic-bezier(.12,.75,.25,1.06)", fill: "forwards" }).finished.then(done);
+    });
+  };
+  const land = () => {
+    d.style.cssText = domainStyle({ domains: picked });
+    d.classList.add("landed");
+    out.innerHTML = picked.map((x) => `<b style="color:var(--${x})">${cap(x)}</b>`).join(" + ");
+    $(".legend-go", d).disabled = false;
+  };
+  d.addEventListener("change", (e) => { if (e.target.name === "count") { diceCount = e.target.value; roll(); } });
+  $(".roll", d).onclick = roll;
+  $(".legend-go", d).onclick = () => {
+    const q = picked.join(" ");
+    d.close();
+    pickLegend("", (id) => { if (id) location.href = `./?build=new&legend=${encodeURIComponent(id)}`; }, { title: "Legend", unknown: false, query: q });
+  };
+  roll();
 }
 
 // pin / unpin from a tile without opening it
