@@ -53,6 +53,22 @@ class Build(unittest.TestCase):
         self.assertEqual((legend["id"], legend["name"], legend["champion"], legend["supertype"]), ("UNL-002", "Jinx, Loose Cannon", "Jinx", None))
         self.assertEqual(aliases, {"UNL-002-Old": "UNL-002-Nexus"})
 
+    def test_openrift_links(self):
+        links = {}
+        cards, _, _ = sync.build(catalog({"a": card("Kog’Maw, Caustic")}, [
+            printing("a", "UNL-001", "normal"), printing("a", "UNL-001", "foil"),                     # 0 1
+            printing("a", "UNL-001", "foil", ["promo"], ["nexus-unl"]),                               # 2
+            printing("a", "UNL-001", "normal", language="SC"), printing("a", "UNL-001", "foil", language="SC"),  # 3 4
+            printing("a", "UNL-001", "foil", ["promo"], ["lunar-new-year"], language="SC"),           # 5 Chinese-only promo
+            printing("a", "UNL-001", "foil", language="TC"),                                          # 6 traditional
+            printing("a", "UNL-001", "normal", size="oversized")]), links=links)                      # 7 not a card in a deck
+        self.assertEqual(links["cards"], {"a": "UNL-001"})
+        self.assertEqual(links["printings"], {"0": ["UNL-001", ""], "1": ["UNL-001", "foil"], "2": ["UNL-001-Nexus", "foil"],
+                                              "3": ["UNL-001", "zh"], "4": ["UNL-001", "zh-foil"], "5": ["UNL-001", "zh-foil"],
+                                              "6": ["UNL-001", "zh-foil"]})
+        self.assertEqual(sorted(links["approx"]), ["5", "6"])
+        self.assertEqual([p["id"] for p in cards[0]["printings"]], ["UNL-001", "UNL-001-Nexus"])  # no Chinese printings of its own
+
 
 if __name__ == "__main__":
     unittest.main()

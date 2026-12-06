@@ -5,7 +5,7 @@
     python3 sync.py --images   # also keep every picture in web/img/ for offline use
 
 OpenRift (openrift.app, free, no key) has every printing: the promos (Nexus Nights, regionals, bundles) with where
-they came from, finishes, signed and over-numbered ones. One request for the whole catalog; English printings only.
+they came from, finishes, signed and over-numbered ones. One request for the whole catalog; the cards from the English printings, the other languages only for openrift.js.
 A printing's id is its collector code ("OGN-007a"); a promo that shares its code with the plain card gets a suffix
 ("UNL-001-Nexus"), metal ones the finish too ("OGN-263-Prize-Metal"). Ids the page had before and that are gone now stay as
 aliases (cards.js "aliases"), so collections and decks keep their cards.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 OPENRIFT = "https://openrift.app"
 CDN = "https://cdn.piltoverarchive.com"  # the symbols only
-UA = {"User-Agent": "riftbound-browser/1 (personal card browser)"}
+UA = {"User-Agent": "rb (rb.raumi.dev)"}  # OpenRift asks for the project and where to find it
 WEB = Path(__file__).resolve().parent / "web"
 DOMAINS = {"fury", "calm", "mind", "body", "chaos", "order"}
 STD = {"normal", "foil"}  # finishes of one printing; metal ones are printings of their own
@@ -45,7 +45,7 @@ def get_json(url, tries=5):
 
 
 def fetch_catalog():
-    return get_json(f"{OPENRIFT}/api/v1/catalog?langs=EN")
+    return get_json(f"{OPENRIFT}/api/v1/catalog?langs=EN,SC,FR,KR,TC")  # English for the cards, the rest for openrift.js
 
 
 def plain(s):
@@ -99,9 +99,24 @@ FINISH_WORD = {"metal": "Metal", "metal-deluxe": "MetalDeluxe", "shatter-foil": 
 SET_OF_CHANNEL = {"worlds-2025": "WRLD25"}
 
 
-def build(catalog, old=None):
-    """OpenRift's catalog (and the cards.js before, for its ids) -> (cards, sets, aliases) in the page's format."""
+# OpenRift's languages as the page's versions (collection.js LANGS); the user's Chinese cards are simplified, so
+# traditional ones (TC) are counted as zh too, but only approximately (see build's links)
+LANG_VER = {"EN": "", "SC": "zh", "FR": "fr", "KR": "ko"}
+
+
+def build(catalog, old=None, links=None):
+    """OpenRift's catalog (and the cards.js before, for its ids) -> (cards, sets, aliases) in the page's format.
+
+    links, a dict, is filled with how OpenRift's own ids find the page's (for openrift.js):
+      cards:     OpenRift card id -> the page's card id
+      printings: OpenRift printing id -> [the page's printing id, version ("", "foil", "zh", "zh-foil", …)]
+      approx:    OpenRift printing ids counted as something close: a printing the page doesn't have (a Chinese-only
+                 promo, a traditional Chinese one) under the card's plain printing. Read only, never written to.
+    """
     old = old or {}
+    if links is not None:
+        links.update(cards={}, printings={}, approx=[])
+    uuid = {id(p): pid for pid, p in catalog["printings"].items()}
     sets = {s["id"]: s for s in catalog["sets"]}
     channels = {c["slug"]: c for c in catalog["distributionChannels"]}
     channels.update({c["id"]: c for c in catalog["distributionChannels"]})
@@ -111,10 +126,20 @@ def build(catalog, old=None):
     champs = champions(list(cards_in.values()))
     old_cards = {c["id"]: c for c in old.get("cards", [])}
 
-    by_card = defaultdict(list)
+    by_card, foreign = defaultdict(list), defaultdict(list)
     for p in catalog["printings"].values():
-        if p["language"] == "EN" and p.get("size", "standard") == "standard":
-            by_card[p["cardId"]].append(p)
+        if p.get("size", "standard") != "standard":
+            continue
+        (by_card if p["language"] == "EN" else foreign)[p["cardId"]].append(p)
+
+    def group_key(p):
+        chans = tuple(sorted(x["channel"] for x in p["distributionChannels"]))
+        finish = "std" if p["finish"] in STD else p["finish"]
+        return (p["shortCode"], tuple(sorted(map(str, p["markers"]))), chans, p["artVariant"], p["isSigned"], p["isOvernumbered"], finish)
+
+    def version(p, lang=None):
+        lang = LANG_VER.get(p["language"], "zh") if lang is None else lang
+        return "-".join(x for x in [lang, "foil" if p["finish"] == "foil" else ""] if x)
 
     def image(p, size="full"):
         return f"{OPENRIFT}/media/cards/{p['images'][0]['imageId']}-{size}.webp" if p.get("images") else None
@@ -125,9 +150,7 @@ def build(catalog, old=None):
         # one printing per physical card: foil and normal of it together; metal finishes, stamps and sources apart
         groups = defaultdict(list)
         for p in prints:
-            chans = tuple(sorted(x["channel"] for x in p["distributionChannels"]))
-            finish = "std" if p["finish"] in STD else p["finish"]
-            groups[(p["shortCode"], tuple(sorted(map(str, p["markers"]))), chans, p["artVariant"], p["isSigned"], p["isOvernumbered"], finish)].append(p)
+            groups[group_key(p)].append(p)
 
         def rank(key):
             code, markers, chans, art, signed, over, finish = key
@@ -200,6 +223,17 @@ def build(catalog, old=None):
         # the card's id: the one it had, else its plain printing
         new_ids = [p["id"] for p in printings]
         card_id = next((i for i in new_ids if i in old_cards), new_ids[0])
+        if links is not None:
+            links["cards"][cid] = card_id
+            for k in keys:
+                for p in groups[k]:
+                    links["printings"][uuid[id(p)]] = [ids[k], version(p)]
+            for p in foreign[cid]:
+                k = group_key(p)
+                exact = k in ids and p["language"] in LANG_VER
+                links["printings"][uuid[id(p)]] = [ids[k] if exact else ids[keys[0]], version(p, None if p["language"] in LANG_VER else "zh" if p["language"] == "TC" else "")]
+                if not exact:
+                    links["approx"].append(uuid[id(p)])
         base = groups[keys[0]][0]
         errata = c["errata"][0] if c.get("errata") else None
         text = plain(errata["correctedRulesText"] if errata and errata.get("correctedRulesText") else base.get("printedRulesText"))
@@ -324,17 +358,28 @@ def save_images(cards):
             p["img"] = "img/" + f.name
 
 
+def save_links(links):
+    """web/openrift.js: OpenRift's ids -> the page's (build's links), for the collection and decks kept on OpenRift.
+    Its own file: only the pages that talk to OpenRift load it, and cards.js stays the size it was."""
+    out = WEB / "openrift.js"
+    text = "window.OPENRIFT = " + json.dumps({**links, "approx": sorted(links["approx"])}, ensure_ascii=False, sort_keys=True) + ";\n"
+    if not out.exists() or out.read_text() != text:
+        out.write_text(text)
+
+
 def main():
     print("fetching the catalog from OpenRift…", file=sys.stderr)
     out = WEB / "cards.js"
     old = json.loads(out.read_text().removeprefix("window.DATA = ").rstrip().rstrip(";")) if out.exists() else {}
     catalog = fetch_catalog()
-    cards, sets, aliases = build(catalog, old)
+    links = {}
+    cards, sets, aliases = build(catalog, old, links)
     variants = [p for c in cards for p in c["printings"]]
     keywords = save_icons(cards)
     if "--images" in sys.argv:
         print("saving images…", file=sys.stderr)
         save_images(cards)
+    save_links(links)
     if old:  # same cards as last time: leave the file (and its date) alone, so git sees no change
         if old["cards"] == cards and old["sets"] == sets and old.get("keywords") == keywords and old.get("aliases", {}) == aliases:
             print(f"{len(variants)} printings, no changes", file=sys.stderr)

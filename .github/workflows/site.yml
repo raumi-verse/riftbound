@@ -1,5 +1,5 @@
 # Publishes web/ to GitHub Pages. Weekly (or "Run workflow" in the Actions tab) it first runs sync.py
-# and commits web/cards.js (and new icons) if the card data changed.
+# and commits web/cards.js and web/openrift.js (and new icons) if the card data changed.
 name: site
 
 on:
@@ -33,7 +33,7 @@ jobs:
           python3 sync.py
           # the scan's art index; without it new cards are still read by their number
           (pip install -q pillow numpy && python3 art.py) || echo "::warning::art.py failed"
-          git add web/cards.js web/icons web/art.js
+          git add web/cards.js web/openrift.js web/icons web/art.js
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
