@@ -26,10 +26,20 @@ here, or by the first passkey login of someone the OpenID provider (Pocket ID) l
     POST /tts/match {id, deck?, result, me, opp, log, …}  a game from the table (sent again: the same game)
     GET  /health
 
+OpenRift (openrift.app) keeps the collection and the decks; the user's API key for it stays here, sealed:
+    GET  /openrift                                 -> {key: bool, scopes?, added?, synced?}
+    POST /openrift/key {key}   DELETE /openrift/key        checked against OpenRift before it's kept
+    GET  /openrift/copies[?fresh=1]                -> {counts: {OpenRift printing id: n}, synced}  (refreshed by changes)
+    POST /openrift/copies {copies: [{printingId, id?, collectionId?}], batchId?}  -> {added}
+    POST /openrift/copies/remove {printingId, n}   -> {removed}   plain copies only (no notes, grade, loan, trade)
+    GET  /openrift/decks   GET /openrift/decks/<id>                as OpenRift gives them
+
 Tokens go in "Authorization: Bearer …". A table token ("tts") only opens /tts/… .
 --proxy trusts the client address in CF-Connecting-IP / X-Forwarded-For (behind Caddy or a Cloudflare Tunnel).
 Passkeys: RB_OIDC_ISSUER, RB_OIDC_CLIENT_ID, RB_OIDC_CLIENT_SECRET, RB_PUBLIC_URL (this server's address), and
 RB_OIDC_INTERNAL (the provider's address from here, if not the issuer's). Without them there are only passwords.
+OpenRift keys: RB_SECRET (32+ characters, seals the keys; without it there are no OpenRift routes), RB_OPENRIFT (its
+address, default https://openrift.app).
 Allowed page origins: RB_ORIGINS (comma separated, default https://rb.raumi.dev), plus localhost and file:// pages.
 """
 import argparse
@@ -67,6 +77,10 @@ create table if not exists records (user integer not null references users(id) o
 create table if not exists identities (issuer text not null, sub text not null,
     user integer not null references users(id) on delete cascade, created integer not null, primary key (issuer, sub));
 create index if not exists records_seq on records (user, seq);
+create table if not exists openrift (user integer primary key references users(id) on delete cascade,
+    key text not null, scopes text not null, created integer not null, since text, synced integer not null default 0);
+create table if not exists openrift_copies (user integer not null references users(id) on delete cascade,
+    id text not null, printing text not null, plain integer not null, primary key (user, id));
 """
 
 
@@ -394,6 +408,242 @@ class OIDC:
         return c
 
 
+# --- OpenRift: the collection and decks kept there, through its Developer API with the user's key ------------------
+# Its terms: a User-Agent naming the project, 1000 requests an hour per key, and the account endpoints may change.
+
+OPENRIFT_BUDGET = (900, 3600)  # requests per user per that many seconds, under OpenRift's 1000 an hour
+OPENRIFT_FRESH = 30  # seconds the collection counts as current without asking OpenRift again
+OPENRIFT_UA = "rb (rb.raumi.dev)"
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+class Sealed:
+    """Secrets at rest with the standard library only: HMAC-SHA256 in counter mode as the stream, then a tag (HMAC-SHA256)
+    over nonce and ciphertext. Both keys come from RB_SECRET, so the database alone gives nobody the OpenRift keys."""
+
+    def __init__(self, secret):
+        k = secret.encode()
+        self.enc = hmac.new(k, b"rb sealed: stream", hashlib.sha256).digest()
+        self.mac = hmac.new(k, b"rb sealed: tag", hashlib.sha256).digest()
+
+    def _xor(self, nonce, data):
+        stream = b"".join(hmac.new(self.enc, nonce + i.to_bytes(8, "big"), hashlib.sha256).digest() for i in range(len(data) // 32 + 1))
+        return bytes(a ^ b for a, b in zip(data, stream))
+
+    def seal(self, text):
+        nonce = secrets.token_bytes(16)
+        ct = self._xor(nonce, text.encode())
+        return b64url(nonce + ct + hmac.new(self.mac, nonce + ct, hashlib.sha256).digest())
+
+    def open(self, sealed):
+        """-> the text; ValueError when it was changed or sealed with another secret"""
+        raw = base64.urlsafe_b64decode(sealed + "=" * (-len(sealed) % 4))
+        nonce, ct, tag = raw[:16], raw[16:-32], raw[-32:]
+        if len(raw) < 48 or not hmac.compare_digest(tag, hmac.new(self.mac, nonce + ct, hashlib.sha256).digest()):
+            raise ValueError("not sealed with this secret")
+        return self._xor(nonce, ct).decode()
+
+
+def plain_copy(c):
+    """A copy nothing was written about: the one to give up when the page removes one."""
+    return not any(c.get(k) for k in ("notesPublic", "notesPrivate", "grade", "grader", "onLoan", "reserved", "isAltered", "links"))
+
+
+class OpenRift:
+    """One user's OpenRift through their key: the copies mirrored here (only the ids, which printing, and whether plain),
+    kept current by OpenRift's changes since the last read; decks passed through as they are."""
+
+    def __init__(self, db, secret, base="https://openrift.app"):
+        self.db, self.sealed, self.base = db, Sealed(secret), base.rstrip("/")
+        self.used, self.locks, self.lock = {}, {}, threading.Lock()
+
+    @classmethod
+    def from_env(cls, db, env=os.environ):
+        secret = env.get("RB_SECRET", "").strip()
+        return cls(db, secret, env.get("RB_OPENRIFT", "").strip() or "https://openrift.app") if len(secret) >= 32 else None
+
+    def user_lock(self, user):
+        """One conversation with OpenRift per user at a time (a refresh and an add don't cross)"""
+        with self.lock:
+            return self.locks.setdefault(user, threading.RLock())
+
+    def call(self, user, key, method, path, body=None, **query):
+        now = time.time()
+        with self.lock:
+            used = [t for t in self.used.get(user, []) if t > now - OPENRIFT_BUDGET[1]]
+            if len(used) >= OPENRIFT_BUDGET[0]:
+                raise HTTPError(429, "rb has used this hour's requests to OpenRift, try again later")
+            self.used[user] = used + [now]
+        q = {k: v for k, v in query.items() if v is not None}
+        req = urllib.request.Request(self.base + path + ("?" + urlencode(q) if q else ""), method=method,
+                                     data=None if body is None else json.dumps(body).encode(),
+                                     headers={"x-api-key": key, "User-Agent": OPENRIFT_UA, "Accept": "application/json",
+                                              **({} if body is None else {"Content-Type": "application/json"})})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                raw = r.read(64 << 20)
+            return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as e:
+            with e:
+                try:
+                    msg = json.loads(e.read(1 << 16)).get("message")
+                except (ValueError, AttributeError, OSError):
+                    msg = None
+            # never 401: the page would take it for its own session ending
+            if e.code in (401, 403):
+                raise HTTPError(409, "OpenRift refused the key: it may have expired, or it lacks that permission")
+            if e.code == 429:
+                raise HTTPError(429, "OpenRift says too many requests, try again later")
+            if e.code in (400, 404, 409):
+                raise HTTPError(e.code, f"OpenRift: {msg or e.reason}")
+            raise HTTPError(502, "OpenRift isn't answering properly, try again later")
+        except (OSError, ValueError):
+            raise HTTPError(502, "OpenRift can't be reached, try again later")
+
+    # the key
+    def key(self, user):
+        row = self.db.one("select key from openrift where user = ?", user)
+        if not row:
+            raise HTTPError(404, "no OpenRift key yet")
+        try:
+            return self.sealed.open(row["key"])
+        except ValueError:
+            raise HTTPError(409, "the OpenRift key kept here can't be read any more (RB_SECRET changed?): add it again")
+
+    def status(self, user):
+        row = self.db.one("select scopes, created, synced from openrift where user = ?", user)
+        if not row:
+            return {"key": False}
+        return {"key": True, "scopes": json.loads(row["scopes"]), "added": row["created"], "synced": row["synced"] or None}
+
+    def set_key(self, user, key):
+        key = key.strip() if isinstance(key, str) else ""
+        if not re.fullmatch(r"[\x21-\x7e]{16,256}", key):
+            raise HTTPError(400, "that doesn't look like an OpenRift API key")
+        scopes = {}
+        for area, path, q in (("decks", "/api/v1/decks", {}), ("collection", "/api/v1/copies", {"limit": 1})):
+            try:
+                self.call(user, key, "GET", path, **q)
+                scopes[area] = "read"
+            except HTTPError as e:
+                if e.status != 409:
+                    raise
+        if not scopes:
+            raise HTTPError(400, "OpenRift refused that key")
+        with self.user_lock(user), self.db.write() as c:
+            c.execute("delete from openrift_copies where user = ?", (user,))
+            c.execute("insert or replace into openrift (user, key, scopes, created, since, synced) values (?, ?, ?, ?, null, 0)",
+                      (user, self.sealed.seal(key), json.dumps(scopes), now_ms()))
+        return self.status(user)
+
+    def drop_key(self, user):
+        with self.user_lock(user), self.db.write() as c:
+            c.execute("delete from openrift_copies where user = ?", (user,))
+            c.execute("delete from openrift where user = ?", (user,))
+        return {"key": False}
+
+    # the collection
+    def refresh(self, user, force=False):
+        """Brings the mirrored copies up to date: everything the first time, after that what changed since."""
+        with self.user_lock(user):
+            row = self.db.one("select since, synced from openrift where user = ?", user)
+            if not row:
+                raise HTTPError(404, "no OpenRift key yet")
+            if not force and row["since"] and now_ms() - row["synced"] < OPENRIFT_FRESH * 1000:
+                return
+            key, since = self.key(user), row["since"]
+            full, cursor, delta, mark = since is None, None, None, None
+            upserts, deletes = {}, set()
+            while True:
+                if full:
+                    page = self.call(user, key, "GET", "/api/v1/copies", limit=5000, cursor=cursor)
+                    mark = mark or page.get("syncedXid")  # the first page's: what changes during the read comes next time
+                else:
+                    page = self.call(user, key, "GET", "/api/v1/copies", limit=5000, since=since, deltaCursor=delta)
+                    if "collectionIds" in page:  # too long ago for changes: OpenRift answers with everything
+                        full, mark = True, page.get("syncedXid")
+                        upserts.clear()
+                        deletes.clear()
+                for it in page.get("items") or []:
+                    upserts[it["id"]] = it
+                    deletes.discard(it["id"])
+                for i in page.get("deletedIds") or []:
+                    deletes.add(i)
+                    upserts.pop(i, None)
+                if full:
+                    cursor = page.get("nextCursor")
+                    if not cursor:
+                        break
+                else:
+                    delta = page.get("nextDeltaCursor")
+                    if not delta:
+                        mark = page.get("syncedXid")
+                        break
+            with self.db.write() as c:
+                if full:
+                    c.execute("delete from openrift_copies where user = ?", (user,))
+                c.executemany("delete from openrift_copies where user = ? and id = ?", [(user, i) for i in deletes])
+                c.executemany("insert or replace into openrift_copies (user, id, printing, plain) values (?, ?, ?, ?)",
+                              [(user, it["id"], it["printingId"], int(plain_copy(it))) for it in upserts.values()])
+                c.execute("update openrift set since = ?, synced = ? where user = ?", (mark or since, now_ms(), user))
+
+    def counts(self, user, force=False):
+        self.refresh(user, force)
+        rows = self.db.all("select printing, count(*) n from openrift_copies where user = ? group by printing", user)
+        return {"counts": {r["printing"]: r["n"] for r in rows},
+                "synced": self.db.one("select synced from openrift where user = ?", user)["synced"]}
+
+    def add(self, user, b):
+        copies = b.get("copies")
+        if not isinstance(copies, list) or not 0 < len(copies) <= 500:
+            raise HTTPError(400, "copies: 1 to 500 of them")
+        out = []
+        for x in copies:
+            if not isinstance(x, dict):
+                raise HTTPError(400, "bad copy")
+            y = {}
+            for k in ("printingId", "id", "collectionId"):
+                if x.get(k) is None and k != "printingId":
+                    continue
+                if not isinstance(x.get(k), str) or not UUID.fullmatch(x[k]):
+                    raise HTTPError(400, f"bad copy: {k}")
+                y[k] = x[k]
+            out.append(y)
+        batch = b.get("batchId")
+        body = {"copies": out, **({"batchId": batch} if isinstance(batch, str) and UUID.fullmatch(batch) else {})}
+        with self.user_lock(user):
+            items = (self.call(user, self.key(user), "POST", "/api/v1/copies", body) or {}).get("items") or []
+            with self.db.write() as c:
+                c.executemany("insert or replace into openrift_copies (user, id, printing, plain) values (?, ?, ?, ?)",
+                              [(user, it["id"], it["printingId"], int(plain_copy(it))) for it in items])
+        return {"added": len(items)}
+
+    def remove(self, user, b):
+        pid, n = b.get("printingId"), b.get("n", 1)
+        if not isinstance(pid, str) or not UUID.fullmatch(pid):
+            raise HTTPError(400, "bad printingId")
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 < n <= 500:
+            raise HTTPError(400, "n: 1 to 500")
+        with self.user_lock(user):
+            self.refresh(user, force=True)  # never give up a copy on an old picture of the collection
+            ids = [r["id"] for r in self.db.all("select id from openrift_copies where user = ? and printing = ? and plain "
+                                                "order by rowid desc limit ?", user, pid, n)]
+            if len(ids) < n:
+                raise HTTPError(409, f"OpenRift has only {len(ids)} plain copies of that printing (copies with notes, a grade, "
+                                     "on loan or reserved are changed on OpenRift)")
+            self.call(user, self.key(user), "POST", "/api/v1/copies/dispose", {"copyIds": ids})
+            with self.db.write() as c:
+                c.executemany("delete from openrift_copies where user = ? and id = ?", [(user, i) for i in ids])
+        return {"removed": n}
+
+    # decks: as OpenRift gives them
+    def decks(self, user):
+        return self.call(user, self.key(user), "GET", "/api/v1/decks", includeArchived="true")
+
+    def deck(self, user, deck_id):
+        return self.call(user, self.key(user), "GET", f"/api/v1/decks/{deck_id}")
+
+
 # --- HTTP -------------------------------------------------------------------------------------------------------
 
 class HTTPError(Exception):
@@ -422,8 +672,8 @@ def clean_change(ch, now):
 
 
 class App:
-    def __init__(self, db, origins=("https://rb.raumi.dev",), proxy=False, oidc=None):
-        self.db, self.origins, self.proxy, self.oidc = db, set(origins), proxy, oidc
+    def __init__(self, db, origins=("https://rb.raumi.dev",), proxy=False, oidc=None, openrift=None):
+        self.db, self.origins, self.proxy, self.oidc, self.openrift = db, set(origins), proxy, oidc, openrift
         self.fails, self.fails_lock = {}, threading.Lock()
         self.routes = []  # (method, regex, handler, scopes)
         self.route("GET", r"/health", self.health, None)
@@ -441,6 +691,18 @@ class App:
         self.route("GET", r"/tts/decks", lambda req, tok: tts_decks(self.db, tok["user"]), {"tts", "app"})
         self.route("GET", r"/tts/deck/(.+)", lambda req, tok, key: tts_deck(self.db, tok["user"], key), {"tts", "app"})
         self.route("POST", r"/tts/match", lambda req, tok: tts_match(self.db, tok["user"], req.json()), {"tts", "app"})
+        o = lambda: self.openrift or self.no_openrift()  # noqa: E731
+        self.route("GET", r"/openrift", lambda req, tok: o().status(tok["user"]), {"app"})
+        self.route("POST", r"/openrift/key", lambda req, tok: o().set_key(tok["user"], req.json().get("key")), {"app"})
+        self.route("DELETE", r"/openrift/key", lambda req, tok: o().drop_key(tok["user"]), {"app"})
+        self.route("GET", r"/openrift/copies", lambda req, tok: o().counts(tok["user"], "fresh=1" in urlsplit(req.path).query), {"app"})
+        self.route("POST", r"/openrift/copies", lambda req, tok: o().add(tok["user"], req.json()), {"app"})
+        self.route("POST", r"/openrift/copies/remove", lambda req, tok: o().remove(tok["user"], req.json()), {"app"})
+        self.route("GET", r"/openrift/decks", lambda req, tok: o().decks(tok["user"]), {"app"})
+        self.route("GET", r"/openrift/decks/([0-9a-f-]{36})", lambda req, tok, i: o().deck(tok["user"], i), {"app"})
+
+    def no_openrift(self):
+        raise HTTPError(503, "this server has no RB_SECRET, so it can't keep an OpenRift key")
 
     def route(self, method, path, fn, scopes):
         self.routes.append((method, re.compile(path + "$"), fn, scopes))
@@ -678,7 +940,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def make_server(db_path, host="0.0.0.0", port=8080, origins=None, proxy=False, oidc=None):
     origins = origins or [o.strip() for o in os.environ.get("RB_ORIGINS", "https://rb.raumi.dev").split(",") if o.strip()]
-    handler = type("H", (Handler,), {"app": App(DB(db_path), origins, proxy, oidc)})
+    db = DB(db_path)
+    handler = type("H", (Handler,), {"app": App(db, origins, proxy, oidc, OpenRift.from_env(db))})
     srv = ThreadingHTTPServer((host, port), handler)
     srv.daemon_threads = True
     return srv

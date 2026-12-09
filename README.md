@@ -182,6 +182,12 @@ the client (authorization code, PKCE): `RB_OIDC_ISSUER`, `RB_OIDC_CLIENT_ID`, `R
 because it comes straight from the token endpoint: reach that over HTTPS or a private network only. An existing account adds its
 passkey while logged in; anyone else the provider lets in gets a new account. A page opened from disk has only the password.
 
+**OpenRift**: each account can keep an [OpenRift](https://openrift.app) API key here (`/openrift/…`), sealed with
+`RB_SECRET` (32 characters or more; without it there are no OpenRift routes). The server mirrors the collection's copies by
+OpenRift's changes since the last read, adds and removes copies, and passes the decks through, at most 900 requests an
+hour per account (OpenRift allows 1000 a key). `RB_OPENRIFT` points it at another OpenRift. A refused key is a 409, never a
+401, so the page stays logged in.
+
 ## Tabletop Simulator
 
 The [table](https://github.com/raumi-verse/riftbound-tts) loads your decks and saves your games. In the account dialog
@@ -198,7 +204,7 @@ folding, hiding tokens/runes, domain order, the sync server, the points to win, 
 
 - `sync.py`: fetch, fold printings into cards, link champions, write `web/cards.js`
 - `art.py`: the scan's art index, `web/art.js` (needs Pillow and NumPy)
-- `server.py`: the sync server (accounts, records, the table's endpoints)
+- `server.py`: the sync server (accounts, records, the table's endpoints, the OpenRift key and mirror)
 - `web/icons/`: the game's symbols (domains, might, exhaust, energy, types, rarities, keyword banners) from Piltover
   Archive's CDN; `sync.py` downloads missing ones
 - `web/query.js`: query parser, filters, sorting, grouping (no DOM)

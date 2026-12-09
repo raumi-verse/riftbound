@@ -206,6 +206,185 @@ class Server(unittest.TestCase):
             self.assertIn("Authorization", r.headers["Access-Control-Allow-Headers"])
 
 
+class FakeOpenRift(BaseHTTPRequestHandler):
+    """OpenRift's copies and decks as the Developer API serves them: keys with scopes, pages of PAGE, changes since a
+    watermark (xid), and a full read instead when that watermark is older than what it still keeps (pruned)."""
+    KEYS = {"good-key-0123456789": {"decks", "collection"}, "decks-only-key-0123": {"decks"}}
+    PAGE = 2
+    copies, deleted, seen = {}, [], []  # id -> copy (with its xid); [(id, xid)]; (method, path, user agent)
+    xid, pruned = 1, 0
+
+    def answer(self, status, body=None):
+        data = b"" if body is None else json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def area_ok(self, area):
+        scopes = self.KEYS.get(self.headers.get("x-api-key"))
+        if scopes is None:
+            self.answer(401, {"message": "Unauthorized"})
+        elif area not in scopes:
+            self.answer(403, {"message": "Forbidden"})
+        return bool(scopes and area in scopes)
+
+    def do_GET(self):
+        u = urllib.parse.urlsplit(self.path)
+        q = dict(urllib.parse.parse_qsl(u.query))
+        self.seen.append(("GET", self.path, self.headers.get("User-Agent")))
+        cls = FakeOpenRift
+        if u.path == "/api/v1/decks" and self.area_ok("decks"):
+            return self.answer(200, {"items": [{"deck": {"id": "d1", "name": "Jinx"}}]})
+        if u.path != "/api/v1/copies" or not self.area_ok("collection"):
+            return None if u.path in ("/api/v1/decks", "/api/v1/copies") else self.answer(404, {"message": "Not found"})
+        out = lambda c: {k: v for k, v in c.items() if k != "xid"}  # noqa: E731
+        if "since" in q and int(q["since"]) > cls.pruned:
+            at = int(q.get("deltaCursor") or 0)
+            changed = sorted((c for c in cls.copies.values() if c["xid"] > int(q["since"])), key=lambda c: c["id"])
+            gone = [i for i, x in cls.deleted if x > int(q["since"])]
+            rows, dels = changed[at:at + cls.PAGE], gone[at:at + cls.PAGE]
+            drained = at + cls.PAGE >= max(len(changed), len(gone))
+            return self.answer(200, {"items": [out(c) for c in rows], "nextCursor": None, "deletedIds": dels,
+                                     "nextDeltaCursor": None if drained else str(at + cls.PAGE), **({"syncedXid": str(cls.xid)} if drained else {})})
+        at = int(q.get("cursor") or 0)
+        every = sorted(cls.copies.values(), key=lambda c: c["id"])
+        page = every[at:at + min(int(q.get("limit", 5000)), cls.PAGE)]
+        return self.answer(200, {"items": [out(c) for c in page], "nextCursor": str(at + cls.PAGE) if at + cls.PAGE < len(every) else None,
+                                 "syncedXid": str(cls.xid), **({} if "cursor" in q else {"collectionIds": ["c1"]})})
+
+    def do_POST(self):
+        b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.seen.append(("POST", self.path, self.headers.get("User-Agent")))
+        if not self.area_ok("collection"):
+            return None
+        if self.path == "/api/v1/copies":
+            items = [FakeOpenRift.put(c.get("id") or f"00000000-0000-4000-8000-{len(FakeOpenRift.copies):012d}", c["printingId"]) for c in b["copies"]]
+            return self.answer(200, {"items": items})
+        if self.path == "/api/v1/copies/dispose":
+            for i in b["copyIds"]:
+                FakeOpenRift.drop(i)
+            return self.answer(204)
+        self.answer(404, {"message": "Not found"})
+
+    @classmethod
+    def put(cls, cid, printing, **kw):
+        cls.xid += 1
+        cls.copies[cid] = {"id": cid, "printingId": printing, "collectionId": "c1", "notesPrivate": None, "grade": None,
+                           "onLoan": False, "reserved": False, "isAltered": False, "links": [], **kw, "xid": cls.xid}
+        return {k: v for k, v in cls.copies[cid].items() if k != "xid"}
+
+    @classmethod
+    def drop(cls, cid):
+        cls.xid += 1
+        cls.copies.pop(cid)
+        cls.deleted.append((cid, cls.xid))
+
+    def log_message(self, *a):
+        pass
+
+
+P1, P2 = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+KEY = "good-key-0123456789"
+
+
+class OpenRiftKeys(Server):
+    def setUp(self):
+        super().setUp()
+        FakeOpenRift.copies, FakeOpenRift.deleted, FakeOpenRift.seen, FakeOpenRift.xid, FakeOpenRift.pruned = {}, [], [], 1, 0
+        self.fake = HTTPServer(("127.0.0.1", 0), FakeOpenRift)
+        threading.Thread(target=self.fake.serve_forever, daemon=True).start()
+        self.app = self.srv.RequestHandlerClass.app
+        self.app.openrift = server.OpenRift(self.app.db, "s" * 32, f"http://127.0.0.1:{self.fake.server_address[1]}")
+        self.t = self.login()
+
+    def tearDown(self):
+        self.fake.shutdown()
+        self.fake.server_close()
+        super().tearDown()
+
+    def counts(self, fresh=True):
+        s, b, _ = self.call("GET", "/openrift/copies" + ("?fresh=1" if fresh else ""), token=self.t)
+        self.assertEqual(s, 200, b)
+        return b["counts"]
+
+    def test_without_a_secret(self):
+        self.app.openrift = None
+        self.assertEqual(self.call("GET", "/openrift", token=self.t)[0], 503)
+
+    def test_key_is_checked_and_sealed(self):
+        self.assertEqual(self.call("GET", "/openrift", token=self.t)[1], {"key": False})
+        self.assertEqual(self.call("GET", "/openrift/copies", token=self.t)[0], 404)
+        self.assertEqual(self.call("POST", "/openrift/key", {"key": "short"}, self.t)[0], 400)
+        s, b, _ = self.call("POST", "/openrift/key", {"key": "wrong-key-0123456789"}, self.t)
+        self.assertEqual((s, b["error"]), (400, "OpenRift refused that key"))
+        s, b, _ = self.call("POST", "/openrift/key", {"key": KEY}, self.t)
+        self.assertEqual((s, b["key"], b["scopes"]), (200, True, {"decks": "read", "collection": "read"}))
+        self.assertNotIn(KEY, json.dumps(self.call("GET", "/openrift", token=self.t)[1]))
+        stored = self.app.db.one("select key from openrift")["key"]
+        self.assertNotIn(KEY, stored)
+        self.assertEqual(self.app.openrift.sealed.open(stored), KEY)
+        with self.assertRaises(ValueError):
+            server.Sealed("t" * 32).open(stored)  # another secret
+        with self.assertRaises(ValueError):
+            self.app.openrift.sealed.open(stored[:-2] + ("AA" if stored[-2:] != "AA" else "BB"))  # changed
+        self.assertTrue(all(ua == "rb (rb.raumi.dev)" for *_, ua in FakeOpenRift.seen))
+        bob = self.login("bob")
+        self.assertEqual(self.call("GET", "/openrift", token=bob)[1], {"key": False})  # each their own
+        self.assertEqual(self.call("DELETE", "/openrift/key", token=self.t)[1], {"key": False})
+        self.assertIsNone(self.app.db.one("select 1 from openrift"))
+
+    def test_a_key_for_decks_only(self):
+        s, b, _ = self.call("POST", "/openrift/key", {"key": "decks-only-key-0123"}, self.t)
+        self.assertEqual(b["scopes"], {"decks": "read"})
+        s, b, _ = self.call("GET", "/openrift/copies", token=self.t)
+        self.assertEqual(s, 409, b)  # never 401: that would log the page out
+        self.assertEqual(self.call("GET", "/openrift/decks", token=self.t)[1]["items"][0]["deck"]["name"], "Jinx")
+
+    def test_collection_follows_changes(self):
+        for i in range(5):
+            FakeOpenRift.put(f"00000000-0000-4000-8000-00000000000{i}", P1 if i < 3 else P2)
+        self.call("POST", "/openrift/key", {"key": KEY}, self.t)
+        self.assertEqual(self.counts(False), {P1: 3, P2: 2})  # three pages of two
+        n = len(FakeOpenRift.seen)
+        self.assertEqual(self.counts(False), {P1: 3, P2: 2})
+        self.assertEqual(len(FakeOpenRift.seen), n)  # still fresh: OpenRift isn't asked
+        FakeOpenRift.drop("00000000-0000-4000-8000-000000000000")
+        FakeOpenRift.put("00000000-0000-4000-8000-000000000003", P1)  # moved to another printing
+        FakeOpenRift.put("00000000-0000-4000-8000-000000000009", P2)
+        self.assertEqual(self.counts(), {P1: 3, P2: 2})
+        self.assertTrue(all("since=" in p for _, p, _ in FakeOpenRift.seen[n:]))  # only the changes
+        FakeOpenRift.pruned = FakeOpenRift.xid  # the changes are gone: a full read, and nothing stale stays
+        FakeOpenRift.drop("00000000-0000-4000-8000-000000000001")
+        FakeOpenRift.pruned = FakeOpenRift.xid
+        self.assertEqual(self.counts(), {P1: 2, P2: 2})
+
+    def test_add_and_remove(self):
+        FakeOpenRift.put("00000000-0000-4000-8000-0000000000aa", P1, notesPrivate="signed by the artist")
+        self.call("POST", "/openrift/key", {"key": KEY}, self.t)
+        mine = "33333333-3333-4333-8333-333333333333"
+        s, b, _ = self.call("POST", "/openrift/copies", {"copies": [{"printingId": P1, "id": mine}, {"printingId": P1}]}, self.t)
+        self.assertEqual((s, b), (200, {"added": 2}))
+        self.assertEqual(self.counts(False), {P1: 3})
+        self.assertEqual(self.call("POST", "/openrift/copies", {"copies": [{"printingId": "OGN-001"}]}, self.t)[0], 400)
+        s, b, _ = self.call("POST", "/openrift/copies/remove", {"printingId": P1, "n": 3}, self.t)
+        self.assertEqual(s, 409, b)  # the one with notes stays
+        self.assertEqual(self.call("POST", "/openrift/copies/remove", {"printingId": P1, "n": 2}, self.t)[1], {"removed": 2})
+        self.assertEqual(list(FakeOpenRift.copies), ["00000000-0000-4000-8000-0000000000aa"])
+        self.assertEqual(self.counts(), {P1: 1})
+
+    def test_hourly_budget(self):
+        old = server.OPENRIFT_BUDGET
+        server.OPENRIFT_BUDGET = (3, 3600)
+        try:
+            self.call("POST", "/openrift/key", {"key": KEY}, self.t)  # two requests
+            self.counts()
+            s, b, _ = self.call("GET", "/openrift/copies?fresh=1", token=self.t)
+            self.assertEqual(s, 429, b)
+        finally:
+            server.OPENRIFT_BUDGET = old
+
+
 class Provider(BaseHTTPRequestHandler):
     """A token endpoint: checks what the server sends for a code and answers with the claims the test put there."""
     codes, seen = {}, []
