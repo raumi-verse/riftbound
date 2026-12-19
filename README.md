@@ -188,7 +188,9 @@ passkey while logged in; anyone else the provider lets in gets a new account. A 
 `RB_SECRET` (32 characters or more; without it there are no OpenRift routes). The server mirrors the collection's copies by
 OpenRift's changes since the last read, adds and removes copies, and passes the decks through, at most 900 requests an
 hour per account (OpenRift allows 1000 a key). `RB_OPENRIFT` points it at another OpenRift. A refused key is a 409, never a
-401, so the page stays logged in.
+401, so the page stays logged in. The key goes in on the account sheet; **Compare collections** there shows what differs from
+this page's counts and sends the copies only this page has to OpenRift's Inbox, after asking. Copies OpenRift has in another
+version or printing of the card aren't sent, so nothing counts twice.
 
 ## Tabletop Simulator
 
@@ -215,6 +217,7 @@ folding, hiding tokens/runes, domain order, the sync server, the points to win, 
 - `web/store.js`, `web/sync.js`: the records in the browser and their sync; `web/account.js`: the account button
 - `web/collection.js`: collection counts, quick entry, pasted lists; `web/scan.js`: scanning
 - `web/library.js`: decks, versions, games, records, the game being played (no DOM); `web/match.js`: the legend picker, the game sheet
+- `web/rift.js`: the collection here against the one on OpenRift (no DOM)
 - `web/draft.js`: a deck being built and the rules' caps (no DOM); `web/builder.js`: deck mode on the search page
 - `web/cardtext.js`: symbols and rules text; `web/rulings.js`: errata, ruling notes
 - `web/ui.js`: sheets, steppers, chips, toasts; `web/shell.js`: the running game's bar; `web/cardview.js`: tiles, the card dialog

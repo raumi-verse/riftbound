@@ -1,6 +1,6 @@
 "use strict";
 // The account button in the header and its sheet: log in to the sync server (passkey or password), sync state, tokens
-// for the Tabletop Simulator table. Needs ui.js, store.js and sync.js first.
+// for the Tabletop Simulator table, the OpenRift key. Needs ui.js, store.js and sync.js first.
 
 (() => {
   const btn = document.createElement("button");
@@ -39,13 +39,40 @@
       <p class="state">${statusLine(s)}</p>
       <div class="row"><button type="button" class="btn tonal sync">Sync now</button><button type="button" class="btn text out">Log out</button></div>
       <div class="pk"></div>
+      <div class="rift"></div>
       <h3>Tabletop Simulator</h3>
       <p class="note"><code>rb login &lt;token&gt;</code></p>
       <div class="tokens"><p class="note">loading…</p></div>`;
     $(".sync", dlg).onclick = () => SYNC.now();
     $(".out", dlg).onclick = async () => { await SYNC.logout(); };
     passkey();
+    openrift();
     tokens();
+  }
+
+  // the OpenRift key: kept by the server, never shown again. st: as the server just answered
+  async function openrift(st) {
+    if (!st) try { st = await SYNC.call("GET", "/openrift"); } catch { return; } // offline, or a server without it
+    const box = dlg && $(".rift", dlg);
+    if (!box) return;
+    const areas = Object.keys(st.scopes || {});
+    box.innerHTML = `<h3>OpenRift</h3>` + (st.key
+      ? `<p class="note">Key added ${ago(st.added)}, reads your ${esc(areas.join(" and "))}.</p>
+        <div class="row">${areas.includes("collection") ? `<a class="btn tonal" href="collection.html#openrift">Compare collections</a>` : ""}<button type="button" class="btn text danger-text drop">Remove key</button></div>`
+      : `<p class="note">Make an API key on your <a href="https://openrift.app/profile" target="_blank" rel="noopener">OpenRift profile</a> under Integrations, for the collection (read and write) and the decks.</p>
+        <form class="row key"><input name="key" type="password" placeholder="API key" autocomplete="off" spellcheck="false" aria-label="OpenRift API key" required><button class="btn tonal">Add key</button></form>`);
+    const form = $("form.key", box), drop = $(".drop", box), link = $("a[href*='#openrift']", box);
+    if (link) link.onclick = () => dlg.close(); // on the collection page itself the link only changes the #
+    if (form) form.onsubmit = async (e) => {
+      e.preventDefault();
+      const b = $("button", form);
+      b.disabled = true;
+      try { openrift(await SYNC.call("POST", "/openrift/key", { key: form.elements.key.value.trim() })); } catch (x) { toast(x.message); b.disabled = false; }
+    };
+    if (drop) drop.onclick = async () => {
+      if (!(await ask("rb forgets the key and what it read from OpenRift. Nothing changes on OpenRift.", { yes: "Remove", danger: true }))) return;
+      try { openrift(await SYNC.call("DELETE", "/openrift/key")); } catch (x) { toast(x.message); }
+    };
   }
 
   async function passkey() {

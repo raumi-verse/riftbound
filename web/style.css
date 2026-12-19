@@ -908,3 +908,14 @@ dialog.sheet.dice.landed { box-shadow: 0 20px 60px #000a, 0 0 0 2px color-mix(in
 .dice.landed .dice-out { animation: vt-in .35s var(--ease); }
 @keyframes dice-pop { 0% { transform: scale(1); } 35% { transform: scale(1.1); } 100% { transform: scale(1); } }
 @keyframes dice-glow { 0% { filter: drop-shadow(0 0 0 transparent) brightness(1.8); } 100% { filter: drop-shadow(0 2px 4px #0008); } }
+
+/* the collection against OpenRift's */
+.rift-sheet details { margin: .6rem 0; }
+.rift-sheet summary { min-height: 44px; display: flex; align-items: center; gap: .5rem; font-weight: 600; cursor: pointer; }
+.rift-rows { list-style: none; margin: 0; padding: 0; }
+.rift-rows li, .rift-rows label { display: flex; align-items: center; gap: .7rem; min-height: 40px; }
+.rift-rows label { flex: 1; min-width: 0; cursor: pointer; }
+.rift-rows input { width: 1.2rem; height: 1.2rem; min-height: 0; flex: none; accent-color: var(--accent); }
+.rift-rows .nm { flex: 1; min-width: 0; }
+.rift-rows small { color: var(--overlay); }
+.rift-rows .n { font-variant-numeric: tabular-nums; }

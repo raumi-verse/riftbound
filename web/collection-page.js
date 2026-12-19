@@ -391,6 +391,60 @@ totals();
 foilNote();
 showSpares();
 
+// ---------- against OpenRift (rift.js): collection.html#openrift ----------
+
+async function riftSheet() {
+  const d = sheet({ title: "OpenRift", cls: "wide rift-sheet", html: `<p class="note">Reading your collection on OpenRift…</p>` });
+  const body = $(".sheet-body", d), say = (t) => { body.innerHTML = `<p class="note">${esc(t)}</p>`; };
+  let left = []; // batches not sent yet, kept for another try
+  const row = (x, i) => {
+    const h = PRINTS.get(x.id.toUpperCase()), text = `<span class="nm">${esc(h?.card.name || x.id)} <small>${esc(x.id)} · ${esc(VERSIONS[x.ver])}</small></span><b class="n">${x.n}</b>`;
+    return `<li>${i == null ? text : `<label><input type="checkbox" data-i="${i}" checked>${text}</label>`}</li>`;
+  };
+  const part = (title, note, list, { tick = false, open = false } = {}) => (list.length ? `<details${open ? " open" : ""}><summary>${title} <small>${list.reduce((s, x) => s + x.n, 0)}</small></summary>${note ? `<p class="note">${note}</p>` : ""}<ul class="rift-rows">${list.map((x, i) => row(x, tick ? i : null)).join("")}</ul></details>` : "");
+  async function load() {
+    let c;
+    try {
+      const st = await RIFT.status();
+      if (!st) return say(SYNC.state().status === "local" ? "Log in first: the server keeps the OpenRift key." : "This server has no OpenRift connection yet.");
+      if (!st.key) return say("No OpenRift key yet: add one in the account sheet (the button at the top right).");
+      const [r] = await Promise.all([SYNC.call("GET", "/openrift/copies?fresh=1"), RIFT.ids()]);
+      c = RIFT.compare(r.counts);
+    } catch (e) { return say(e.message); }
+    const equal = !["send", "unsure", "stuck", "more"].some((k) => c[k].length);
+    body.innerHTML = `<p><b>${c.same}</b> cop${c.same === 1 ? "y" : "ies"} the same in both.${equal ? " Nothing differs." : ""}</p>
+      ${part("Only here", "", c.send, { tick: true, open: true })}
+      ${part("Maybe the same card", "OpenRift has as many of the card, in another version or printing. Correct it here or there; these aren't sent.", c.unsure)}
+      ${part("Not on OpenRift's list", "OpenRift has no such printing.", c.stuck)}
+      ${part("Only on OpenRift", "", c.more)}
+      ${c.other ? `<p class="note">${c.other} more on OpenRift in printings this page doesn't have.</p>` : ""}
+      ${c.send.length ? `<div class="row end sticky"><button type="button" class="btn filled send"></button></div>` : ""}`;
+    const b = $(".send", body);
+    if (!b) return;
+    const picked = () => [...body.querySelectorAll("[data-i]:checked")].map((x) => c.send[x.dataset.i]), total = (l) => l.reduce((s, x) => s + x.n, 0);
+    const label = () => { const n = total(picked()); b.textContent = `Send ${n} to OpenRift's Inbox`; b.disabled = !n; };
+    label();
+    body.onchange = label;
+    b.onclick = async () => {
+      const n = left.length ? left.reduce((s, x) => s + x.copies.length, 0) : total(picked());
+      if (!(await ask(`Add ${copies(n)} to your collection on OpenRift? They land in its Inbox. Nothing changes here.`, { yes: "Send" }))) return;
+      if (!left.length) left = RIFT.batches(picked());
+      let sent = 0;
+      b.disabled = true;
+      body.querySelectorAll("[data-i]").forEach((x) => (x.disabled = true)); // a try again sends just these
+      try {
+        await RIFT.send(left, (k) => { sent += k; b.textContent = `Sent ${sent} of ${n}…`; });
+        toast(`${copies(sent)} sent to OpenRift`);
+        await load();
+      } catch (e) { toast(e.message); b.disabled = false; b.textContent = `Try again (${n - sent} left)`; }
+    };
+  }
+  await load();
+}
+const riftHash = () => { if (location.hash !== "#openrift") return; history.replaceState(null, "", location.pathname + location.search); riftSheet(); };
+window.addEventListener("hashchange", riftHash);
+riftHash();
+
 // a list dropped on the page: a CSV (this page's export, Piltover Archive's, OpenRift's) or text, into Paste a list
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
 let dragDepth = 0;
