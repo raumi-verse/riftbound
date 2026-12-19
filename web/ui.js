@@ -151,6 +151,21 @@ document.addEventListener("focusout", (e) => { if (e.target.matches?.(".tag-new"
 document.addEventListener("click", (e) => { for (const m of document.querySelectorAll("details.more[open]")) if (!m.contains(e.target)) m.open = false; });
 document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; const m = $("details.more[open]"); if (m) { m.open = false; $("summary", m).focus(); } });
 
+// … and opens inside the window, wherever its button stands (a wrapped toolbar has it on the left on a phone)
+document.addEventListener("toggle", (e) => {
+  const m = e.target;
+  if (!m.matches?.("details.more") || !m.open) return;
+  const box = $(".menu", m);
+  if (!box) return;
+  box.style.translate = box.style.maxHeight = "";
+  const r = box.getBoundingClientRect(), gap = 8, nav = $("nav.pages")?.getBoundingClientRect();
+  const left = Math.max(gap, Math.min(r.left, document.documentElement.clientWidth - gap - r.width));
+  box.style.translate = `${left - r.left}px 0`;
+  // down to the page bar at the bottom of a phone; a longer menu scrolls
+  const end = nav && nav.top > r.top ? nav.top : innerHeight;
+  box.style.maxHeight = `${Math.max(160, end - r.top - gap)}px`;
+}, true);
+
 // a card's picture while hovering its name in a list ([data-img]): beside it, on the side with room
 let peek = null; // made on the first hover
 document.addEventListener("mouseover", (e) => {

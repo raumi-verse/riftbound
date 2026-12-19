@@ -394,7 +394,7 @@ button.errata-b { cursor: pointer; height: 24px; }
 #q { flex: 1; width: auto; min-width: 0; font-family: ui-monospace, monospace; }
 #count { white-space: nowrap; }
 .more { position: relative; }
-.more .menu { position: absolute; right: 0; top: 3rem; z-index: 7; display: grid; min-width: 14rem; background: var(--raised); border-radius: var(--r-m); padding: .4rem; box-shadow: 0 8px 30px #000a; }
+.more .menu { overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; position: absolute; right: 0; top: 3rem; z-index: 7; display: grid; min-width: 14rem; background: var(--raised); border-radius: var(--r-m); padding: .4rem; box-shadow: 0 8px 30px #000a; }
 .more .menu button { min-height: 44px; padding: 0 .9rem; border: 0; border-radius: var(--r-s); background: none; text-align: left; white-space: nowrap; cursor: pointer; }
 .more .menu button:hover { background: var(--surface0); }
 .more .menu .danger-text { color: var(--red); }
