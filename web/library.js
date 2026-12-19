@@ -157,7 +157,7 @@ function diffDecks(a, b) {
 // the cards of a list you have fewer copies of than it needs, any printing counting
 function missing(list) {
   const d = readDeck(list), need = new Map();
-  for (const c of [d.legend, d.champion, ...d.main, ...d.battlefields, ...d.runes].filter(Boolean)) need.set(c, (need.get(c) || 0) + 1);
+  for (const c of [d.legend, d.champion, ...d.main, ...d.battlefields, ...d.runes, ...(d.side || [])].filter(Boolean)) need.set(c, (need.get(c) || 0) + 1);
   const out = [];
   for (const [card, n] of need) {
     const have = card.printings.reduce((s, p) => s + COLL.n(p.id), 0);

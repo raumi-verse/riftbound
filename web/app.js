@@ -16,7 +16,7 @@ const COLS = [
 ];
 function listSection(rows, counts = false) {
   return `<table class="list"><thead><tr>${COLS.map(([k, l]) => `<th${k ? ` data-sort="${k}" title="click: sort by this, shift-click: add as next key"` : ""}>${l}</th>`).join("")}</tr></thead><tbody>${rows.map((r, i) => `<tr data-i="${i}" data-id="${esc(r.p.id)}">
-    <td class="nm">${counts === "deck" ? BUILD.ctl(r) : counts ? ownCtl(r.p.id) : ""}${esc(r.name)}${r.role != null ? ` <small class="role">${["L", "C", "S", ""][r.role]}</small>` : ""}${cardBadges(r) ? ` ${cardBadges(r)}` : ""}</td>
+    <td class="nm">${counts === "deck" ? `${BUILD.ctl(r)}${BUILD.art(r)} ` : counts ? ownCtl(r.p.id) : ""}${esc(r.name)}${r.role != null ? ` <small class="role">${["L", "C", "S", ""][r.role]}</small>` : ""}${cardBadges(r) ? ` ${cardBadges(r)}` : ""}</td>
     <td>${esc(r.champion || "")}</td>
     <td>${ICONS.type(r.type)} ${esc(r.type)}${r.supertype ? ` <small>${esc(r.supertype)}</small>` : ""}</td>
     <td>${dots(r.domains)}</td>

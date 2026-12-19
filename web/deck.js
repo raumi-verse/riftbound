@@ -255,21 +255,27 @@ function readDeck(input) {
 
 // The deck building rules (Core Rules 103): main deck at least 40 counting the chosen champion, at most 3 of a name
 // (champion included), at most 3 signature cards, 12 runes, 3 different battlefields, everything within the legend.
+// The sideboard (Tournament Rules 601.1.c, October 2026): at most 10 main deck cards, the 3 of a name counting both.
+const SIDE_MAX = 10;
+const sideable = (c) => !["Legend", "Rune", "Battlefield"].includes(c.type) && c.supertype !== "Token";
 function checkDeck(d) {
   const p = d.problems, l = d.legend;
   const main = d.champion ? [d.champion, ...d.main] : d.main;
   if (!d.champion) p.push("no chosen champion");
   if (main.length < 40) p.push(`main deck has ${main.length} cards (with the champion), needs at least 40`);
   const names = {};
-  for (const c of main) names[c.name] = (names[c.name] || 0) + 1;
-  for (const [n, k] of Object.entries(names)) if (k > 3) p.push(`${k} copies of ${n} (at most 3)`);
+  const side = d.side || [], inSide = new Set(side.map((c) => c.name));
+  for (const c of [...main, ...side.filter(sideable)]) names[c.name] = (names[c.name] || 0) + 1;
+  for (const [n, k] of Object.entries(names)) if (k > 3) p.push(`${k} copies of ${n}${inSide.has(n) ? " with the sideboard" : ""} (at most 3)`);
+  if (side.length > SIDE_MAX) p.push(`sideboard has ${side.length} cards (at most ${SIDE_MAX})`);
+  for (const n of new Set(side.filter((c) => !sideable(c)).map((c) => c.name))) p.push(`${n} can't be in a sideboard`);
   const sigs = main.filter((c) => c.supertype === "Signature").length;
   if (sigs > 3) p.push(`${sigs} signature cards (at most 3)`);
   if (d.runes.length !== 12) p.push(`${d.runes.length} runes (needs 12)`);
   if (d.battlefields.length && d.battlefields.length !== 3) p.push(`${d.battlefields.length} battlefields (needs 3)`);
   if (new Set(d.battlefields.map((c) => c.name)).size < d.battlefields.length) p.push("the same battlefield twice");
   if (l) {
-    const bad = [...new Set([...main, ...d.runes, ...d.battlefields].filter((c) => !playable(c, l)).map((c) => c.name))];
+    const bad = [...new Set([...main, ...d.runes, ...d.battlefields, ...side.filter(sideable)].filter((c) => !playable(c, l)).map((c) => c.name))];
     for (const n of bad) p.push(BY_NAME.get(n.toLowerCase())?.banned ? `${n} is banned` : `${n} isn't playable with ${l.name}`);
   }
   return d;

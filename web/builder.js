@@ -1,6 +1,6 @@
 "use strict";
 // Building a deck on the search page. ?build=<draft id> (a deck's id, or new-…) searches only what the legend may
-// play, puts − n + for the deck on every tile, and the deck beside the results (below them on a phone).
+// play, puts − n + for the deck on every tile (for its main deck or its sideboard, as picked on the panel's head), and the deck beside the results (below them on a phone).
 // ?build=new&legend=<card id> starts a deck; ?build=<deck id> changes that deck, from its current version.
 // Needs draft.js, match.js and cardview.js first; app.js asks BUILD for the query and the tiles' control.
 
@@ -13,6 +13,7 @@ const BUILD = (() => {
     if (id) DRAFT.put(id, DRAFT.fresh(l.id));
   } else if (id && !DRAFT.get(id) && LIB.deck(id)) DRAFT.put(id, DRAFT.ofDeck(id));
   if (id && !DRAFT.get(id)) id = null;
+  if (id && !DRAFT.get(id).side) DRAFT.put(id, DRAFT.withSide(DRAFT.get(id)));
   if (id !== params.get("build")) history.replaceState(null, "", `${location.pathname}${id ? `?build=${id}` : ""}${location.hash}`);
   return { id, on: !!id };
 })();
@@ -24,35 +25,47 @@ if (BUILD.on) {
   const tracking = () => STORE.all("coll").length > 0;
 
   BUILD.query = (q) => `${DRAFT.query(draft())} ${q}`.trim();
-  // − n + of a card in the deck
-  BUILD.ctl = (r) => {
-    const d = draft(), n = d ? DRAFT.n(d, r.id) : 0, short = tracking() && n > owned(r);
-    return `<span class="own deckc${n ? "" : " none"}${short ? " short" : ""}" data-dk="${esc(r.id)}"${r.p ? ` data-dp="${esc(r.p.id)}"` : ""}><span role="button" tabindex="-1" data-dd="-1" title="One less in the deck">−</span><b>${n}</b><span role="button" tabindex="-1" data-dd="1" title="One more in the deck">+</span></span>`;
+  // where the tiles' − n + count: the main deck or the sideboard (runes and battlefields are never in that)
+  let zone = "main";
+  const zoneOf = (c, fixed) => fixed || (sideable(c) ? zone : "main");
+  // − n + of a card in the deck; in: its zone, else the one picked, with the other's copies noted beside
+  BUILD.ctl = (r, fixed) => {
+    const d = draft(), z = zoneOf(r, fixed), n = d ? DRAFT.n(d, r.id, z) : 0, o = d && !fixed ? DRAFT.n(d, r.id, z === "side" ? "main" : "side") : 0;
+    const short = tracking() && n && DRAFT.n(d, r.id) + DRAFT.n(d, r.id, "side") > owned(r), where = z === "side" ? "sideboard" : "deck";
+    return `<span class="own deckc${n ? "" : " none"}${short ? " short" : ""}${z === "side" ? " in-side" : ""}" data-dk="${esc(r.id)}"${fixed ? ` data-dz="${fixed}"` : ""}${r.p ? ` data-dp="${esc(r.p.id)}"` : ""}><span role="button" tabindex="-1" data-dd="-1" title="One less in the ${where}">−</span><b>${n}</b>${o ? `<small class="oz" title="${o} in the ${z === "side" ? "main deck" : "sideboard"}">${z === "side" ? "M" : "S"}${o}</small>` : ""}<span role="button" tabindex="-1" data-dd="1" title="One more in the ${where}">+</span></span>`;
+  };
+  const ART_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M4 17l5-4 3 2.5 4-4.5 5 5"/></svg>`;
+  const artOn = (d, c, z) => !!d && !!(c.type === "Legend" ? d.legendArt : DRAFT.altN(d, c.id, z));
+  // the button to a card's other pictures, with how many there are: on tiles and in the card dialog
+  BUILD.art = (r, fixed) => {
+    const c = CARD_BY_ID.get(r.id), k = c ? DRAFT.artPrints(c).length : 0;
+    return k > 1 ? `<span role="button" tabindex="0" class="artt${artOn(draft(), c, zoneOf(c, fixed)) ? " on" : ""}" data-arts="${esc(c.id)}"${fixed ? ` data-dz="${fixed}"` : ""} title="Choose the art">${ART_ICON}${k}</span>` : "";
   };
 
-  const why = (d, c) => c.type === "Rune" ? "12 runes" : c.type === "Battlefield" ? (DRAFT.n(d, c.id) ? "One of each battlefield" : "3 battlefields") : "3 of a card";
+  const why = (d, c, z) => z === "side" && DRAFT.sideN(d) >= SIDE_MAX ? `${SIDE_MAX} cards in a sideboard` : DRAFT.n(d, c.id, "side") ? "3 of a card, main deck and sideboard together" : c.type === "Rune" ? "12 runes" : c.type === "Battlefield" ? (DRAFT.n(d, c.id) ? "One of each battlefield" : "3 battlefields") : "3 of a card";
   // one more or less of a card; from a tile showing another printing (an alt art), of that printing
-  function change(cardId, delta, print) {
+  function change(cardId, delta, print, fixed) {
     const d = draft(), c = CARD_BY_ID.get(cardId);
     if (!d || !c) return;
-    const alt = print && print !== c.id && DRAFT.artPrints(c).some((p) => p.id === print);
-    let next = alt && delta < 0 ? DRAFT.moveArt(d, c.id, print, -1) : d;
-    next = DRAFT.add(next, c, delta);
-    if (next === d || DRAFT.n(next, c.id) === DRAFT.n(d, c.id)) { if (delta > 0) toast(why(d, c)); return; }
-    if (alt && delta > 0) next = DRAFT.moveArt(next, c.id, print, 1);
+    const z = zoneOf(c, fixed), alt = print && print !== c.id && DRAFT.artPrints(c).some((p) => p.id === print);
+    let next = alt && delta < 0 ? DRAFT.moveArt(d, c.id, print, -1, z) : d;
+    next = DRAFT.add(next, c, delta, z);
+    if (next === d || DRAFT.n(next, c.id, z) === DRAFT.n(d, c.id, z)) { if (delta > 0) toast(why(d, c, z)); return; }
+    if (alt && delta > 0) next = DRAFT.moveArt(next, c.id, print, 1, z);
     DRAFT.put(BUILD.id, next);
   }
   // which printing each copy is: − n + on each picture; the legend is one of them
-  function artSheet(cardId) {
+  function artSheet(cardId, fixed) {
     const c = CARD_BY_ID.get(cardId);
     if (!c) return;
+    const z = zoneOf(c, fixed);
     const legend = c.type === "Legend", prints = DRAFT.artPrints(c);
-    const s = sheet({ title: c.name, cls: "wide", html: `<div class="art-pick"></div>` });
+    const s = sheet({ title: z === "side" ? `${c.name} · sideboard` : c.name, cls: "wide", html: `<div class="art-pick"></div>` });
     const fill = () => {
       const d = draft();
       if (!d) return s.close();
       $(".art-pick", s).innerHTML = prints.map((p) => {
-        const n = legend ? +((d.legendArt || c.id) === p.id) : DRAFT.artN(d, c.id, p.id);
+        const n = legend ? +((d.legendArt || c.id) === p.id) : DRAFT.artN(d, c.id, p.id, z);
         return `<div class="art-opt${n ? " on" : ""}"><button type="button" data-pp="${esc(p.id)}" title="${esc(p.id)}">${cardPic(c, { img: p.img })}</button>
           <small>${esc(p.id)}${p.rarity === "Showcase" || p.alt ? " · alt" : ""}</small>
           ${legend || p.id === c.id ? `<b class="n">${legend ? (n ? "✓" : "") : n}</b>` : `<span class="own"><span role="button" data-pd="-1" data-pp="${esc(p.id)}">−</span><b>${n}</b><span role="button" data-pd="1" data-pp="${esc(p.id)}">+</span></span>`}</div>`;
@@ -65,27 +78,35 @@ if (BUILD.on) {
       if (legend) DRAFT.put(BUILD.id, { ...d, legendArt: p === c.id ? null : p });
       else if (p !== c.id) {
         // the picture: all copies (that the card's own printing still has) into it; − and +: one
-        const delta = b.dataset.pd ? Number(b.dataset.pd) : DRAFT.artN(d, c.id, c.id);
+        // with none to move, one more copy, if the rules let it in
         let next = d;
-        for (let i = 0; i < Math.abs(delta); i++) next = DRAFT.moveArt(next, c.id, p, Math.sign(delta));
+        if (b.dataset.pd !== "-1" && !DRAFT.artN(d, c.id, c.id, z)) {
+          next = DRAFT.add(d, c, 1, z);
+          if (next === d) return toast(why(d, c, z));
+        }
+        const delta = b.dataset.pd ? Number(b.dataset.pd) : DRAFT.artN(next, c.id, c.id, z);
+        for (let i = 0; i < Math.abs(delta); i++) next = DRAFT.moveArt(next, c.id, p, Math.sign(delta), z);
         if (next !== d) DRAFT.put(BUILD.id, next);
       } else { // the card's own printing: every copy back to it
-        DRAFT.put(BUILD.id, { ...d, arts: Object.fromEntries(Object.entries(d.arts || {}).filter(([k]) => k !== c.id)) });
+        const key = ZONES[z][1];
+        DRAFT.put(BUILD.id, { ...d, [key]: Object.fromEntries(Object.entries(d[key] || {}).filter(([k]) => k !== c.id)) });
       }
       fill();
     };
     fill();
   }
   // the picture of a card in the deck: its first other printing, if it has copies in one
-  const imgIn = (d, c) => printImg(c, c.type === "Legend" ? d.legendArt : Object.keys(d.arts?.[c.id] || {})[0]) || cardImg(c);
-  const artB = (d, c) => DRAFT.artPrints(c).length > 1
-    ? `<button type="button" class="artb${(c.type === "Legend" ? d.legendArt : DRAFT.altN(d, c.id)) ? " on" : ""}" data-arts="${esc(c.id)}" title="Printing">◧</button>` : "";
+  const imgIn = (d, c, z = "main") => printImg(c, c.type === "Legend" ? d.legendArt : Object.keys(d[ZONES[z][1]]?.[c.id] || {})[0]) || cardImg(c);
+  const artB = (d, c, z = "main") => DRAFT.artPrints(c).length > 1
+    ? `<button type="button" class="artb${artOn(d, c, z) ? " on" : ""}" data-arts="${esc(c.id)}" data-dz="${z}" title="Choose the art" aria-label="Choose the art">${ART_ICON}</button>` : "";
   document.addEventListener("click", (e) => {
+    const art = e.target.closest(".artt");
+    if (art) { e.preventDefault(); e.stopPropagation(); return artSheet(art.dataset.arts, art.dataset.dz); }
     const b = e.target.closest("[data-dk] [data-dd]");
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
     const k = b.closest("[data-dk]");
-    change(k.dataset.dk, Number(b.dataset.dd), k.dataset.dp);
+    change(k.dataset.dk, Number(b.dataset.dd), k.dataset.dp, k.dataset.dz);
   }, true);
   // hover a card and press + or −: the deck's count here
   document.addEventListener("keydown", (e) => {
@@ -106,13 +127,14 @@ if (BUILD.on) {
     const ok = rule === "min" ? n >= want : rule === "max" ? n <= want : n === want, over = rule !== "min" && n > want;
     return `<span class="bchip${ok ? " ok" : over ? " over" : ""}"><b>${n}</b>/${want} ${label}</span>`;
   };
-  const row = (d, c, n) => {
-    const chosen = d.champion === c.id, can = DRAFT.canChampion(d, c), have = owned(c), alt = DRAFT.altN(d, c.id);
+  const row = (d, c, n, z = "main") => {
+    const chosen = z === "main" && d.champion === c.id, can = z === "main" && DRAFT.canChampion(d, c), have = owned(c), alt = DRAFT.altN(d, c.id, z);
     return `<li${chosen ? ' class="chosen"' : ""}${tracking() && have < n ? ` title="You have ${have} of ${n}"` : ""}>${c.energy != null && !["Battlefield", "Rune"].includes(c.type) ? `<img class="ic" src="icons/${c.energy}.svg" alt="${c.energy}">` : `<span class="ic"></span>`}
-      <button type="button" class="nm" data-show="${esc(c.id)}" data-img="${esc(imgIn(d, c) || "")}">${c.power ? `<span class="pw">${powerIcons(c)}</span> ` : ""}${esc(c.name)}${alt ? ` <small class="alt-n" title="${alt} in another printing">◧${alt < n ? alt : ""}</small>` : ""}</button><span class="doms">${domainIcons(c)}${c.banned ? ` ${bannedBadge(c)}` : ""}</span><span class="art-slot">${artB(d, c)}</span>
+      <button type="button" class="nm" data-show="${esc(c.id)}" data-img="${esc(imgIn(d, c, z) || "")}">${c.power ? `<span class="pw">${powerIcons(c)}</span> ` : ""}${esc(c.name)}${alt ? ` <small class="alt-n" title="${alt} in another printing">${alt < n ? `${alt} alt` : "alt"}</small>` : ""}</button><span class="doms">${domainIcons(c)}${c.banned ? ` ${bannedBadge(c)}` : ""}</span><span class="art-slot">${artB(d, c, z)}</span>
       <span class="star-slot">${can ? `<button type="button" class="star${chosen ? " on" : ""}" data-chosen="${esc(c.id)}" title="${chosen ? "The chosen champion" : "Make this the chosen champion"}" aria-pressed="${chosen}">★</button>` : ""}</span>
-      ${BUILD.ctl(c)}</li>`;
+      ${BUILD.ctl(c, z)}</li>`;
   };
+  const byCurve = ([a], [b]) => (a.energy ?? 99) - (b.energy ?? 99) || a.name.localeCompare(b.name);
   function draw() {
     const d = draft();
     if (!d) { location.href = isNew ? "decks.html" : `decks.html#d/${BUILD.id}`; return; }
@@ -120,12 +142,14 @@ if (BUILD.on) {
     const checked = DRAFT.check(d), miss = tracking() ? missing(DRAFT.text(d)).reduce((s, x) => s + x.need - x.have, 0) : 0;
     const problems = checked.problems.filter((p) => !/^main deck has|runes \(needs|battlefields \(needs/.test(p));
     const entries = Object.entries(d.cards).map(([cid, n]) => [CARD_BY_ID.get(cid), n]).filter(([c]) => c && c.type !== "Rune")
-      .sort(([a], [b]) => (a.energy ?? 99) - (b.energy ?? 99) || a.name.localeCompare(b.name));
+      .sort(byCurve);
+    const side = Object.entries(d.side || {}).map(([cid, n]) => [CARD_BY_ID.get(cid), n]).filter(([c]) => c).sort(byCurve);
     const champ = entries.filter(([c]) => c.id === d.champion);
-    const sec = (title, list) => (list.length ? `<h3>${title} <small>${list.reduce((s, [, n]) => s + n, 0)}</small></h3><ul class="blist">${list.map(([c, n]) => row(d, c, n)).join("")}</ul>` : "");
-    const head = `<button type="button" class="bfold" aria-label="Show the deck">${cardPic(legend, { img: legend && imgIn(d, legend) })}
-        <span class="txt"><b>${esc(d.name || (isNew ? legend?.champion : LIB.deck(BUILD.id)?.name) || "New deck")}</b><small>${esc(legend?.name || "")}</small></span>
-        <span class="bsum${!checked.problems.length ? " ok" : ""}">${k.main}/40</span></button>`;
+    const sec = (title, list, z = "main") => (list.length ? `<h3>${title} <small>${list.reduce((s, [, n]) => s + n, 0)}</small></h3><ul class="blist">${list.map(([c, n]) => row(d, c, n, z)).join("")}</ul>` : "");
+    const zoneB = (z, n, label) => `<button type="button" class="${n.ok ? "ok" : ""}" data-zone="${z}" aria-pressed="${zone === z}" title="Tiles add to the ${z === "side" ? "sideboard" : "main deck"}"><b>${n.text}</b><small>${label}</small></button>`;
+    const head = `<div class="bhead"><button type="button" class="bfold" aria-label="Show the deck">${cardPic(legend, { img: legend && imgIn(d, legend) })}
+        <span class="txt"><b>${esc(d.name || (isNew ? legend?.champion : LIB.deck(BUILD.id)?.name) || "New deck")}</b><small>${esc(legend?.name || "")}</small></span></button>
+        <span class="bzones" role="group" aria-label="Tiles add to">${zoneB("main", { text: `${k.main}/40`, ok: !checked.problems.length }, "Main")}${zoneB("side", { text: `${k.side}/${SIDE_MAX}` }, "Side")}</span></div>`;
     const sp = panel.querySelector(".bbody")?.scrollTop || 0;
     panel.innerHTML = `${head}<div class="bbody">
       ${isNew ? `<input class="bname" value="${esc(d.name)}" placeholder="${esc(legend?.champion || "Name")}" aria-label="Deck name" autocomplete="off">` : ""}
@@ -136,6 +160,7 @@ if (BUILD.on) {
       ${problems.length ? `<div class="bproblems">${problems.map((p) => `<span class="bchip over">${esc(p)}</span>`).join("")}</div>` : ""}
       ${champ.length ? sec("Chosen champion", champ) : ""}
       ${TYPES.map(([t, title]) => sec(title, entries.filter(([c]) => c.id !== d.champion && (c.type === t || (t === "Unit" && !TYPES.some(([x]) => x === c.type)))))).join("")}
+      ${side.length ? sec("Sideboard", side, "side") : ""}
       ${!entries.length ? `<p class="empty">＋ on a card</p>` : ""}
       <div class="row bactions"><button type="button" class="btn text danger-text discard">Discard</button><a class="btn text" href="goldfish.html#${encodeURIComponent(DRAFT.text(d))}">Goldfish</a><span class="grow"></span><button type="button" class="btn filled save">${isNew ? "Save deck" : "Save version"}</button></div>
     </div>`;
@@ -145,9 +170,10 @@ if (BUILD.on) {
     const t = e.target.closest("button, [data-shift]");
     if (!t) return;
     const d = draft();
+    if (t.dataset.zone) { zone = t.dataset.zone; tiles(); return draw(); }
     if (t.matches(".bfold")) return panel.classList.toggle("open");
     if (t.dataset.shift) return DRAFT.put(BUILD.id, DRAFT.shiftRune(d, t.dataset.shift));
-    if (t.dataset.arts) return artSheet(t.dataset.arts);
+    if (t.dataset.arts) return artSheet(t.dataset.arts, t.dataset.dz);
     if (t.dataset.chosen) return DRAFT.put(BUILD.id, DRAFT.choose(d, t.dataset.chosen));
     if (t.dataset.show) return showCard(FOLDED.find((c) => c.id === t.dataset.show), "");
     if (t.matches(".discard")) {
@@ -163,18 +189,20 @@ if (BUILD.on) {
   });
   panel.addEventListener("change", (e) => { if (e.target.matches(".bname")) DRAFT.put(BUILD.id, { ...draft(), name: e.target.value.trim() }); });
 
+  // the counts and art buttons on the tiles and in the card dialog, as the draft is now
+  function tiles() {
+    document.querySelectorAll("#results [data-dk], #detail [data-dk]").forEach((el) => {
+      const { dk, dp, dz } = el.dataset;
+      el.outerHTML = BUILD.ctl({ ...CARD_BY_ID.get(dk), p: dp ? { id: dp } : null }, dz);
+    });
+    document.querySelectorAll("#results .artt, #detail .artt").forEach((el) => { const c = CARD_BY_ID.get(el.dataset.arts); el.classList.toggle("on", artOn(draft(), c, zoneOf(c, el.dataset.dz))); });
+  }
   // the counts on the tiles and the panel follow the draft (here, another tab, another device)
   STORE.on((kinds) => {
     if (kinds.has("coll") || kinds.has("deck")) draw();
     if (!kinds.has("draft")) return;
     if (!draft()) return draw();
-    const d = draft();
-    document.querySelectorAll("#results [data-dk], #detail [data-dk]").forEach((el) => {
-      const c = CARD_BY_ID.get(el.dataset.dk), n = DRAFT.n(d, c.id);
-      $("b", el).textContent = n;
-      el.classList.toggle("none", !n);
-      el.classList.toggle("short", tracking() && n > owned(c));
-    });
+    tiles();
     if (!panel.contains(document.activeElement) || !document.activeElement.matches("input")) draw();
   });
   draw();

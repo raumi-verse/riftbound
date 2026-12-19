@@ -152,7 +152,9 @@ the search page in deck mode (`?build=<deck>`): it only finds what the legend ma
 (3 of a card, one of each battlefield and 3 in all), and beside the results (below them on a phone) the deck: main /40,
 signatures, battlefields, the energy curve, the runes split between the legend's domains (6 and 6 to start), what the rules
 still object to and how many copies you're missing. The first champion unit of the legend's champion is the chosen champion;
-★ picks another. The build is a `draft` record, synced, so it goes on on another device; **Save** makes the deck or its next
+★ picks another. **Main** and **Side** on the deck's head say where the tiles' − n + count: the sideboard holds up to 10 main
+deck cards, and 3 of a card is both together. The picture button on a tile, in the list or in the card's dialog chooses which
+art each copy is. The build is a `draft` record, synced, so it goes on on another device; **Save** makes the deck or its next
 version, **Discard** throws it away.
 
 `play.html` counts a game: pick the deck and the opposing legend by picture, then both sides' points split into **conquer**, **hold**

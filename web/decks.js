@@ -243,9 +243,9 @@ const TYPE_ORDER_DECK = ["Unit", "Spell", "Gear"];
 let listMode = (() => { try { return localStorage.getItem("rb-deck-view") || "list"; } catch { return "list"; } })();
 function listHtml(list, arts = listMode === "arts") {
   const d = readDeck(list);
-  // "have" only once there is a collection; against the copies of the whole deck (chosen champion included)
+  // "have" only once there is a collection; against the copies of the whole deck (chosen champion and sideboard included)
   const tracking = STORE.all("coll").length > 0, need = new Map();
-  for (const c of [d.legend, d.champion, ...d.main, ...d.battlefields, ...d.runes].filter(Boolean)) need.set(c.id, (need.get(c.id) || 0) + 1);
+  for (const c of [d.legend, d.champion, ...d.main, ...d.battlefields, ...d.runes, ...(d.side || [])].filter(Boolean)) need.set(c.id, (need.get(c.id) || 0) + 1);
   // copies grouped by card and printing: [[card, n, printing id]]
   const inOrder = (copies) => {
     const m = new Map();

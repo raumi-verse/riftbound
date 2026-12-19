@@ -96,3 +96,29 @@ test("printings: copies move into an alt art and back, and save with it", () => 
   assert.deepEqual(plain(again.arts), plain(d.arts));
   assert.equal(again.legendArt, d.legendArt);
 });
+
+test("a sideboard: 10 main deck cards, 3 of a name with the main deck, arts of its own, saved and back", () => {
+  let d = DRAFT.fresh(jinx.id);
+  const demo = named("Jinx, Demolitionist"), alt = DRAFT.artPrints(demo)[1];
+  d = DRAFT.add(DRAFT.add(d, demo, 2), demo, 1, "side");
+  assert.equal(DRAFT.add(d, demo, 1), d, "a fourth, in the main deck");
+  assert.equal(DRAFT.add(d, demo, 1, "side"), d, "a fourth, in the sideboard");
+  assert.equal(DRAFT.add(d, named("Fury Rune"), 1, "side"), d, "no runes");
+  d = DRAFT.moveArt(d, demo.id, alt.id, 1, "side");
+  assert.equal(DRAFT.artN(d, demo.id, alt.id, "side"), 1);
+  assert.equal(DRAFT.altN(d, demo.id), 0, "the main deck's copies keep theirs");
+  for (const c of run(`${DRAFT.query(d)} t:spell -st:signature`, "grid").sections.flatMap((s) => s.rows).slice(0, 5)) for (let i = 0; i < 3; i++) d = DRAFT.add(d, c, 1, "side");
+  assert.equal(DRAFT.counts(d).side, 10);
+  assert.equal(DRAFT.counts(d).main, 2);
+  assert.ok(!DRAFT.check(d).problems.some((p) => /sideboard/.test(p)));
+  const id = DRAFT.save("new-x", d), again = DRAFT.ofDeck(id);
+  assert.deepEqual(plain(again.side), plain(d.side));
+  assert.deepEqual(plain(again.sideArts), plain(d.sideArts));
+  // a draft from before sideboards takes its deck version's, instead of saving without
+  const { side, sideArts, ...old } = again;
+  assert.deepEqual(plain(DRAFT.withSide(old).side), plain(d.side));
+  const bad = DRAFT.check({ ...d, side: { ...d.side, [demo.id]: 2, [named("Fury Rune").id]: 1 } }).problems.join("\n");
+  assert.match(bad, /sideboard has 12 cards/);
+  assert.match(bad, /4 copies of Jinx, Demolitionist with the sideboard/);
+  assert.match(bad, /Fury Rune can't be in a sideboard/);
+});

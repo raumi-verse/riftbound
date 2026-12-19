@@ -49,7 +49,7 @@ function gridSection(rows, counts = false) {
   const ctl = (r) => (counts === "deck" ? BUILD.ctl(r) : counts ? ownCtl(r.p.id) : haveBadge(haveN(r)));
   return `<div class="grid">${rows.map((r, i) => {
     const src = imgSrc(r);
-    return `<button class="card${r.landscape ? " land" : ""}${counts === true && !COLL.n(r.p.id) ? " unowned" : ""}" data-i="${i}" data-id="${esc(r.p.id)}" title="${esc(r.name)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${esc(r.name)}">` : `<span class="noimg">${esc(r.name)}</span>`}${!counts ? cardBadges(r) : r.banned ? `<span class="badges">${bannedBadge(r)}</span>` : ""}${r.printings.length > 1 && !r._exp ? `<span class="nprint">${r.printings.length}</span>` : ""}${ctl(r)}</button>`;
+    return `<button class="card${r.landscape ? " land" : ""}${counts === true && !COLL.n(r.p.id) ? " unowned" : ""}" data-i="${i}" data-id="${esc(r.p.id)}" title="${esc(r.name)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${esc(r.name)}">` : `<span class="noimg">${esc(r.name)}</span>`}${!counts ? cardBadges(r) : r.banned ? `<span class="badges">${bannedBadge(r)}</span>` : ""}${counts === "deck" ? BUILD.art(r) : r.printings.length > 1 && !r._exp ? `<span class="nprint">${r.printings.length}</span>` : ""}${ctl(r)}</button>`;
   }).join("")}</div>`;
 }
 
@@ -165,7 +165,7 @@ function showCard(r, pos) {
     ${r.flavour ? `<p class="flav">${esc(r.flavour)}</p>` : ""}
     <p class="tags">${r.champion ? `Champion: ${qlink(`champ="${r.champion}" group:champion`, r.champion)} · ` : ""}${r.tags.filter((t) => t !== r.champion).map((t) => qlink(`tag="${t}"`, t)).join(", ")}</p>
     ${r.type === "Legend" ? `<p class="tags">${qlink(`for:"${r.name}" group:type`, "Everything this legend's deck may play")} · <a href="./?build=new&legend=${esc(r.id)}">Build a deck</a></p>` : ""}
-    ${window.BUILD?.on && r.type !== "Legend" ? `<p class="in-deck">In the deck ${BUILD.ctl(r)}</p>` : ""}
+    ${typeof BUILD !== "undefined" && BUILD.on && r.type !== "Legend" ? `<div class="in-deck"><span>Main deck</span>${BUILD.ctl(r, "main")}${BUILD.art(r, "main")}</div>${sideable(r) ? `<div class="in-deck"><span>Sideboard</span>${BUILD.ctl(r, "side")}${BUILD.art(r, "side")}</div>` : ""}` : ""}
     <div class="rulings" data-rulings="${esc(r.id)}">${rulingsHtml(r)}</div>
     <div class="rulings" data-site="${esc(r.id)}"></div>
     ${sameChampion(r)}
