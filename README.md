@@ -159,7 +159,8 @@ version, **Discard** throws it away.
 
 `play.html` counts a game: pick the deck and the opposing legend by picture, then both sides' points split into **conquer**, **hold**
 and **extra** (tap adds one, holding takes one off), turns, undo, best of 1 or 3, the opponent's half turned to face them (⇅) if the
-phone lies between you; the screen stays on. At 8 (`playTarget`) **Finish** asks for the result, tags and notes and saves the game
+phone lies between you; the screen stays on. The line above the buttons shows the last points, and a tap opens the **History**: every
+point by turn with the score after it. At 8 (`playTarget`) **Finish** asks for the result, tags and notes and saves the game
 to the deck's current version. A game played elsewhere can be logged by hand. While a game runs, a bar on the other pages leads back to it.
 
 ## Sync

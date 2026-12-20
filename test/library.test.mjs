@@ -89,6 +89,7 @@ test("a game: points by kind, undo, turns, winner, best of 3", () => {
   assert.equal(GAME.total(g, "me"), 2);
   g = GAME.point(g, "me", "extra");
   assert.equal(GAME.winner(g), "me");
+  assert.deepEqual(plain(GAME.history(g)).map((p) => [p.turn, p.who, p.kind, p.me, p.opp]), [[1, "me", "conquer", 1, 0], [1, "opp", "hold", 1, 1], [2, "me", "hold", 2, 1], [2, "me", "extra", 3, 1]]);
   g = GAME.undo(g);
   assert.equal(GAME.winner(g), null);
   g = GAME.undo(g); g = GAME.undo(g); // the hold, then the turn

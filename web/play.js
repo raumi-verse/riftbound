@@ -86,6 +86,7 @@ function counter(g) {
       <div class="mid">
         <div class="ask-first" hidden><b>Who goes first?</b><span class="grow"></span><button type="button" class="btn tonal" data-first="true">Me</button><button type="button" class="btn tonal" data-first="false">Them</button></div>
         <div class="won" hidden><b></b><span class="grow"></span><button type="button" class="btn text undo">Undo</button><button type="button" class="btn filled finish">Finish</button></div>
+        <button type="button" class="recent" aria-label="History of this game" title="History"></button>
         <div class="strip"><button type="button" class="icon-btn undo" aria-label="Undo the last point or turn" title="Undo">↶</button>
           <button type="button" class="icon-btn flip" aria-label="Turn the opponent's half to face them" title="Turn the opponent's half to face them">⇅</button>
           <button type="button" class="btn tonal turn" title="Next turn"></button><span class="series"></span>
@@ -99,6 +100,7 @@ function counter(g) {
     // decided at the table, after the game was started: whose turn it is from then on
     root.querySelectorAll("[data-first]").forEach((b) => (b.onclick = () => setGame({ ...getGame(), first: b.dataset.first === "true" })));
     $(".flip", root).onclick = () => { faceToFace = !faceToFace; try { localStorage.setItem("rb-face", String(faceToFace)); } catch { /* */ } paint(getGame()); };
+    $(".recent", root).onclick = historySheet;
     $(".rules", root).onclick = () => { const v = LIB.version(getGame().deckver); rulingsSheet(v ? cardsOfList(v.list) : []); };
     root.querySelectorAll(".finish").forEach((b) => (b.onclick = endGame));
     root.querySelectorAll("[data-kind]").forEach(pointButton);
@@ -117,6 +119,9 @@ function paint(g) {
     el.querySelectorAll("[data-kind]").forEach((b) => ($("small", b).textContent = g[who][b.dataset.kind]));
   }
   root.querySelectorAll(".undo").forEach((b) => (b.disabled = !g.log.length));
+  const last = GAME.history(g).slice(-4).reverse(); // the newest first: a narrow screen cuts off the oldest
+  $(".recent", root).innerHTML = `<span class="points">${last.map((p) => `<span class="k-${p.kind}">${KIND_ICON[p.kind]}${p.who === "me" ? "Me" : "Them"} ${signed(p.delta)}</span>`).join("") || "No points yet"}</span><span class="all">History ›</span>`;
+  drawHistory?.(g);
   $(".turn", root).textContent = `Turn ${g.turn} →`;
   $(".series", root).innerHTML = g.bo > 1 ? `<b>Bo3</b><small>game ${g.game} · ${g.wins.me}–${g.wins.opp}</small>` : "<b>Bo1</b>";
   $(".series", root).title = g.bo > 1 ? `Best of 3: game ${g.game}, ${g.wins.me}–${g.wins.opp} in games` : "Best of 1";
@@ -124,6 +129,23 @@ function paint(g) {
   $(".won", root).hidden = !w;
   $(".ask-first", root).hidden = !!w || g.first != null;
   if (w) $(".won b", root).textContent = `${sideOf(g, w).name} reached ${g.target}`;
+}
+const signed = (n) => `${n > 0 ? "+" : "−"}${Math.abs(n)}`;
+// every point of this game by turn, the newest on top; follows the game while it's open
+let drawHistory = null;
+function historySheet() {
+  const d = sheet({ title: "History", cls: "wide", html: `<ol class="history"></ol>`, onClose: () => (drawHistory = null) });
+  drawHistory = (g) => {
+    const points = GAME.history(g), turns = [];
+    for (let t = g.turn; t >= 1; t--) {
+      const whose = GAME.mine({ ...g, turn: t });
+      const rows = points.filter((p) => p.turn === t).reverse();
+      turns.push(`<li><h3>Turn ${t}${whose == null ? "" : ` <small>${esc(sideOf(g, whose ? "me" : "opp").name)}</small>`}</h3>${rows.map((p) =>
+        `<div class="k-${p.kind}">${KIND_ICON[p.kind]}<span class="txt"><b>${esc(sideOf(g, p.who).name)}</b><small>${KIND_LABEL[p.kind]} ${signed(p.delta)}</small></span><output title="You – them">${p.me}–${p.opp}</output></div>`).join("") || `<p class="note">No points</p>`}</li>`);
+    }
+    $(".history", d).innerHTML = turns.join("");
+  };
+  drawHistory(getGame());
 }
 // a tap adds one, holding takes one off
 function pointButton(b) {

@@ -192,6 +192,11 @@ const GAME = {
     return { ...g, [last.who]: { ...g[last.who], [last.kind]: g[last.who][last.kind] - last.delta }, log: g.log.slice(0, -1) };
   },
   nextTurn: (g) => ({ ...g, turn: g.turn + 1, log: [...g.log, { turn: g.turn, kind: "turn" }] }),
+  // the points in the order they were made, each with the score after it: [{turn, who, kind, delta, me, opp}]
+  history(g) {
+    const n = { me: 0, opp: 0 };
+    return g.log.filter((l) => l.kind !== "turn").map((l) => { n[l.who] += l.delta; return { ...l, ...n }; });
+  },
   // whose turn it is, if who went first is known: turns alternate, the first player has the odd ones
   mine: (g) => (g.first == null ? null : (g.turn % 2 === 1) === g.first),
   winner: (g) => (GAME.total(g, "me") >= g.target ? "me" : GAME.total(g, "opp") >= g.target ? "opp" : null),
