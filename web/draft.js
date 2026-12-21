@@ -1,6 +1,7 @@
 "use strict";
 // A deck being built: store records ("draft", deck id or "new-…") {legend, champion, cards: {card id: n},
-// arts: {card id: {printing id: n}} (the copies in another printing than the card's own), name, from},
+// arts: {card id: {printing id: n}} (the copies in another printing than the card's own), artLang: {card id: language}
+// (the pictures' language, the deck's alone: lists and codes don't hold it), name, from},
 // synced so the build goes on on another device. cards holds everything but the legend: the main deck (the chosen
 // champion's copies too), battlefields and runes; side and sideArts are the same for the sideboard; champion says which card is the chosen champion. from: the deck
 // version it started from. Saving makes a deck version (LIB.save). No DOM (test/ runs it in node).
@@ -30,7 +31,7 @@ const DRAFT = {
     const side = {};
     for (const c of r.side) side[c.id] = (side[c.id] || 0) + 1;
     const { [r.legend.id]: legendArt, ...arts } = r.arts;
-    return { legend: r.legend.id, legendArt: legendArt ? Object.keys(legendArt)[0] : null, champion: r.champion?.id || null, cards, arts, side, sideArts: r.sideArts, name: deck.name, from: v.id };
+    return { legend: r.legend.id, legendArt: legendArt ? Object.keys(legendArt)[0] : null, champion: r.champion?.id || null, cards, arts, side, sideArts: r.sideArts, artLang: deck.artLang || {}, name: deck.name, from: v.id };
   },
 
   // a draft from before drafts had a sideboard: its deck version's
@@ -94,6 +95,8 @@ const DRAFT = {
     if (!Object.keys(mine).length) delete arts[id];
     return { ...d, [key]: arts };
   },
+  // the language of a card's pictures in the deck; English takes it off
+  setLang: (d, cardId, lang) => { const { [cardId]: _, ...rest } = d.artLang || {}; return { ...d, artLang: lang && lang !== "en" ? { ...rest, [cardId]: lang } : rest }; },
   // the printings worth choosing between: the card's own, then one of each other picture
   artPrints(card) {
     const own = card.printings.find((p) => p.id === card.id) || card.printings[0], seen = new Set([own?.img]);
@@ -148,7 +151,7 @@ const DRAFT = {
   save(id, d) {
     const text = DRAFT.text(d);
     const deckId = id.startsWith("new-") ? null : id;
-    const r = LIB.save(deckId, text, deckId ? {} : { name: d.name || CARD_BY_ID.get(d.legend)?.champion || "New deck" });
+    const r = LIB.save(deckId, text, { ...(deckId ? {} : { name: d.name || CARD_BY_ID.get(d.legend)?.champion || "New deck" }), artLang: d.artLang || {} });
     DRAFT.drop(id);
     return r.deck;
   },

@@ -41,7 +41,8 @@ function deckCopies(d) {
     main: withArts(d.main, pool), battlefields: withArts(d.battlefields, pool), runes: withArts(d.runes, pool), side: withArts(d.side || [], side) };
 }
 // a printing's picture, or null
-const printImg = (card, printId) => card?.printings.find((p) => p.id === printId)?.img || null;
+// a printing's picture, in a language if it's printed in it (collection.js langImg)
+const printImg = (card, printId, lang) => { const p = card?.printings.find((x) => x.id === printId); return (p && (typeof langImg === "function" ? langImg(p, lang) : p.img)) || null; };
 
 // ---------- Piltover deck codes ----------
 // Format 1, versions 1 to 6: a port of riftbound-tts' "Riftbound Deck Codes" object (itself a port of

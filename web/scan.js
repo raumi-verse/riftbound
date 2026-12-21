@@ -701,8 +701,8 @@ function initScan(onAdd, pending = () => []) {
       lastPile = pl;
       const langs = [...new Set([...myLangs(), langOf(t.ver)])];
       const warn = [t.sure ? "" : "check the printing", t.guess ? "check the language" : "", t.again ? "the same card again, or counted twice?" : ""].filter(Boolean);
-      return `${head}<li data-k="${esc(t.k)}" class="${warn.length ? "unsure" : ""}"><button type="button" class="look" aria-label="Compare with the scan">${p.img ? `<img src="${esc(sized(p.img))}" alt="">` : "?"}</button>
-        <span class="nm"><b>${esc(card.name)}</b><span class="sel">${opts}</span>${place.has(t.k) && !spare ? `<small class="place">${placeText(place.get(t.k))}</small>` : ""}${warn.map((w) => `<small class="warn">${w}</small>`).join("")}</span>
+      return `${head}<li data-k="${esc(t.k)}" class="${warn.length ? "unsure" : ""}"><button type="button" class="look" aria-label="Compare with the scan">${langImg(p, langOf(t.ver)) ? `<img src="${esc(sized(langImg(p, langOf(t.ver))))}" alt="">` : "?"}</button>
+        <span class="nm"><b>${esc(card.name)}</b><span class="sel">${opts}<button type="button" class="btn text small versions-b" title="Every art in every language">Versions</button></span>${place.has(t.k) && !spare ? `<small class="place">${placeText(place.get(t.k))}</small>` : ""}${warn.map((w) => `<small class="warn">${w}</small>`).join("")}</span>
         <span class="vers-btns">${langs.map((l) => `<button type="button" data-lang="${l}" aria-pressed="${langOf(t.ver) === l}" aria-label="${LANGS[l][0]}">${LANGS[l][1]}</button>`).join("")}<button type="button" data-foil aria-pressed="${isFoil(t.ver)}" aria-label="Foil"${p.foil ? ` class="fixed" title="${p.foil === "only" ? "only made as foil" : "not made as foil"}"` : ""}>✦</button></span>
         ${warn.length ? `<button type="button" class="icon-btn ok" aria-label="It's right" title="It's right">✓</button>` : ""}<button type="button" class="icon-btn drop" aria-label="Take it off the list" title="Take it off the list">✕</button></li>`;
     }).join("") + (hidden ? `<li class="rest"><button type="button" class="btn text">and ${hidden} more: Check</button></li>` : "")
@@ -973,11 +973,20 @@ function initScan(onAdd, pending = () => []) {
     if (e.target.closest(".ok")) { Object.assign(t, { sure: true, guess: false, again: false, hand: true }); save(); return show(); }
     if (e.target.closest(".drop")) return drop(t);
     if (e.target.closest(".look")) compare(t);
+    if (e.target.closest(".versions-b")) {
+      const { card } = PRINTS.get(t.id.toUpperCase());
+      versionSheet(card, { chosen: t.id, lang: langOf(t.ver), foil: isFoil(t.ver), counts: false, pick: ({ id, ver }) => {
+        if (id === t.id && ver === (t.ver || "")) return;
+        fixed(t, id === t.id ? "language" : "printing", { id, ver });
+        Object.assign(t, { id, ver, sure: true, guess: false, hand: true });
+        save(); show();
+      } });
+    }
   });
   // the scanned frame beside the card it was taken for
   function compare(t) {
     const { card, p } = PRINTS.get(t.id.toUpperCase()), x = shots.get(t.k);
-    sheet({ title: card.name, cls: "wide", html: `<div class="compare">${x ? `<figure><img src="${esc(x.frame)}" alt=""><figcaption>your scan</figcaption></figure>` : ""}<figure>${p.img ? `<img src="${esc(sized(p.img))}" alt="">` : ""}<figcaption>${esc(p.id)}</figcaption></figure></div>${x ? "" : `<p class="note">The scan's picture is only kept until the page is closed.</p>`}` });
+    sheet({ title: card.name, cls: "wide", html: `<div class="compare">${x ? `<figure><img src="${esc(x.frame)}" alt=""><figcaption>your scan</figcaption></figure>` : ""}<figure>${langImg(p, langOf(t.ver)) ? `<img src="${esc(sized(langImg(p, langOf(t.ver))))}" alt="">` : ""}<figcaption>${esc(p.id)}</figcaption></figure></div>${x ? "" : `<p class="note">The scan's picture is only kept until the page is closed.</p>`}` });
   }
   $s(".undo-last").onclick = () => {
     const t = tally.at(-1);

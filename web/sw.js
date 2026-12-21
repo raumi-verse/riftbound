@@ -6,7 +6,7 @@ const SHELL = "shell-v3", ICONS = "icons-v1", IMAGES = "images-v1", LIBS = "libs
 const KEEP_IMAGES = 1500; // card pictures served from /img/ (sync.py --images), ~100 KB each; oldest dropped first
 const SHELL_FILES = ["./", "index.html", "style.css", "settings.js", "cards.js", "query.js", "app.js", "manifest.webmanifest",
   "goldfish.html", "deck.js", "sim.js", "goldfish.js", "store.js", "sync.js", "account.js", "collection.js", "timeline.js", "scan.js",
-  "decks.html", "decks.js", "library.js", "ui.js", "play.html", "play.js", "shell.js", "cardview.js", "cardtext.js", "rulings.js", "match.js",
+  "decks.html", "decks.js", "library.js", "ui.js", "play.html", "play.js", "shell.js", "cardview.js", "versions.js", "cardtext.js", "rulings.js", "match.js",
   "collection.html", "collection-page.js", "login.html", "login.js", "draft.js", "builder.js", "rift.js"];
 
 self.addEventListener("install", (e) => {

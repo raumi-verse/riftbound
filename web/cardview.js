@@ -9,7 +9,9 @@ let onStep = () => {}; // ‹ › and ←/→ in the card dialog; the page sets 
 const qlink = (q, text) => `<a href="${SEARCH}#${encodeURIComponent(q)}">${esc(text)}</a>`;
 const quote = (s) => /\s/.test(s) ? `"${s}"` : s;
 
-function imgSrc(r) { return sized(r.p.img || r.printings.find((p) => p.img)?.img); }
+// a tile's picture: in the language you add as if it's printed in it, else the one you have it in (a Chinese copy
+// shows Chinese); a printing only one language has is always in that one
+function imgSrc(r) { return sized(langImg(r.p, showLang(r.p.id, langOf(addAs))) || r.printings.find((p) => p.img)?.img); }
 // − n + for one printing; the buttons are spans because they sit inside the card's button
 // which version − and + count, and scanning: one choice for both pages, remembered in the browser
 let addAs = (() => { try { return localStorage.getItem("rb-add-as") || ""; } catch { return ""; } })();
@@ -62,6 +64,11 @@ for (const f of document.querySelectorAll("form.as[data-label]")) f.innerHTML = 
 function showAs() {
   for (const f of document.querySelectorAll("form.as")) { f.lang.value = langOf(addAs); f.foil.checked = isFoil(addAs); }
   document.querySelectorAll(".vpills").forEach(fillVersions);
+  // the tiles in the language now chosen
+  document.querySelectorAll(".card[data-id] > img").forEach((img) => {
+    const p = PRINTS.get(img.parentElement.dataset.id.toUpperCase())?.p, src = p && langImg(p, showLang(p.id, langOf(addAs)));
+    if (src && img.getAttribute("src") !== sized(src)) img.src = sized(src);
+  });
 }
 document.addEventListener("submit", (e) => { if (e.target.matches("form.as")) e.preventDefault(); });
 document.addEventListener("change", (e) => {
@@ -149,8 +156,10 @@ const keepCheck = (card) => `<label class="chip-check keep"><input type="checkbo
 const ROLE_SHORT = ["Legend", "Champion", "Signature"];
 function showCard(r, pos) {
   const d = $("#detail");
-  const show = (p) => {
-    const img = p.img ? `<img src="${esc(p.img)}" alt="">` : "";
+  let shown = null, shownLang = null;
+  const show = (p, lang = showLang(p.id, langOf(addAs))) => {
+    shown = p; shownLang = lang;
+    const src = langImg(p, lang), img = src ? `<img src="${esc(src)}" alt="">` : "";
     d.querySelector(".big").innerHTML = img && r.landscape ? `<span class="rot">${img}</span>` : img;
     d.querySelectorAll(".pr").forEach((b) => b.classList.toggle("on", b.dataset.id === p.id + p.kind));
   };
@@ -169,11 +178,12 @@ function showCard(r, pos) {
     <div class="rulings" data-rulings="${esc(r.id)}">${rulingsHtml(r)}</div>
     <div class="rulings" data-site="${esc(r.id)}"></div>
     ${sameChampion(r)}
-    <h3>Printings <small>your copies</small></h3>
+    <h3 class="prints-head">Printings <small>your copies</small><button type="button" class="btn tonal small versions-b" title="Every art in every language">Versions ›</button></h3>
     ${keepCheck(r)}
-    <div class="prints">${r.printings.map((p) => `<div class="prw"><button class="pr" data-id="${esc(p.id + p.kind)}">${ICONS.rarity(p.rarity)} ${esc(p.set)} ${p.num ?? ""} · ${esc(p.rarity)}${p.kind ? ` · ${esc(p.kind)}` : ""}${p.artist ? `<small>${esc(p.artist)}</small>` : ""}</button>${versionRows(p.id)}</div>`).join("")}</div>`;
+    <div class="prints">${r.printings.map((p) => `<div class="prw"><button class="pr" data-id="${esc(p.id + p.kind)}">${ICONS.rarity(p.rarity)} ${esc(p.set)} ${p.num ?? ""} · ${esc(p.rarity)}${p.kind ? ` · ${esc(p.kind)}` : ""}${p.lang ? ` · ${esc(LANGS[p.lang][0])}` : ""}${p.artist ? `<small>${esc(p.artist)}</small>` : ""}</button>${versionRows(p.id)}</div>`).join("")}</div>`;
   d.querySelectorAll(".vpills").forEach(fillVersions);
   d.querySelectorAll(".pr").forEach((b, i) => (b.onclick = () => show(r.printings[i])));
+  d.querySelector(".versions-b").onclick = () => versionSheet(PRINTS.get(r.id.toUpperCase()).card, { chosen: shown?.id, lang: shownLang, pick: ({ p, lang }) => show(p, lang) });
   d.querySelectorAll(".same button").forEach((b) => (b.onclick = () => showCard(FOLDED.find((c) => c.id === b.dataset.id), "")));
   d.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => onStep(Number(b.dataset.step))));
   d.querySelector(".close").onclick = () => d.close();

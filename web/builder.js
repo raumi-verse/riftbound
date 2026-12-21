@@ -54,49 +54,49 @@ if (BUILD.on) {
     if (alt && delta > 0) next = DRAFT.moveArt(next, c.id, print, 1, z);
     DRAFT.put(BUILD.id, next);
   }
-  // which printing each copy is: − n + on each picture; the legend is one of them
+  // which printing each copy is: − n + on each picture (the legend is one of them), in the language the deck shows it in
   function artSheet(cardId, fixed) {
-    const c = CARD_BY_ID.get(cardId);
-    if (!c) return;
+    const c = CARD_BY_ID.get(cardId), d0 = draft();
+    if (!c || !d0) return;
     const z = zoneOf(c, fixed);
     const legend = c.type === "Legend", prints = DRAFT.artPrints(c);
-    const s = sheet({ title: z === "side" ? `${c.name} · sideboard` : c.name, cls: "wide", html: `<div class="art-pick"></div>` });
-    const fill = () => {
-      const d = draft();
-      if (!d) return s.close();
-      $(".art-pick", s).innerHTML = prints.map((p) => {
-        const n = legend ? +((d.legendArt || c.id) === p.id) : DRAFT.artN(d, c.id, p.id, z);
-        return `<div class="art-opt${n ? " on" : ""}"><button type="button" data-pp="${esc(p.id)}" title="${esc(p.id)}">${cardPic(c, { img: p.img })}</button>
-          <small>${esc(p.id)}${p.rarity === "Showcase" || p.alt ? " · alt" : ""}</small>
-          ${legend || p.id === c.id ? `<b class="n">${legend ? (n ? "✓" : "") : n}</b>` : `<span class="own"><span role="button" data-pd="-1" data-pp="${esc(p.id)}">−</span><b>${n}</b><span role="button" data-pd="1" data-pp="${esc(p.id)}">+</span></span>`}</div>`;
-      }).join("");
-    };
-    $(".art-pick", s).onclick = (e) => {
-      const b = e.target.closest("[data-pp]"), d = draft();
-      if (!b || !d) return;
-      const p = b.dataset.pp;
-      if (legend) DRAFT.put(BUILD.id, { ...d, legendArt: p === c.id ? null : p });
-      else if (p !== c.id) {
-        // the picture: all copies (that the card's own printing still has) into it; − and +: one
-        // with none to move, one more copy, if the rules let it in
-        let next = d;
-        if (b.dataset.pd !== "-1" && !DRAFT.artN(d, c.id, c.id, z)) {
-          next = DRAFT.add(d, c, 1, z);
-          if (next === d) return toast(why(d, c, z));
+    const n = (d, p) => (legend ? +((d.legendArt || c.id) === p.id) : DRAFT.artN(d, c.id, p.id, z));
+    const { dialog: s } = versionSheet(c, {
+      title: z === "side" ? `${c.name} · sideboard` : c.name, lang: d0.artLang?.[c.id] || "en", only: prints,
+      on: (p) => { const d = draft(); return !!d && n(d, p) > 0; },
+      ctl: (p) => {
+        const d = draft(), k = d ? n(d, p) : 0;
+        return legend || p.id === c.id ? `<b class="n">${legend ? (k ? "✓" : "") : k}</b>`
+          : `<span class="own"><span role="button" data-pd="-1" data-pp="${esc(p.id)}">−</span><b>${k}</b><span role="button" data-pd="1" data-pp="${esc(p.id)}">+</span></span>`;
+      },
+      onLang: (lang) => { const d = draft(); if (d) DRAFT.put(BUILD.id, DRAFT.setLang(d, c.id, lang)); },
+      onClick: (e, redraw) => {
+        const b = e.target.closest("[data-pp], [data-pick]"), d = draft();
+        if (!d) return s.close();
+        if (!b) return;
+        const p = b.dataset.pp || b.dataset.pick;
+        if (legend) DRAFT.put(BUILD.id, { ...d, legendArt: p === c.id ? null : p });
+        else if (p !== c.id) {
+          // the picture: all copies (that the card's own printing still has) into it; − and +: one
+          // with none to move, one more copy, if the rules let it in
+          let next = d;
+          if (b.dataset.pd !== "-1" && !DRAFT.artN(d, c.id, c.id, z)) {
+            next = DRAFT.add(d, c, 1, z);
+            if (next === d) return toast(why(d, c, z));
+          }
+          const delta = b.dataset.pd ? Number(b.dataset.pd) : DRAFT.artN(next, c.id, c.id, z);
+          for (let i = 0; i < Math.abs(delta); i++) next = DRAFT.moveArt(next, c.id, p, Math.sign(delta), z);
+          if (next !== d) DRAFT.put(BUILD.id, next);
+        } else { // the card's own printing: every copy back to it
+          const key = ZONES[z][1];
+          DRAFT.put(BUILD.id, { ...d, [key]: Object.fromEntries(Object.entries(d[key] || {}).filter(([k]) => k !== c.id)) });
         }
-        const delta = b.dataset.pd ? Number(b.dataset.pd) : DRAFT.artN(next, c.id, c.id, z);
-        for (let i = 0; i < Math.abs(delta); i++) next = DRAFT.moveArt(next, c.id, p, Math.sign(delta), z);
-        if (next !== d) DRAFT.put(BUILD.id, next);
-      } else { // the card's own printing: every copy back to it
-        const key = ZONES[z][1];
-        DRAFT.put(BUILD.id, { ...d, [key]: Object.fromEntries(Object.entries(d[key] || {}).filter(([k]) => k !== c.id)) });
-      }
-      fill();
-    };
-    fill();
+        redraw();
+      },
+    });
   }
   // the picture of a card in the deck: its first other printing, if it has copies in one
-  const imgIn = (d, c, z = "main") => printImg(c, c.type === "Legend" ? d.legendArt : Object.keys(d[ZONES[z][1]]?.[c.id] || {})[0]) || cardImg(c);
+  const imgIn = (d, c, z = "main") => printImg(c, (c.type === "Legend" ? d.legendArt : Object.keys(d[ZONES[z][1]]?.[c.id] || {})[0]) || c.id, d.artLang?.[c.id]) || cardImg(c);
   const artB = (d, c, z = "main") => DRAFT.artPrints(c).length > 1
     ? `<button type="button" class="artb${artOn(d, c, z) ? " on" : ""}" data-arts="${esc(c.id)}" data-dz="${z}" title="Choose the art" aria-label="Choose the art">${ART_ICON}</button>` : "";
   document.addEventListener("click", (e) => {

@@ -241,7 +241,7 @@ main.addEventListener("click", (e) => {
 const TYPE_ORDER_DECK = ["Unit", "Spell", "Gear"];
 // the list as text (in columns) or as the cards' pictures, each with its count
 let listMode = (() => { try { return localStorage.getItem("rb-deck-view") || "list"; } catch { return "list"; } })();
-function listHtml(list, arts = listMode === "arts") {
+function listHtml(list, arts = listMode === "arts", artLang = {}) {
   const d = readDeck(list);
   // "have" only once there is a collection; against the copies of the whole deck (chosen champion and sideboard included)
   const tracking = STORE.all("coll").length > 0, need = new Map();
@@ -257,11 +257,11 @@ function listHtml(list, arts = listMode === "arts") {
   const row = ([c, n, p]) => {
     const have = c.printings.reduce((s, p) => s + COLL.n(p.id), 0), want = need.get(c.id) || n;
     return `<li><span class="n">${n}</span>${c.energy != null && !["Legend", "Battlefield", "Rune"].includes(c.type) ? `<img class="ic" src="icons/${c.energy}.svg" alt="${c.energy}">` : `<span class="ic"></span>`}<span class="pw">${powerIcons(c)}</span>
-      <a href="./#${encodeURIComponent(`id=${c.id}`)}" data-img="${esc(printImg(c, p) || cardImg(c) || "")}">${esc(c.name)}</a>${p !== c.id ? ` <small class="prt">${esc(p)}</small>` : ""}${domainIcons(c)}${banned(c)}${c.errata ? ` <button type="button" class="errata-b" data-card="${esc(c.id)}" title="Errata: ${esc(c.errata)}">errata</button>` : ""}${rulingsOf(c.id).length ? ` <button type="button" class="errata-b ruled" data-card="${esc(c.id)}" title="Your rulings">§ ${rulingsOf(c.id).length}</button>` : ""}${tracking && have < want ? ` <small class="miss" title="the deck needs ${want}, you have ${have}">have ${have}</small>` : ""}</li>`;
+      <a href="./#${encodeURIComponent(`id=${c.id}`)}" data-img="${esc(printImg(c, p, artLang?.[c.id]) || cardImg(c) || "")}">${esc(c.name)}</a>${p !== c.id ? ` <small class="prt">${esc(p)}</small>` : ""}${domainIcons(c)}${banned(c)}${c.errata ? ` <button type="button" class="errata-b" data-card="${esc(c.id)}" title="Errata: ${esc(c.errata)}">errata</button>` : ""}${rulingsOf(c.id).length ? ` <button type="button" class="errata-b ruled" data-card="${esc(c.id)}" title="Your rulings">§ ${rulingsOf(c.id).length}</button>` : ""}${tracking && have < want ? ` <small class="miss" title="the deck needs ${want}, you have ${have}">have ${have}</small>` : ""}</li>`;
   };
   const art = ([c, n, p]) => {
     const have = c.printings.reduce((s, p) => s + COLL.n(p.id), 0), want = need.get(c.id) || n;
-    return `<a class="art-item${c.landscape ? " land" : ""}" href="./#${encodeURIComponent(`id=${c.id}`)}" title="${esc(`${c.name}${p !== c.id ? ` · ${p}` : ""}`)}">${cardPic(c, { img: printImg(c, p) || cardImg(c) })}<span class="n">${n}</span>${c.banned ? `<span class="miss">banned</span>` : ""}${tracking && have < want ? `<span class="miss" title="you have ${have}">have ${have}</span>` : ""}</a>`;
+    return `<a class="art-item${c.landscape ? " land" : ""}" href="./#${encodeURIComponent(`id=${c.id}`)}" title="${esc(`${c.name}${p !== c.id ? ` · ${p}` : ""}`)}">${cardPic(c, { img: printImg(c, p, artLang?.[c.id]) || cardImg(c) })}<span class="n">${n}</span>${c.banned ? `<span class="miss">banned</span>` : ""}${tracking && have < want ? `<span class="miss" title="you have ${have}">have ${have}</span>` : ""}</a>`;
   };
   const k = deckCopies(d);
   const sec = (title, cards) => {
@@ -332,7 +332,7 @@ function deckView(id, verId) {
           <form id="view-form">${seg("", "view", [["list", "List"], ["arts", "Cards"]], listMode)}</form></h2>
         <form id="edit-form" hidden><textarea name="list" rows="14" class="mono" spellcheck="false">${esc(cur?.list || "")}</textarea>
           <div class="row"><button type="button" class="btn text cancel">Cancel</button><button class="btn filled">Save as new version</button></div></form>
-        <div id="list" class="${listMode}">${shown ? listHtml(shown.list) : ""}</div>
+        <div id="list" class="${listMode}">${shown ? listHtml(shown.list, undefined, d.artLang) : ""}</div>
     </section>
     <div class="cols3">
       <section>
@@ -372,7 +372,7 @@ function deckView(id, verId) {
     listMode = e.target.value;
     try { localStorage.setItem("rb-deck-view", listMode); } catch { /* */ }
     $("#list").className = listMode;
-    $("#list").innerHTML = shown ? listHtml(shown.list) : "";
+    $("#list").innerHTML = shown ? listHtml(shown.list, undefined, LIB.deck(id)?.artLang) : "";
   };
   $("#name").onchange = (e) => LIB.setDeck(id, { name: e.target.value.trim() || d.name });
   let t;

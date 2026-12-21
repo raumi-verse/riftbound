@@ -19,6 +19,9 @@ Card data and pictures come from [OpenRift](https://openrift.app)'s free API: ev
 the promos; ids it gave that are gone now (`OGN-151b-Nexus`) live on as `aliases` in `cards.js`, and copies counted
 under them move to the printing's id by themselves. A promo sharing its code with the plain card gets a suffix
 (`UNL-001-Nexus`, `OGN-263-ReleaseOgn`), metal ones their finish too (`OGN-263-Prize-Metal`).
+The other languages (Chinese, Traditional Chinese, French, Korean) come with them: a printing also printed in one has its
+picture there, and one only a language has (Chinese-only promos, the Chinese Founders and Arcane sets) is a printing of
+its own with the language in its id (`FND-196-zh`, `OGN-034-City202510-zh`), counted in that language.
 
 ## Searching
 
@@ -94,8 +97,12 @@ and version, and the search knows your collection:
 and of the [spares](#collection): `spare>=1` (copies beyond a printing's playset, put aside or not), `aside>=1` (put aside),
 `is:spare`, `is:playset` (a full playset of some printing; `-is:playset` what's short), `is:keep` (keeps every copy), `sort:-spare`.
 The filter bar has the usual ones: cards you have, don't have, short of a playset or with spares, and sorting by copies or spares.
-The CSV export has `own`, a column per version, `spare` and `aside`. Each printing is counted per language (English, Chinese, French, Korean) and foil:
-the language and ✦ Foil next to **± Counts** say which one the tiles' + means (and the scan's, where it can't tell), the card dialog has the `languages` of `web/settings.js` (`is:foil`, `is:chinese`, `is:french`, `is:korean`). **Add cards**:
+The CSV export has `own`, a column per version, `spare` and `aside`. Each printing is counted per language (English, Chinese, Traditional Chinese, French, Korean) and foil:
+the language and ✦ Foil next to **± Counts** say which one the tiles' + means (and the scan's, where it can't tell), the card dialog has the `languages` of `web/settings.js` (`is:foil`, `is:chinese`, `is:traditional`, `is:french`, `is:korean`).
+**Versions ›** in the card dialog shows every art of the card in each language it's printed in, with that language's picture,
+foil or not, and − count + for exactly that version; a tap on a picture shows it. Tiles show the language you add as
+where the printing has it, else the one you own it in (a Chinese copy shows Chinese). The same sheet chooses a deck's arts
+in the builder (its language is the deck's, not in the list or code) and corrects a scanned card. **Add cards**:
 
 - **Scan**: on a phone, hold cards into the frame one after another. The art is compared with every printing's (`web/art.js`,
   made by `art.py`), in any language and with glare left out; only when that leaves a doubt is the collector line
