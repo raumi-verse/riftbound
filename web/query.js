@@ -68,7 +68,7 @@ const spareCard = (r) => r.printings.reduce((n, p) => n + sparePrint(r, p.id), 0
 const asideCard = (r) => r.printings.reduce((n, p) => n + (window.ASIDE?.get(p.id) || 0), 0);
 
 const IS = {
-  foil: (r) => ownedVer(r, /foil/), chinese: (r) => ownedVer(r, /zh/), french: (r) => ownedVer(r, /fr/), korean: (r) => ownedVer(r, /ko/), // copies you have
+  foil: (r) => ownedVer(r, /foil/), chinese: (r) => ownedVer(r, /zh/), traditional: (r) => ownedVer(r, /tc/), french: (r) => ownedVer(r, /fr/), korean: (r) => ownedVer(r, /ko/), // copies you have
   owned: (r) => ownedCard(r) > 0,
   missing: (r) => ownedCard(r) === 0,
   spare: (r) => spareCard(r) > 0, // more than a playset of a printing

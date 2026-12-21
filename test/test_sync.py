@@ -64,10 +64,23 @@ class Build(unittest.TestCase):
             printing("a", "UNL-001", "normal", size="oversized")]), links=links)                      # 7 not a card in a deck
         self.assertEqual(links["cards"], {"a": "UNL-001"})
         self.assertEqual(links["printings"], {"0": ["UNL-001", ""], "1": ["UNL-001", "foil"], "2": ["UNL-001-Nexus", "foil"],
-                                              "3": ["UNL-001", "zh"], "4": ["UNL-001", "zh-foil"], "5": ["UNL-001", "zh-foil"],
-                                              "6": ["UNL-001", "zh-foil"]})
-        self.assertEqual(sorted(links["approx"]), ["5", "6"])
-        self.assertEqual([p["id"] for p in cards[0]["printings"]], ["UNL-001", "UNL-001-Nexus"])  # no Chinese printings of its own
+                                              "3": ["UNL-001", "zh"], "4": ["UNL-001", "zh-foil"],
+                                              "5": ["UNL-001-LunarNewYear-zh", "zh-foil"], "6": ["UNL-001", "tc-foil"]})
+        self.assertEqual(links["approx"], [])
+
+    def test_languages(self):
+        cards, sets, _ = sync.build(catalog({"a": card("Kog’Maw, Caustic")}, [
+            printing("a", "UNL-001"), printing("a", "UNL-001", "foil"),
+            printing("a", "UNL-001", "normal", img="zh1", language="SC"), printing("a", "UNL-001", "foil", img=None, language="SC"),
+            printing("a", "UNL-001", "normal", img=None, language="FR"),                              # French, no picture yet
+            printing("a", "UNL-001", "foil", ["promo"], ["lunar-new-year"], img=None, language="SC"),  # Chinese-only promo
+            printing("a", "UNL-001", "foil", language="TC", img="tc1")]))
+        ps = cards[0]["printings"]
+        self.assertEqual(cards[0]["id"], "UNL-001")
+        self.assertEqual([(p["id"], p.get("lang"), p.get("langs")) for p in ps],
+                         [("UNL-001", None, {"fr": None, "tc": "tc1", "zh": "zh1"}), ("UNL-001-LunarNewYear-zh", "zh", None)])
+        self.assertTrue(ps[1]["img"].endswith("/zh1-full.webp"))  # the plain printing's Chinese picture
+        self.assertEqual(ps[1]["foil"], "only")
 
 
 if __name__ == "__main__":

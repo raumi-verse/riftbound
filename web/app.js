@@ -322,7 +322,7 @@ STORE.on((kinds) => {
   loadOwned();
   // the tiles' own counts follow by themselves (cardview.js); the list isn't sorted out again while tapping + on it
   if (BUILD.on || counting()) return;
-  if (/\b(ownp?|spares?|aside)[:=<>!]|is:(owned|missing|foil|chinese|french|korean|spare|playset|keep)|(sort|order):\S*(own|spare|aside)/i.test($("#q").value)) render();
+  if (/\b(ownp?|spares?|aside)[:=<>!]|is:(owned|missing|foil|chinese|traditional|french|korean|spare|playset|keep)|(sort|order):\S*(own|spare|aside)/i.test($("#q").value)) render();
   else document.querySelectorAll("#results .card").forEach((el) => {
     const r = current.sections[el.closest("[data-s]").dataset.s].rows[el.dataset.i], b = $(".have", el), n = haveN(r);
     if (b) b.remove();

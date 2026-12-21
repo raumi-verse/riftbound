@@ -11,7 +11,7 @@ window.SETTINGS = {
   playTarget: 8,
   playFaceToFace: false,
 
-  // Your cards' languages, offered in the card dialog (en, zh, fr, ko). Others show once you have some.
+  // Your cards' languages, offered in the card dialog (en, zh, tc, fr, ko). Others show once you have some.
   languages: ["en", "zh"],
 
   // How many copies of a printing stay in the box, by type; the rest are spares (Collection). A card that should keep

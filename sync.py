@@ -5,7 +5,9 @@
     python3 sync.py --images   # also keep every picture in web/img/ for offline use
 
 OpenRift (openrift.app, free, no key) has every printing: the promos (Nexus Nights, regionals, bundles) with where
-they came from, finishes, signed and over-numbered ones. One request for the whole catalog; the cards from the English printings, the other languages only for openrift.js.
+they came from, finishes, signed and over-numbered ones. One request for the whole catalog: the cards from the English
+printings; a printing in another language is that printing's `langs` (its picture there), and one only another
+language has (a Chinese-only promo, the Chinese Founders set) is a printing of its own with its `lang` ("UNL-001-LunarNewYear2025-zh").
 A printing's id is its collector code ("OGN-007a"); a promo that shares its code with the plain card gets a suffix
 ("UNL-001-Nexus"), metal ones the finish too ("OGN-263-Prize-Metal"). Ids the page had before and that are gone now stay as
 aliases (cards.js "aliases"), so collections and decks keep their cards.
@@ -99,9 +101,8 @@ FINISH_WORD = {"metal": "Metal", "metal-deluxe": "MetalDeluxe", "shatter-foil": 
 SET_OF_CHANNEL = {"worlds-2025": "WRLD25"}
 
 
-# OpenRift's languages as the page's versions (collection.js LANGS); the user's Chinese cards are simplified, so
-# traditional ones (TC) are counted as zh too, but only approximately (see build's links)
-LANG_VER = {"EN": "", "SC": "zh", "FR": "fr", "KR": "ko"}
+# OpenRift's languages as the page's versions (collection.js LANGS): simplified Chinese is zh, traditional tc
+LANG_VER = {"EN": "", "SC": "zh", "TC": "tc", "FR": "fr", "KR": "ko"}
 
 
 def build(catalog, old=None, links=None):
@@ -110,8 +111,10 @@ def build(catalog, old=None, links=None):
     links, a dict, is filled with how OpenRift's own ids find the page's (for openrift.js):
       cards:     OpenRift card id -> the page's card id
       printings: OpenRift printing id -> [the page's printing id, version ("", "foil", "zh", "zh-foil", …)]
-      approx:    OpenRift printing ids counted as something close: a printing the page doesn't have (a Chinese-only
-                 promo, a traditional Chinese one) under the card's plain printing. Read only, never written to.
+      approx:    OpenRift printing ids counted as something close, read only. Empty since every language's printings
+                 are the page's too; kept for openrift.js.
+
+    A printing's langs: {"zh": image id or None, …} the languages it is also printed in (the page makes the image's URL).
     """
     old = old or {}
     if links is not None:
@@ -137,9 +140,8 @@ def build(catalog, old=None, links=None):
         finish = "std" if p["finish"] in STD else p["finish"]
         return (p["shortCode"], tuple(sorted(map(str, p["markers"]))), chans, p["artVariant"], p["isSigned"], p["isOvernumbered"], finish)
 
-    def version(p, lang=None):
-        lang = LANG_VER.get(p["language"], "zh") if lang is None else lang
-        return "-".join(x for x in [lang, "foil" if p["finish"] == "foil" else ""] if x)
+    def version(p):
+        return "-".join(x for x in [LANG_VER.get(p["language"], ""), "foil" if p["finish"] == "foil" else ""] if x)
 
     def image(p, size="full"):
         return f"{OPENRIFT}/media/cards/{p['images'][0]['imageId']}-{size}.webp" if p.get("images") else None
@@ -152,9 +154,21 @@ def build(catalog, old=None, links=None):
         for p in prints:
             groups[group_key(p)].append(p)
 
-        def rank(key):
+        # the other languages: the same printing in another language, or one only that language has
+        langs, extra = defaultdict(dict), defaultdict(list)
+        for p in sorted(foreign[cid], key=lambda p: not p.get("images")):
+            lang, k = LANG_VER.get(p["language"]), group_key(p)
+            if not lang:
+                continue
+            if k in groups:
+                if not langs[k].get(lang):
+                    langs[k][lang] = p["images"][0]["imageId"] if p.get("images") else None
+            else:
+                extra[(lang, k)].append(p)
+
+        def rank(key, ps=None):
             code, markers, chans, art, signed, over, finish = key
-            setslug = sets[groups[key][0]["setId"]]["slug"]
+            setslug = sets[(ps or groups[key])[0]["setId"]]["slug"]
             return (bool(markers) or bool(chans), finish != "std", art != "normal", signed, over, set_date.get(setslug, "9999"), code)
 
         keys = sorted(groups, key=rank)
@@ -174,6 +188,18 @@ def build(catalog, old=None, links=None):
                     cand, n = f"{pid}-{n}", n + 1
                 taken.add(cand)
                 ids[k] = cand
+        # a language's own printing: the id it would have in English, and the language
+        extra_keys = sorted(extra, key=lambda lk: (rank(lk[1], extra[lk]), lk[0]))
+        for lang, k in extra_keys:
+            code, markers, chans, art, signed, over, finish = k
+            base = code if re.search(r"-\w*\d", code) else f"{code}-{re.sub(r'[^A-Za-z0-9]+', '', c['name'])}"
+            words = [] if code not in by_code else ([suffix_of(chans[0])] if chans else []) + ([FINISH_WORD.get(finish, finish.title())] if finish != "std" else [])
+            pid = cand = "-".join([base, *words, lang])
+            n = 2
+            while cand in taken:
+                cand, n = f"{pid}-{n}", n + 1
+            taken.add(cand)
+            ids[(lang, k)] = cand
 
         types = [("Card" if t == "other" else t.capitalize()) for t in c["types"]]
         ctype = " ".join(types)
@@ -185,9 +211,10 @@ def build(catalog, old=None, links=None):
             img = next((image(p) for p in ps if p.get("images")), None)
             if img and k[-1] == "std":
                 plain_img.setdefault(k[0], img)
-        for k in keys:
-            code, markers, chans, art, signed, over, finish = k
-            ps = groups[k]
+        for k in [*keys, *extra_keys]:
+            lang = k[0] if k in extra else None
+            ps = extra[k] if lang else groups[k]
+            code, markers, chans, art, signed, over, finish = k[1] if lang else k
             p0 = ps[0]
             setslug = sets[p0["setId"]]["slug"]
             pset = next((f"{ch.split('-')[1].upper()}-NN" for ch in chans if ch.startswith("nexus-")), None) or next((SET_OF_CHANNEL[ch] for ch in chans if ch in SET_OF_CHANNEL), setslug)
@@ -205,6 +232,10 @@ def build(catalog, old=None, links=None):
             if chans:
                 kind.append(" · ".join(channel_chain(chans[0], channels)))
             m = re.search(r"-[A-Z]*(\d+)", code)
+            own = next((image(p) for p in ps if p.get("images")), None)
+            if lang and not own:  # the plain printing's picture in that language, else in English
+                plain_k = next((g for g in keys if g[0] == code and g[-1] == "std"), None)
+                own = image({"images": [{"imageId": langs[plain_k][lang]}]}) if plain_k and langs[plain_k].get(lang) else None
             printings.append({
                 "id": ids[k],
                 "set": pset,
@@ -216,12 +247,13 @@ def build(catalog, old=None, links=None):
                 "signature": signed,
                 "promo": bool(markers) or bool(chans),
                 "artist": next((p["artist"] for p in ps if p.get("artist")), "") or "",
-                "img": next((image(p) for p in ps if p.get("images")), None) or plain_img.get(code),
+                "img": own or plain_img.get(code),
                 # exists only as foil, or not as foil; nothing: both (or not known)
                 **({"foil": "only"} if finishes == {"foil"} else {"foil": "no"} if finishes == {"normal"} else {}),
+                **({"lang": lang} if lang else {"langs": dict(sorted(langs[k].items()))} if langs.get(k) else {}),
             })
         # the card's id: the one it had, else its plain printing
-        new_ids = [p["id"] for p in printings]
+        new_ids = [p["id"] for p in printings if "lang" not in p]
         card_id = next((i for i in new_ids if i in old_cards), new_ids[0])
         if links is not None:
             links["cards"][cid] = card_id
@@ -230,10 +262,8 @@ def build(catalog, old=None, links=None):
                     links["printings"][uuid[id(p)]] = [ids[k], version(p)]
             for p in foreign[cid]:
                 k = group_key(p)
-                exact = k in ids and p["language"] in LANG_VER
-                links["printings"][uuid[id(p)]] = [ids[k] if exact else ids[keys[0]], version(p, None if p["language"] in LANG_VER else "zh" if p["language"] == "TC" else "")]
-                if not exact:
-                    links["approx"].append(uuid[id(p)])
+                if p["language"] in LANG_VER:
+                    links["printings"][uuid[id(p)]] = [ids[k] if k in groups else ids[(LANG_VER[p["language"]], k)], version(p)]
         base = groups[keys[0]][0]
         errata = c["errata"][0] if c.get("errata") else None
         text = plain(errata["correctedRulesText"] if errata and errata.get("correctedRulesText") else base.get("printedRulesText"))
@@ -343,19 +373,25 @@ def save_icons(cards):
 def save_images(cards):
     out = WEB / "img"
     out.mkdir(exist_ok=True)
+
+    def keep(url, name):
+        f = out / (re.sub(r"[^\w.-]", "_", name) + Path(url).suffix)
+        if not f.exists():
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+                    f.write_bytes(r.read())
+            except Exception as e:
+                print(f"  image {name}: {e}", file=sys.stderr)
+                return None
+        return "img/" + f.name
+
     for c in cards:
         for p in c["printings"]:
-            if not p["img"]:
-                continue
-            f = out / (re.sub(r"[^\w.-]", "_", p["id"]) + Path(p["img"]).suffix)
-            if not f.exists():
-                try:
-                    with urllib.request.urlopen(urllib.request.Request(p["img"], headers=UA), timeout=30) as r:
-                        f.write_bytes(r.read())
-                except Exception as e:
-                    print(f"  image {p['id']}: {e}", file=sys.stderr)
-                    continue
-            p["img"] = "img/" + f.name
+            if p["img"]:
+                p["img"] = keep(p["img"], p["id"]) or p["img"]
+            for lang, im in (p.get("langs") or {}).items():  # an image id; the page reads a path as it is
+                if im:
+                    p["langs"][lang] = keep(f"{OPENRIFT}/media/cards/{im}-full.webp", f"{p['id']}.{lang}") or im
 
 
 def save_links(links):

@@ -88,3 +88,20 @@ test("OpenRift's collection export: code, finish and promo find the printing", (
   const zh = parseBulk("Card ID,Card Name,Finish,Art Variant,Promo,Quantity,Language\nOGN-007,Fury Rune,Normal,normal,,2,Chinese\n");
   assert.equal(`${zh.items[0].id} ${zh.items[0].ver}`, "OGN-007 zh");
 });
+
+test("languages: a printing's languages, its picture in one, and the version a language-only printing takes", () => {
+  const PRINTS = G("PRINTS"), langsOf = G("langsOf"), langImg = G("langImg"), autoVer = G("autoVer"), showLang = G("showLang"), langCode = G("langCode");
+  const withZh = [...PRINTS.values()].find((x) => x.p.langs?.zh && !x.p.langs.zh.includes("/")).p;
+  assert.deepEqual(plain(langsOf(withZh)).slice(0, 1), ["en"]);
+  assert.ok(langsOf(withZh).includes("zh"));
+  assert.equal(langImg(withZh, "zh"), `https://openrift.app/media/cards/${withZh.langs.zh}-full.webp`);
+  assert.equal(langImg(withZh, "en"), withZh.img);
+  const zhOnly = [...PRINTS.values()].find((x) => x.p.lang === "zh" && !x.p.foil).p;
+  assert.deepEqual(plain(langsOf(zhOnly)), ["zh"]);
+  assert.equal(autoVer(zhOnly.id, ""), "zh");          // counted as Chinese whatever you add as
+  assert.equal(autoVer(zhOnly.id, "fr-foil"), "zh-foil");
+  assert.equal(showLang(zhOnly.id, "en"), "zh");
+  assert.equal(showLang(withZh.id, "zh"), "zh");
+  assert.ok(PRINTS.has("FND-196-ZH"));                 // Founders, only printed in Chinese
+  assert.deepEqual(["繁體", "zh-TW", "tc", "中文", "kr"].map(langCode), ["tc", "tc", "tc", "zh", "ko"]);
+});

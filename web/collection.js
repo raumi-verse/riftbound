@@ -19,16 +19,33 @@ const SET_IDS = new Set([...PRINTS.keys()].map((id) => id.split("-")[0]));
 const ALIASES = (typeof DATA !== "undefined" && DATA.aliases) || {};
 for (const [old, now] of Object.entries(ALIASES)) { const hit = PRINTS.get(now.toUpperCase()); if (hit && !PRINTS.has(old.toUpperCase())) PRINTS.set(old.toUpperCase(), hit); }
 
-const LANGS = { en: ["English", "EN"], zh: ["Chinese", "中"], fr: ["French", "FR"], ko: ["Korean", "한"] };
+const LANGS = { en: ["English", "EN"], zh: ["Chinese", "中"], tc: ["Traditional Chinese", "繁"], fr: ["French", "FR"], ko: ["Korean", "한"] };
 const verOf = (lang, foil) => [lang in LANGS && lang !== "en" ? lang : "", foil ? "foil" : ""].filter(Boolean).join("-");
 const langOf = (ver) => { const l = String(ver || "").split("-")[0]; return l in LANGS ? l : "en"; };
 const isFoil = (ver) => String(ver || "").endsWith("foil");
 const VERSIONS = Object.fromEntries(Object.entries(LANGS).flatMap(([l, [n]]) => [[verOf(l), n], [verOf(l, true), `${n} foil`]]));
 const VER_SHORT = Object.fromEntries(Object.entries(LANGS).flatMap(([l, [, s]]) => [[verOf(l), s], [verOf(l, true), `${s} ✦`]]));
-// A version as the printing exists: foil where it's only made as foil, not where it never is (p.foil from sync.py)
+// A version as the printing exists: in its language where it's only printed in one (p.lang), foil where it's only made
+// as foil, not where it never is (p.foil from sync.py)
 function autoVer(id, ver = "") {
-  const f = PRINTS.get(id.toUpperCase())?.p.foil;
-  return verOf(langOf(ver), f === "only" || (f !== "no" && isFoil(ver)));
+  const p = PRINTS.get(id.toUpperCase())?.p, f = p?.foil;
+  return verOf(p?.lang || langOf(ver), f === "only" || (f !== "no" && isFoil(ver)));
+}
+// the languages a printing is printed in: its own only, or English and its langs (sync.py)
+const langsOf = (p) => (p.lang ? [p.lang] : ["en", ...Object.keys(p.langs || {})]);
+// its picture in a language: that language's (an OpenRift image id, or a path with --images), else its own
+const OR_MEDIA = "https://openrift.app/media/cards/";
+function langImg(p, lang) {
+  const v = lang && p?.langs?.[lang];
+  return v ? (v.includes("/") ? v : `${OR_MEDIA}${v}-full.webp`) : p?.img || null;
+}
+// the language to show a printing in: the one asked for if it's printed in it, else the only one you have it in
+function showLang(id, lang) {
+  const p = PRINTS.get(String(id).toUpperCase())?.p;
+  if (!p || p.lang) return p?.lang || "en";
+  if (lang && langsOf(p).includes(lang)) return lang;
+  const have = [...new Set(Object.keys(VERSIONS).filter((k) => COLL.v(id, k)).map(langOf))];
+  return have.length === 1 ? have[0] : "en";
 }
 // copies counted as a version their printing doesn't exist in: [{id, n, from, to}]
 function wrongFoils() {
@@ -36,12 +53,12 @@ function wrongFoils() {
 }
 // "ogn 42 zh foil": the version words at the end, and the rest; ver undefined without any
 // "Chinese", "zh", "中文" -> zh; English for anything else
-const langCode = (s = "") => { const w = String(s).trim().toLowerCase(); return /^(zh|cn|chi|中)/.test(w) ? "zh" : /^fr/.test(w) ? "fr" : /^(ko|kr|한)/.test(w) ? "ko" : "en"; };
+const langCode = (s = "") => { const w = String(s).trim().toLowerCase(); return /^(tc|zh-?(tw|hk|hant)|trad|繁)/.test(w) ? "tc" : /^(zh|cn|chi|中)/.test(w) ? "zh" : /^fr/.test(w) ? "fr" : /^(ko|kr|한)/.test(w) ? "ko" : "en"; };
 function splitVersion(s) {
   let lang, foil, m;
-  while ((m = s.match(/^(.*\S)\s+(foil|zh|cn|chinese|中文|fr|french|ko|kr|korean|한국어|en|english)$/i))) {
+  while ((m = s.match(/^(.*\S)\s+(foil|zh|cn|chinese|中文|tc|traditional|繁體|繁|fr|french|ko|kr|korean|한국어|en|english)$/i))) {
     const w = m[2].toLowerCase();
-    if (w === "foil") foil = true; else lang = /^en/.test(w) ? "en" : /^fr/.test(w) ? "fr" : /^(k|한)/.test(w) ? "ko" : "zh";
+    if (w === "foil") foil = true; else lang = /^en/.test(w) ? "en" : /^fr/.test(w) ? "fr" : /^(k|한)/.test(w) ? "ko" : /^(tc|trad|繁)/.test(w) ? "tc" : "zh";
     s = m[1];
   }
   return { rest: s, ver: lang || foil ? verOf(lang, foil) : undefined };
