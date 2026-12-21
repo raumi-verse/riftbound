@@ -55,11 +55,20 @@ const LIB = {
     for (const v of LIB.versions(id)) STORE.del("deckver", v.id);
     STORE.del("deck", id);
   },
+  // the event is the pairing's: changed on one game of a best of 3, it changes on the others
   saveMatch(id, fields) {
+    const others = id && "event" in fields ? LIB.pairing(id).filter((m) => m.id !== id && m.event !== fields.event) : [];
     id ||= STORE.uid();
     const old = STORE.get("match", id) || { source: "app", date: new Date().toISOString(), tags: [], notes: "" };
     STORE.put("match", id, { ...old, ...fields });
+    for (const m of others) STORE.put("match", m.id, { ...strip(m), event: fields.event });
     return id;
+  },
+  // the games played against the same opponent in one go: a best of 3's games in order, or the game alone
+  pairing(id) {
+    const m = LIB.matches().find((x) => x.id === id);
+    if (!m) return [];
+    return seriesOf(LIB.matches(m.deck)).find((u) => u.id === id || u.games?.some((g) => g.id === id))?.games || [m];
   },
   removeMatch: (id) => STORE.del("match", id),
 };
@@ -95,7 +104,7 @@ function seriesOf(ms) {
     const g = u.games, wins = { me: g.filter((m) => m.result === "win").length, opp: g.filter((m) => m.result === "loss").length };
     const last = g.at(-1);
     return { id: `s:${g[0].id}`, series: true, games: g, wins, result: wins.me > wins.opp ? "win" : wins.opp > wins.me ? "loss" : "draw",
-      date: last.date, deck: last.deck, deckver: last.deckver, oppLegend: g[0].oppLegend, oppName: g[0].oppName, event: g[0].event,
+      date: last.date, deck: last.deck, deckver: last.deckver, oppLegend: g[0].oppLegend, oppName: g[0].oppName, event: g.find((m) => m.event)?.event || "",
       first: g[0].first, source: g[0].source, needsNotes: g.some((m) => m.needsNotes) };
   }).sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 }

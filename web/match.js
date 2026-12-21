@@ -108,7 +108,7 @@ function matchDialog(m, done = () => {}, opts = {}) {
         ${seg("Went first", "first", [["true", "Me"], ["false", "Them"], ["", "?"]], m.first ?? "")}
         ${seg("Game", "game", [["", "single"], [1, "1"], [2, "2"], [3, "3"]], m.game ?? "")}
         <div><label class="field"><span>Opponent</span><input name="oppName" value="${esc(m.oppName)}" placeholder="name" autocomplete="off"></label>${fillChips("oppName", usualNames())}</div>
-        <div><label class="field"><span>Event</span><input name="event" value="${esc(m.event)}" placeholder="e.g. Nexus Night" autocomplete="off"></label>${fillChips("event", usualEvents())}</div>
+        <div><label class="field"><span>Event${m.id && LIB.pairing(m.id).length > 1 ? " <small>(every game of the best of 3)</small>" : ""}</span><input name="event" value="${esc(m.event)}" placeholder="e.g. Nexus Night" autocomplete="off"></label>${fillChips("event", usualEvents())}</div>
         <label class="field"><span>When</span><input type="datetime-local" name="date" value="${toLocalInput(m.date)}" required></label>
       </div></details>
       ${m.oppList ? `<details class="more-fields"><summary>Opponent's list</summary><pre>${esc(listText(m.oppList))}</pre></details>` : ""}

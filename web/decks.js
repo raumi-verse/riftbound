@@ -210,7 +210,7 @@ function matchTable(ms, withDeck = false) {
   const vn = (id) => { if (!id) return ""; if (!vers.has(id)) vers.set(id, LIB.version(id)?.n); return vers.get(id) ? `v${vers.get(id)}` : ""; };
   const game = (m, inSeries) => {
     const opp = cardOf(m.oppLegend);
-    const about = [inSeries ? "" : withDeck ? LIB.deck(m.deck)?.name || (m.deck ? "deleted deck" : "no deck") : vn(m.deckver), inSeries ? "" : day(m.date), m.game ? `game ${m.game}` : "", m.first == null ? "" : m.first ? "went first" : "went second", m.event, m.source === "tts" ? "TTS" : ""].filter(Boolean);
+    const about = [inSeries ? "" : withDeck ? LIB.deck(m.deck)?.name || (m.deck ? "deleted deck" : "no deck") : vn(m.deckver), inSeries ? "" : day(m.date), m.game ? `game ${m.game}` : "", m.first == null ? "" : m.first ? "went first" : "went second", inSeries ? "" : m.event, m.source === "tts" ? "TTS" : ""].filter(Boolean);
     const score = m.me || m.opp ? `${scoreOf(m.me)}–${scoreOf(m.opp)}` : "";
     return `<li><button type="button" class="list-row ${esc(m.result || "")}" data-m="${esc(m.id)}">
       ${inSeries ? "" : cardPic(opp)}

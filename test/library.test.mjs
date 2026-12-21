@@ -171,6 +171,20 @@ test("seriesOf: a best of 3 is one match, by series id or by game numbers", () =
   assert.deepEqual([r.win, r.loss], [2, 2]);
 });
 
+test("the event is the pairing's: changed on one game of a best of 3, it changes on all", () => {
+  const at = (h) => new Date(Date.UTC(2026, 11, 1, h)).toISOString();
+  const a = LIB.saveMatch(null, { deck: "ev", oppLegend: "OGN-251", series: "sev", game: 1, result: "win", event: "Nexus Night", date: at(10) });
+  const b = LIB.saveMatch(null, { deck: "ev", oppLegend: "OGN-251", series: "sev", game: 2, result: "win", event: "Nexus Night", date: at(11) });
+  const c = LIB.saveMatch(null, { deck: "ev", oppLegend: "OGN-251", game: 1, result: "loss", event: "Nexus Night", date: at(12) }); // a lone game after
+  const lone = LIB.saveMatch(null, { deck: "ev", oppLegend: "OGN-001", result: "loss", event: "Nexus Night", date: at(15) });
+  assert.deepEqual(plain(LIB.pairing(b).map((m) => m.id)), [a, b]);
+  assert.deepEqual(plain(LIB.pairing(lone).map((m) => m.id)), [lone]);
+  LIB.saveMatch(b, { event: "Regional" });
+  const ev = (id) => LIB.matches("ev").find((m) => m.id === id).event;
+  assert.deepEqual([ev(a), ev(b), ev(c), ev(lone)], ["Regional", "Regional", "Nexus Night", "Nexus Night"]);
+  assert.equal(G("seriesOf")(LIB.matches("ev")).find((u) => u.series).event, "Regional");
+});
+
 test("a best of 3 from the Play page: every game carries the series id", () => {
   const GAME = G("GAME");
   const g1 = GAME.start({ deck: "d", bo: 3 }), m1 = GAME.toMatch(g1, "loss");
