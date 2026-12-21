@@ -69,6 +69,21 @@ function pickLegend(current, done, { title = "Opponent's legend", unknown = true
   if (matchMedia("(hover: hover)").matches) $(".find", d).focus(); // on a phone the keyboard would cover the pictures
 }
 
+// ---------- the points of a game, by turn ----------
+
+const plusMinus = (n) => `${n > 0 ? "+" : "−"}${Math.abs(n)}`;
+// the items of an <ol class="history">, the newest turn on top. g: the game being played or a saved match
+function historyRows(g, names = { me: "Me", opp: "Opponent" }) {
+  const points = GAME.history(g).map((p) => ({ ...p, turn: p.turn || 1 })), turns = [];
+  for (let t = Math.max(g.turn || g.turns || 1, ...points.map((p) => p.turn)); t >= 1; t--) {
+    const whose = GAME.mine({ first: g.first, turn: t });
+    const rows = points.filter((p) => p.turn === t).reverse();
+    turns.push(`<li><h3>Turn ${t}${whose == null ? "" : ` <small>${esc(names[whose ? "me" : "opp"])}</small>`}</h3>${rows.map((p) =>
+      `<div class="k-${esc(p.kind)}">${KIND_ICON[p.kind] || ""}<span class="txt"><b>${esc(names[p.who])}</b><small>${KIND_LABEL[p.kind] || ""} ${plusMinus(p.delta)}</small></span><output title="Me – opponent">${p.me}–${p.opp}</output></div>`).join("") || `<p class="note">No points</p>`}</li>`);
+  }
+  return turns.join("");
+}
+
 // ---------- the sheet for a game ----------
 // m: the match (or {deck, …} for a new one); done(id|null) after it was saved or deleted.
 // opts for the end of a counted game: {title, save: (fields) => …, discard: () => …, cancelled: () => …}
@@ -84,6 +99,7 @@ function matchDialog(m, done = () => {}, opts = {}) {
       ${seg("Result", "result", [["win", "Win"], ["loss", "Loss"], ["draw", "Draw"]], m.result)}
       ${legendField("oppLegend", m.oppLegend)}
       <details class="more-fields"><summary>Score <output class="sum"></output></summary><div class="scores">${side("me", "Me")}${side("opp", "Opponent")}</div></details>
+      ${m.id && m.log?.length ? `<details class="more-fields"><summary>History</summary><ol class="history">${historyRows(m, { me: "Me", opp: m.oppName || cardOf(m.oppLegend)?.champion || "Opponent" })}</ol></details>` : ""}
       <div class="field"><span>Tags</span>${tagInput("tags", m.tags || [], usualTags())}</div>
       <label class="field"><span>Notes</span><textarea name="notes" rows="4" placeholder="How did it go? What would you do differently?">${esc(m.notes)}</textarea></label>
       <details class="more-fields"><summary>More</summary><div class="fields">

@@ -195,7 +195,7 @@ const GAME = {
   // the points in the order they were made, each with the score after it: [{turn, who, kind, delta, me, opp}]
   history(g) {
     const n = { me: 0, opp: 0 };
-    return g.log.filter((l) => l.kind !== "turn").map((l) => { n[l.who] += l.delta; return { ...l, ...n }; });
+    return (g.log || []).filter((l) => l.who in n).map((l) => { n[l.who] += l.delta; return { ...l, ...n }; });
   },
   // whose turn it is, if who went first is known: turns alternate, the first player has the odd ones
   mine: (g) => (g.first == null ? null : (g.turn % 2 === 1) === g.first),

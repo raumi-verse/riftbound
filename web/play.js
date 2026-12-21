@@ -120,7 +120,7 @@ function paint(g) {
   }
   root.querySelectorAll(".undo").forEach((b) => (b.disabled = !g.log.length));
   const last = GAME.history(g).slice(-4).reverse(); // the newest first: a narrow screen cuts off the oldest
-  $(".recent", root).innerHTML = `<span class="points">${last.map((p) => `<span class="k-${p.kind}">${KIND_ICON[p.kind]}${p.who === "me" ? "Me" : "Them"} ${signed(p.delta)}</span>`).join("") || "No points yet"}</span><span class="all">History ›</span>`;
+  $(".recent", root).innerHTML = `<span class="points">${last.map((p) => `<span class="k-${p.kind}">${KIND_ICON[p.kind]}${p.who === "me" ? "Me" : "Them"} ${plusMinus(p.delta)}</span>`).join("") || "No points yet"}</span><span class="all">History ›</span>`;
   drawHistory?.(g);
   $(".turn", root).textContent = `Turn ${g.turn} →`;
   $(".series", root).innerHTML = g.bo > 1 ? `<b>Bo3</b><small>game ${g.game} · ${g.wins.me}–${g.wins.opp}</small>` : "<b>Bo1</b>";
@@ -130,21 +130,11 @@ function paint(g) {
   $(".ask-first", root).hidden = !!w || g.first != null;
   if (w) $(".won b", root).textContent = `${sideOf(g, w).name} reached ${g.target}`;
 }
-const signed = (n) => `${n > 0 ? "+" : "−"}${Math.abs(n)}`;
 // every point of this game by turn, the newest on top; follows the game while it's open
 let drawHistory = null;
 function historySheet() {
   const d = sheet({ title: "History", cls: "wide", html: `<ol class="history"></ol>`, onClose: () => (drawHistory = null) });
-  drawHistory = (g) => {
-    const points = GAME.history(g), turns = [];
-    for (let t = g.turn; t >= 1; t--) {
-      const whose = GAME.mine({ ...g, turn: t });
-      const rows = points.filter((p) => p.turn === t).reverse();
-      turns.push(`<li><h3>Turn ${t}${whose == null ? "" : ` <small>${esc(sideOf(g, whose ? "me" : "opp").name)}</small>`}</h3>${rows.map((p) =>
-        `<div class="k-${p.kind}">${KIND_ICON[p.kind]}<span class="txt"><b>${esc(sideOf(g, p.who).name)}</b><small>${KIND_LABEL[p.kind]} ${signed(p.delta)}</small></span><output title="You – them">${p.me}–${p.opp}</output></div>`).join("") || `<p class="note">No points</p>`}</li>`);
-    }
-    $(".history", d).innerHTML = turns.join("");
-  };
+  drawHistory = (g) => ($(".history", d).innerHTML = historyRows(g, { me: sideOf(g, "me").name, opp: sideOf(g, "opp").name }));
   drawHistory(getGame());
 }
 // a tap adds one, holding takes one off

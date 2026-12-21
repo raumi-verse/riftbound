@@ -142,7 +142,7 @@ rulings are shown from [Joutes](https://www.joutes.app)' open API when a card is
 takes a deck code or a list; saving a changed list makes a new version, and each version shows what changed and its record.
 Per deck: the list across the page (as text in columns, or **Cards**: their pictures with counts) with what you're missing,
 then notes, versions, the record going first/second, by version and by opposing legend, and its games (filter by version,
-opponent, first/second, tag). **Play**, **Build**, **Log a game** and **Goldfish** are on top; pinning, archiving, tags,
+opponent, first/second, tag); a tap on a game opens it, with the **History** of its points by turn if it was counted. **Play**, **Build**, **Log a game** and **Goldfish** are on top; pinning, archiving, tags,
 copying the deck code (for Piltover Archive or the table) or the list, rulings, editing as text and deleting are under ⋯.
 A deck's tags filter the Decks page. A deck's picture is its **cover**: the legend, or any printing of any card (tap the picture on the deck's
 page); it's shown on the Decks and Play pages, the running game's bar, and behind your side of the counter.
