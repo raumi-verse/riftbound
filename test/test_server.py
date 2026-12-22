@@ -255,6 +255,8 @@ class OwnCards(unittest.TestCase):
         self.assertEqual(c["image"], "/pics/ab.jpg")
         self.assertEqual(c["notes"], {"slug": "U7-CUS-001", "type": "champion", "rarity": 1, "isSignature": False, "set": "Custom", "color_identity": "fury,chaos",
                                       "might": "4", "signature_key": "Ziggs", "spawn": "U7-CUS-002;Buff"})
+        self.assertEqual(server.tts_text("[Equip :rb_energy_1: :rb_rune_fury:] (:rb_energy_1:: Go.) [Assault 2] [Tank]"), "[Equip] [1] [Fury] ([1]: Go.) [Assault 2] [Tank]")
+        self.assertIn("might_delta", server.tts_card(7, "CUS-001", {"name": "X", "type": "Gear", "text": "[Equip :rb_energy_1:]"}, {})["notes"])
         kinds = lambda **d: server.tts_card(7, "CUS-001", {"name": "X", **d}, {})["notes"]  # noqa: E731
         self.assertEqual(kinds(type="Unit", supertype="Token", might=1)["type"], "token")
         self.assertEqual(kinds(type="Spell", supertype="Signature")["type"], "signature spell")

@@ -26,7 +26,7 @@ const REMINDERS = (() => {
 // The reminder for a keyword on card r: none if the card prints it, else the usual one with its runes in the
 // card's domain (Accelerate costs a rune of the card's domain)
 function reminder(low, base, r) {
-  if (r && [...r.alltext.matchAll(/\[([A-Za-z][A-Za-z -]*?(?: \d+)?)\] ?\(/g)].some((m) => m[1].toLowerCase() === low)) return null;
+  if (r && [...r.alltext.matchAll(/\[([A-Za-z][A-Za-z -]*?(?: \d+)?)(?: ?:rb_\w+?:)*\] ?\(/g)].some((m) => m[1].toLowerCase() === low)) return null;
   const t = REMINDERS[low] || REMINDERS[base];
   if (!t || !r) return t;
   return t.replace(/:rb_rune_(?!rainbow)\w+:/g, r.domains.length === 1 ? `:rb_rune_${r.domains[0].toLowerCase()}:` : ":rb_rune_rainbow:");
@@ -42,16 +42,38 @@ function keywordBadge(k, r) {
     : `<b class="kw">${esc(k)}</b>`;
   return tip ? `<span class="kwt" tabindex="0">${badge}<span class="tip"><b>${esc(k)}</b> ${richText(tip, null)}</span></span>` : badge;
 }
+// A rules text in pieces, for the page (richText) and for a card's drawn face (custom-page.js):
+//   {text} {sym: "might" | "exhaust" | "energy_2" | "rune_fury"} {kw: "Assault 2", cost: [sym]} {br: true}
+// note: true on those in a reminder, "(…)". "[Equip :rb_energy_1:]" is the keyword Equip with a cost.
+const PIECES = /:rb_(energy_\d+|might|exhaust|rune_(?:rainbow|fury|calm|mind|body|chaos|order)):|\[(>+)\]|\[(\p{L}[\p{L} -]*?(?: \d+)?)((?: ?:rb_\w+?:)*)\]|\n|[()（）]/gu;
+function textPieces(t) {
+  const out = [];
+  let at = 0, depth = 0;
+  const put = (x) => out.push(depth ? { ...x, note: true } : x), text = (s) => { if (s) put({ text: s }); };
+  for (const m of t.matchAll(PIECES)) {
+    text(t.slice(at, m.index));
+    at = m.index + m[0].length;
+    if (m[1]) put({ sym: m[1] });
+    else if (m[2]) text("▶");
+    else if (m[3]) put({ kw: m[3], cost: [...m[4].matchAll(/:rb_(\w+?):/g)].map((x) => x[1]) });
+    else if (m[0] === "\n") { depth = 0; put({ br: true }); }
+    else if (/[(（]/.test(m[0])) { depth++; text(m[0]); }
+    else { text(m[0]); depth = Math.max(0, depth - 1); }
+  }
+  text(t.slice(at));
+  return out;
+}
+const symIcon = (s) => {
+  const [kind, what] = s.split("_");
+  return kind === "energy" ? ICONS.energy(what) : kind === "might" ? ICONS.might() : kind === "exhaust" ? ICONS.exhaust() : what === "rainbow" ? ICONS.rune() : ICONS.domain(what);
+};
 function richText(t, r) {
-  return esc(t)
-    .replace(/:rb_energy_(\d+):/g, (_, n) => ICONS.energy(n))
-    .replace(/:rb_might:/g, ICONS.might)
-    .replace(/:rb_exhaust:/g, ICONS.exhaust)
-    .replace(/:rb_rune_rainbow:/g, ICONS.rune)
-    .replace(/:rb_rune_(\w+):/g, (_, d) => ICONS.domain(d))
-    .replace(/\[(&gt;)+\]/g, "▶")
-    .replace(/\[([A-Za-z][A-Za-z -]*?(?: \d+)?)\]/g, (_, k) => keywordBadge(k, r))
-    .replace(/\n/g, "<br>");
+  let html = "", note = false;
+  for (const p of textPieces(String(t ?? ""))) {
+    if (!!p.note !== note) { note = !note; html += note ? `<span class="rem">` : "</span>"; }
+    html += p.br ? "<br>" : p.sym ? symIcon(p.sym) : p.kw ? keywordBadge(p.kw, r) + p.cost.map(symIcon).join("") : esc(p.text);
+  }
+  return html + (note ? "</span>" : "");
 }
 
 const dots = (ds) => ds.map(ICONS.domain).join("");

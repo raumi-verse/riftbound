@@ -1002,3 +1002,6 @@ dialog.sheet.dice.landed { box-shadow: 0 20px 60px #000a, 0 0 0 2px color-mix(in
   .sheet-body > .own-form { grid-template-columns: minmax(0, 1fr); }
   .own-form .face { position: static; grid-template-columns: 120px minmax(0, 1fr); align-items: center; }
 }
+
+/* a reminder in a card's text */
+:is(.tx, .shown, .own-shown p) .rem { font-style: italic; color: var(--subtext); }

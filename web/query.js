@@ -279,7 +279,7 @@ function parse(toks) {
 }
 
 function keywords(r) {
-  return r._kw || (r._kw = [...new Set([...r.alltext.matchAll(/\[([A-Za-z][A-Za-z -]*?)(?: \d+)?\]/g)].map((m) => m[1].toLowerCase()))]);
+  return r._kw || (r._kw = [...new Set([...r.alltext.matchAll(/\[([A-Za-z][A-Za-z -]*?)(?: \d+)?(?: ?:rb_\w+?:)*\]/g)].map((m) => m[1].toLowerCase()))]);
 }
 
 function fieldValues(r, f) {

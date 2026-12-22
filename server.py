@@ -318,7 +318,7 @@ def tts_deck(db, user, key):
 # A card of the user's own as the table's cards.json has cards (riftbound-tts, build.py: its notes() says what each is for)
 RARITY = {"Common": 1, "Uncommon": 2, "Rare": 3, "Epic": 4, "Showcase": 5}
 DOMAINS = ["Fury", "Calm", "Mind", "Body", "Chaos", "Order"]
-EQUIP = re.compile(r"\[(Equip|Quick-Draw)\]|attach (this|me) to", re.I)
+EQUIP = re.compile(r"\[(Equip|Quick-Draw)[\] ]|attach (this|me) to", re.I)
 
 
 def tts_slug(user, i):
@@ -327,7 +327,8 @@ def tts_slug(user, i):
 
 
 def tts_text(t):
-    t = re.sub(r":rb_energy_(\d+):", r"[\1]", t or "")
+    t = re.sub(r"\[([^\[\]:]*[^\[\]: ]) ?((?::rb_\w+?: ?)+)\]", r"[\1] \2", t or "")  # [Equip :rb_energy_1:], as the table writes it: [Equip] [1]
+    t = re.sub(r":rb_energy_(\d+):", r"[\1]", t)
     t = t.replace(":rb_might:", "[Might]").replace(":rb_exhaust:", "[Tap]").replace(":rb_rune_rainbow:", "[Rune]")
     return re.sub(r":rb_rune_(\w+):", lambda m: f"[{m[1].capitalize()}]", t)
 
