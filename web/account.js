@@ -40,6 +40,7 @@
       <div class="row"><button type="button" class="btn tonal sync">Sync now</button><button type="button" class="btn text out">Log out</button></div>
       <div class="pk"></div>
       <div class="rift"></div>
+      <div class="blocked"></div>
       <h3>Tabletop Simulator</h3>
       <p class="note"><code>rb login &lt;token&gt;</code></p>
       <div class="tokens"><p class="note">loading…</p></div>`;
@@ -47,7 +48,15 @@
     $(".out", dlg).onclick = async () => { await SYNC.logout(); };
     passkey();
     openrift();
+    blocked();
     tokens();
+  }
+
+  // who can't send anything here (share.js)
+  function blocked() {
+    const list = STORE.all("block"), box = $(".blocked", dlg);
+    box.innerHTML = list.length ? `<h3>Blocked</h3>${list.map((r) => `<div class="token"><span><b>${esc(r.data.name || r.id)}</b></span><button type="button" class="btn text" data-unblock="${esc(r.id)}">Unblock</button></div>`).join("")}` : "";
+    box.querySelectorAll("[data-unblock]").forEach((b) => (b.onclick = () => { STORE.del("block", b.dataset.unblock); blocked(); }));
   }
 
   // the OpenRift key: kept by the server, never shown again. st: as the server just answered

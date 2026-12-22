@@ -555,3 +555,75 @@ document.addEventListener("drop", async (e) => {
   const text = await file.text(), open = $(".paste-sheet[open]");
   if (open) open.fill(text); else { $("dialog[open]")?.close(); pasteList(text); }
 });
+
+// ---------- somebody else's collection, shared with a link (#s/<id>, share.js) ----------
+
+const showOffers = () => { $("#offers").innerHTML = SHARE.offersHtml("coll"); };
+$("#share").onclick = () => SHARE.open("coll");
+STORE.on((kinds) => { if (kinds.has("sent")) showOffers(); });
+showOffers();
+
+// their copies as rows of this page's cards, in filing order: [{r (as the search has it), n, vers: {ver: n}}]
+function theirCopies(counts) {
+  const by = new Map(EXPANDED.filter((r) => !r.custom).map((r) => [r.p.id, r])), rows = new Map();
+  let unknown = 0;
+  for (const [id, c] of Object.entries(counts || {})) {
+    const r = by.get(PRINTS.get(id.toUpperCase())?.p.id), n = Math.min(9999, Math.round(Number(c?.n)) || 0);
+    if (n <= 0) continue;
+    if (!r) { unknown += n; continue; }
+    const row = rows.get(r.p.id) || { r, n: 0, vers: {} };
+    let plain = n;
+    for (const [v, k] of Object.entries(c.x || {})) if (v in VERSIONS && k > 0) { const m = Math.min(plain, Math.round(k)); row.vers[v] = (row.vers[v] || 0) + m; plain -= m; }
+    if (plain) row.vers[""] = (row.vers[""] || 0) + plain;
+    row.n += n;
+    rows.set(r.p.id, row);
+  }
+  return { rows: [...rows.values()].map((x) => ({ x, k: fileKey(x.r) })).sort((a, b) => cmp(a.k, b.k)).map(({ x }) => x), unknown };
+}
+const theirs = { q: "", spare: false, need: false };
+async function sharedColl() {
+  const [, key] = location.hash.match(/^#s\/([\w-]+)$/) || [], box = $("#shared"), at = location.hash;
+  box.hidden = !key;
+  $("main.coll").hidden = !!key;
+  if (!key) { document.title = "Riftbound collection"; return; }
+  const bar = (more = "") => `<div class="toolbar"><a class="btn tonal" href="#">←<span class="lbl"> Your collection</span></a>${more}</div>`;
+  box.innerHTML = `${bar()}<p class="empty">Loading…</p>`;
+  const data = await SHARE.get(key);
+  if (location.hash !== at) return;
+  if (data.kind === "deck") return location.replace(`decks.html#s/${key}`);
+  if (data.error) { box.innerHTML = `${bar()}<p class="empty">${esc(data.error)}</p>`; return; }
+  const { rows, unknown } = theirCopies(data.counts), spares = data.scope === "spares", what = spares ? "spares" : "collection", title = data.mine ? `Your ${what}, as others see ${spares ? "them" : "it"}` : data.by ? `${data.by}: ${what}` : `Shared ${what}`;
+  document.title = title;
+  const check = (name, on, label, tip) => `<label class="chip-check" title="${esc(tip)}"><input type="checkbox" name="${name}"${on ? " checked" : ""}><span>${label}</span></label>`;
+  box.innerHTML = `${bar(`<form class="row grow find-form"><input type="search" name="q" class="grow" placeholder="Search, e.g. d:fury t:unit" aria-label="Search" autocomplete="off" spellcheck="false" value="${esc(theirs.q)}">
+      ${spares ? "" : check("spare", theirs.spare, "Spares", "What they have beyond a playset")}${data.mine ? "" : check("need", theirs.need, "I need", "Cards you have less than a playset of")}</form><button type="button" class="btn tonal" id="copy-list">⧉ Copy list</button>`)}
+    <h2>${esc(title)} <small id="their-n"></small></h2><p class="err" role="alert"></p><div id="their-cards"></div>`;
+  const f = $("form", box), limit = (r) => (KEEP.always(r) ? Infinity : KEEP.size(r));
+  let shown = [];
+  function draw() {
+    Object.assign(theirs, { q: f.elements.q.value.trim(), spare: !!f.elements.spare?.checked, need: !!f.elements.need?.checked });
+    const res = theirs.q ? run(`${theirs.q} show:printings`) : null, hits = res && new Set(res.sections.flatMap((x) => x.rows.map((r) => r.p.id)));
+    $(".err", box).textContent = res?.errors?.join(" · ") || "";
+    shown = rows.map((x) => (theirs.spare && !spares ? { ...x, n: x.n - limit(x.r) } : x))
+      .filter((x) => x.n > 0 && (!hits || hits.has(x.r.p.id)) && (!theirs.need || haveN({ ...x.r, _exp: false }) < KEEP.size(x.r)));
+    const n = shown.reduce((k, x) => k + x.n, 0), sets = new Map();
+    shown.forEach((x, i) => { const s = x.r.p.set; if (!sets.has(s)) sets.set(s, []); sets.get(s).push([x, i]); });
+    $("#their-n").textContent = `${n} card${n === 1 ? "" : "s"}, ${new Set(shown.map((x) => x.r.id)).size} different${unknown && !theirs.q ? ` · ${unknown} not known here yet` : ""}`;
+    const tile = ([{ r, n: k, vers }, i]) => {
+      const said = Object.entries(vers).filter(([v]) => v).map(([v, m]) => `${m} ${VER_SHORT[v]}`).join(" · "), src = sized(langImg(r.p, langOf(Object.keys(vers)[0])) || r.p.img);
+      return `<button type="button" class="card${r.landscape ? " land" : ""}" data-at="${i}" title="${esc(`${r.name} · ${r.p.id} · ${verList(vers)}`)}">${src ? `<img loading="lazy" src="${esc(src)}" alt="${esc(r.name)}">` : `<span class="noimg">${esc(r.name)}</span>`}<span class="have">×${k}${said ? ` <small>${esc(said)}</small>` : ""}</span></button>`;
+    };
+    $("#their-cards").innerHTML = [...sets].map(([s, list]) => `<h3>${esc(setName(s))} <small>${list.reduce((k, [x]) => k + x.n, 0)}</small></h3><div class="grid" style="--w:150px">${list.map(tile).join("")}</div>`).join("") || `<p class="empty">Nothing here.</p>`;
+  }
+  let t;
+  f.onsubmit = (e) => { e.preventDefault(); draw(); };
+  f.oninput = () => { clearTimeout(t); t = setTimeout(draw, 150); };
+  $("#their-cards").onclick = (e) => { const b = e.target.closest("[data-at]"); if (b) showCard(shown[b.dataset.at].r, ""); };
+  $("#copy-list").onclick = async () => {
+    const text = shown.map(({ r, n, vers }) => `${n} ${r.name} (${r.p.id})${Object.keys(vers).some(Boolean) ? ` ${verList(vers)}` : ""}`).join("\n");
+    try { await navigator.clipboard.writeText(text); toast(`Copied · ${shown.length} lines`); } catch { toast("Couldn't copy"); }
+  };
+  draw();
+}
+addEventListener("hashchange", sharedColl);
+sharedColl();

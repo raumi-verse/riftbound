@@ -1003,6 +1003,20 @@ dialog.sheet.dice.landed { box-shadow: 0 20px 60px #000a, 0 0 0 2px color-mix(in
   .own-form .face { position: static; grid-template-columns: 120px minmax(0, 1fr); align-items: center; }
 }
 
+/* sharing (share.js): what friends sent, a shared deck, a shared collection */
+nav.pages a[data-new] { position: relative; }
+nav.pages a[data-new]::after { content: ""; position: absolute; top: 6px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.offer q { color: var(--subtext); }
+.sheet.share .link .row { flex-wrap: nowrap; }
+.sheet.share .link input { flex: 1 1 auto; min-width: 0; }
+.deck-head h2.title { margin: 0; }
+.own-shown { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 1rem; }
+.own-shown figure { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: .9rem; margin: 0; align-items: start; }
+.own-shown .pic { width: 130px; }
+.own-shown figcaption small { display: block; }
+.find-form { flex: 1 1 20rem; flex-wrap: wrap; }
+.find-form input[type=search] { flex: 1 1 12rem; width: auto; }
+
 /* a reminder in a card's text */
 :is(.tx, .shown, .own-shown p) .rem { font-style: italic; color: var(--subtext); }
 .own-form .fonts summary { cursor: pointer; padding: .4rem 0; color: var(--subtext); }

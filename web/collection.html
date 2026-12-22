@@ -23,13 +23,16 @@
     <button type="button" id="file" class="btn tonal" hidden></button>
     <button type="button" id="spares" class="btn tonal" hidden></button>
     <span class="grow"></span>
+    <button type="button" id="share" class="btn tonal">Share</button>
     <button type="button" id="timeline" class="btn tonal">↶ Timeline</button>
     <button type="button" id="order" class="btn tonal"></button>
   </div>
+  <div id="offers"></div>
   <div class="totals" id="totals"></div>
   <div class="note-bar" id="foil-note" hidden></div>
   <div class="sets" id="sets" aria-label="Sets"></div>
 </main>
+<main class="coll" id="shared" hidden></main>
 <footer>
   <p id="synced"></p>
   <p>Card data and images via <a href="https://openrift.app">OpenRift</a>, symbols via <a href="https://piltoverarchive.com">Piltover Archive</a>. Source on <a href="https://github.com/raumi-verse/riftbound">GitHub</a>.</p>
@@ -60,6 +63,7 @@
 <script src="rulings.js"></script>
 <script src="cardview.js"></script><script src="versions.js"></script>
 <script src="rift.js"></script>
+<script src="share.js"></script>
 <script src="collection-page.js"></script>
 <script src="shell.js"></script>
 <script src="account.js"></script>

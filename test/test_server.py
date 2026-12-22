@@ -210,6 +210,112 @@ class Server(unittest.TestCase):
 JPEG = b"\xff\xd8\xff\xe0" + b"a card" * 50
 
 
+class Sharing(unittest.TestCase):
+    """Links to a deck or the collection, and sending them: what others see, and above all what they don't."""
+    setUp, tearDown, call, login, sync = Server.setUp, Server.tearDown, Server.call, Server.login, Server.sync
+
+    def put(self, token, *recs):
+        self.sync(token, 0, [{"kind": k, "id": i, "data": d, "updated": server.now_ms(), "deleted": d is None} for k, i, d in recs])
+
+    def other(self, name="cyd"):
+        self.srv.RequestHandlerClass.app.db.add_user(name, "pw-of-" + name)
+        return self.call("POST", "/login", {"name": name, "password": "pw-of-" + name})[1]["token"]
+
+    def records(self, token, kind):
+        return {c["id"]: c["data"] for c in self.sync(token, 0, [])["changes"] if c["kind"] == kind and not c["deleted"]}
+
+    def deck(self, t):
+        self.put(t, ("deck", "d1", {"name": "Bombs", "version": "v1", "legend": "CUS-001", "notes": "SECRET plan", "tags": ["SECRET"]}),
+                 ("deckver", "v1", {"deck": "d1", "n": 1, "list": "1 Ziggs (CUS-001)", "code": "", "ids": "CUS-001 OGN-001", "side": "CUS-003", "created": "2026-12-01"}),
+                 ("match", "m1", {"deck": "d1", "result": "loss", "notes": "SECRET"}),
+                 ("card", "CUS-001", {"name": "Ziggs", "type": "Legend", "makes": ["CUS-002", "Buff"], "pic": "a" * 40, "replaces": "Recruit", "created": "SECRET"}),
+                 ("card", "CUS-002", {"name": "Mine", "type": "Unit", "pic": "https://spy.test/x.png"}), ("card", "CUS-003", {"name": "Side", "type": "Spell"}),
+                 ("card", "CUS-004", {"name": "SECRET unreleased", "type": "Spell"}))
+
+    def test_a_link_to_a_deck(self):
+        t = self.login()
+        self.deck(t)
+        self.assertEqual(self.call("POST", "/shares", {"kind": "deck", "ref": "d1"})[0], 401)
+        i = self.call("POST", "/shares", {"kind": "deck", "ref": "d1"}, t)[1]["id"]
+        self.assertGreaterEqual(len(i), 20)
+        self.assertEqual(self.call("POST", "/shares", {"kind": "deck", "ref": "d1"}, t)[1]["id"], i)
+        s, b, _ = self.call("GET", "/shared/" + i)  # without a login
+        self.assertEqual((s, b["name"], b["list"], sorted(b["cards"])), (200, "Bombs", "1 Ziggs (CUS-001)", ["CUS-001", "CUS-002", "CUS-003"]))
+        self.assertNotIn("SECRET", json.dumps(b))
+        self.assertNotIn("by", b)
+        self.assertEqual(b["cards"]["CUS-001"]["pic"], "a" * 40)
+        self.assertNotIn("replaces", b["cards"]["CUS-001"])
+        self.assertNotIn("pic", b["cards"]["CUS-002"])  # another server's picture would tell it who looks
+        self.assertNotIn("mine", self.call("GET", "/shared/" + i, token=self.other())[1])
+        self.assertEqual({k: self.call("GET", "/shared/" + i, token=t)[1][k] for k in ("by", "mine")}, {"by": "ann", "mine": "d1"})
+        self.assertEqual(self.call("GET", "/shared/" + i, token="ended")[0], 200)
+        # it follows the deck, and ends with it
+        self.put(t, ("deckver", "v2", {"deck": "d1", "n": 2, "list": "1 New", "ids": ""}), ("deck", "d1", {"name": "Bombs 2", "version": "v2"}))
+        self.assertEqual(self.call("GET", "/shared/" + i)[1]["list"], "1 New")
+        self.put(t, ("deck", "d1", None))
+        self.assertEqual(self.call("GET", "/shared/" + i)[0], 404)
+
+    def test_links_are_the_users_own(self):
+        t, cyd = self.login(), self.other()
+        self.deck(t)
+        i = self.call("POST", "/shares", {"kind": "deck", "ref": "d1"}, t)[1]["id"]
+        self.assertEqual(self.call("POST", "/shares", {"kind": "deck", "ref": "d1"}, cyd)[0], 404)  # not a deck of cyd's
+        self.assertEqual(self.call("GET", "/shares", token=cyd)[1], [])
+        self.call("DELETE", "/shares/" + i, token=cyd)
+        self.assertEqual(self.call("GET", "/shared/" + i)[0], 200)
+        self.assertEqual([(x["id"], x["ref"]) for x in self.call("GET", "/shares", token=t)[1]], [(i, "d1")])
+        self.call("DELETE", "/shares/" + i, token=t)
+        self.assertEqual(self.call("GET", "/shared/" + i)[0], 404)
+        self.assertEqual(self.call("GET", "/shared/x'%20or%201=1")[0], 404)
+        for bad in ({"kind": "match", "ref": "m1"}, {"kind": "coll", "ref": "sold"}, {"kind": "deck"}, {"kind": "deck", "ref": ["d1"]}):
+            self.assertEqual(self.call("POST", "/shares", bad, t)[0], 400, bad)
+
+    def test_a_collection(self):
+        t = self.login()
+        self.put(t, ("coll", "OGN-001", {"n": 7, "x": {"zh": 2, "foil": 1}, "bought": "SECRET"}), ("coll", "OGN-002", {"n": 1}), ("coll", "OGN-003", {"n": 5}),
+                 ("aside", "OGN-001", {"": 9, "zh": 1}), ("aside", "OGN-404", {"": 2}), ("aside", "OGN-003", {"foil": 1}))
+        link = lambda ref: self.call("GET", "/shared/" + self.call("POST", "/shares", {"kind": "coll", "ref": ref}, t)[1]["id"])[1]  # noqa: E731
+        self.assertEqual(link("all"), {"kind": "coll", "scope": "all", "counts": {"OGN-001": {"n": 7, "x": {"zh": 2, "foil": 1}}, "OGN-002": {"n": 1}, "OGN-003": {"n": 5}}})
+        # only what's aside, no more of a version than there are, and not a word on the rest
+        self.assertEqual(link("spares"), {"kind": "coll", "scope": "spares", "counts": {"OGN-001": {"n": 5, "x": {"zh": 1}}}})
+
+    def test_sending(self):
+        t, cyd = self.login(), self.other()
+        self.deck(t)
+        send = lambda token=t, **b: self.call("POST", "/send", {"kind": "deck", "ref": "d1", **b}, token)  # noqa: E731
+        self.assertEqual([send(to="nobody")[0], send(to="ANN")[0], send(to="cyd", ref="d9")[0]], [404, 400, 404])
+        self.assertEqual(self.records(cyd, "sent"), {})
+        self.assertEqual(send(to="Cyd", note="try it " + "x" * 900)[0], 200)
+        (i, o), = self.records(cyd, "sent").items()
+        self.assertEqual((o["what"], o["from"], o["deck"]["name"], len(o["note"])), ("deck", "ann", "Bombs", server.MAX_NOTE))
+        self.assertNotIn("SECRET", json.dumps(o))
+        self.assertEqual(self.records(cyd, "deck"), {})  # nothing of cyd's changed
+        self.assertEqual(send(to="cyd", kind="coll", ref="spares")[0], 200)
+        o = next(x for x in self.records(cyd, "sent").values() if x["what"] == "coll")
+        self.assertEqual(self.call("GET", "/shared/" + o["share"])[1]["scope"], "spares")
+        # blocked: ann isn't told, cyd gets nothing
+        self.put(cyd, *[("sent", k, None) for k in self.records(cyd, "sent")], ("block", "ann", {"name": "ann"}))
+        self.assertEqual(send(to="cyd")[:2], (200, {"ok": True}))
+        self.assertEqual(self.records(cyd, "sent"), {})
+
+    def test_no_flood(self):
+        t, cyd = self.login(), self.other()
+        self.deck(t)
+        self.put(cyd, *[("sent", f"s{n}", {"what": "deck"}) for n in range(server.MOST_SENT)])
+        self.assertEqual(self.call("POST", "/send", {"to": "cyd", "kind": "deck", "ref": "d1"}, t)[0], 409)
+        self.assertEqual([self.call("POST", "/send", {"to": "x", "kind": "deck", "ref": "d1"}, t)[0] for _ in range(30)][-1], 429)
+
+    def test_keeping_a_picture(self):
+        t, cyd = self.login(), self.other()
+        i = self.call("POST", "/pics", {"data": base64.b64encode(JPEG).decode()}, t)[1]["id"]
+        self.assertEqual(self.call("POST", "/pics", {"id": i}, cyd)[1], {"id": i})
+        with self.srv.RequestHandlerClass.app.db.write() as c:
+            c.execute("delete from pics where user = (select id from users where name = 'ann')")
+        with urllib.request.urlopen(f"{self.url}/pics/{i}.jpg") as r:
+            self.assertEqual(r.read(), JPEG)
+        self.assertEqual(self.call("POST", "/pics", {"id": "0" * 40}, cyd)[0], 404)
+
+
 class OwnCards(unittest.TestCase):
     """Cards made on custom.html: their pictures, and how the table gets them."""
     setUp, tearDown, call, login, sync = Server.setUp, Server.tearDown, Server.call, Server.login, Server.sync

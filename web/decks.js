@@ -3,10 +3,13 @@
 // #            the list
 // #tag/<tag>   the decks with that tag
 // #d/<id>      one deck (#d/<id>/<version id> shows an older version)
+// #s/<id>      a deck somebody shares with a link, #o/<id> one a friend sent (share.js)
 
 const main = $("#lib");
 
 function route() {
+  const [, how, key] = location.hash.match(/^#([so])\/([\w-]+)$/) || [];
+  if (how) return sharedView(how, key);
   const [, id, ver] = location.hash.match(/^#d\/([^/]+)(?:\/(.+))?/) || [];
   const tag = (location.hash.match(/^#tag\/(.+)/) || [])[1];
   if (id && LIB.deck(id)) deckView(id, ver); else listView(tag && decodeURIComponent(tag));
@@ -134,6 +137,7 @@ function listView(tag = "") {
   main.innerHTML = `
     <div class="toolbar"><button type="button" class="btn filled" id="new-open">＋ New deck</button><a class="btn tonal" href="goldfish.html">Goldfish</a><button type="button" class="btn tonal" id="dice">🎲 Domains</button>
       ${tags.length ? `<span class="grow"></span><span class="tags"><a class="chip-btn" href="#" aria-pressed="${!tag}">All</a>${tagChips(tags, tag)}</span>` : ""}</div>
+    ${tag ? "" : SHARE.offersHtml("deck")}
     ${building.length && !tag ? `<h2>Being built</h2><div class="decks">${building.map(draftTile).join("")}</div>` : ""}
     ${by("pinned").length ? `<h2>Pinned</h2><div class="decks">${by("pinned").map(deckTile).join("")}</div>` : ""}
     ${by("active").length ? `<h2>${by("pinned").length ? "Others" : "Decks"}</h2><div class="decks">${by("active").map(deckTile).join("")}</div>` : ""}
@@ -261,6 +265,8 @@ main.addEventListener("click", (e) => {
 const TYPE_ORDER_DECK = ["Unit", "Spell", "Gear"];
 // the list as text (in columns) or as the cards' pictures, each with its count
 let listMode = (() => { try { return localStorage.getItem("rb-deck-view") || "list"; } catch { return "list"; } })();
+// another's custom card (CUSTOM.look) is on this page only
+const cardHref = (c) => (c.guest ? "" : `href="./#${encodeURIComponent(`id=${c.id}`)}"`);
 function listHtml(list, deck, arts = listMode === "arts") {
   const d = readDeck(list);
   // "have" only once there is a collection; against the copies of the whole deck (chosen champion and sideboard included)
@@ -277,11 +283,11 @@ function listHtml(list, deck, arts = listMode === "arts") {
   const row = ([c, n, p]) => {
     const have = c.printings.reduce((s, p) => s + COLL.n(p.id), 0), want = need.get(c.id) || n;
     return `<li><span class="n">${n}</span>${c.energy != null && !["Legend", "Battlefield", "Rune"].includes(c.type) ? `<img class="ic" src="icons/${c.energy}.svg" alt="${c.energy}">` : `<span class="ic"></span>`}<span class="pw">${powerIcons(c)}</span>
-      <a href="./#${encodeURIComponent(`id=${c.id}`)}" data-img="${esc(deckImg(deck, c, p) || "")}">${esc(c.name)}</a>${p !== c.id ? ` <small class="prt">${esc(p)}</small>` : ""}${domainIcons(c)}${banned(c)}${c.errata ? ` <button type="button" class="errata-b" data-card="${esc(c.id)}" title="Errata: ${esc(c.errata)}">errata</button>` : ""}${rulingsOf(c.id).length ? ` <button type="button" class="errata-b ruled" data-card="${esc(c.id)}" title="Your rulings">§ ${rulingsOf(c.id).length}</button>` : ""}${tracking && have < want ? ` <small class="miss" title="the deck needs ${want}, you have ${have}">have ${have}</small>` : ""}</li>`;
+      <a ${cardHref(c)} data-img="${esc(deckImg(deck, c, p) || "")}">${esc(c.name)}</a>${p !== c.id ? ` <small class="prt">${esc(p)}</small>` : ""}${domainIcons(c)}${banned(c)}${c.errata ? ` <button type="button" class="errata-b" data-card="${esc(c.id)}" title="Errata: ${esc(c.errata)}">errata</button>` : ""}${rulingsOf(c.id).length ? ` <button type="button" class="errata-b ruled" data-card="${esc(c.id)}" title="Your rulings">§ ${rulingsOf(c.id).length}</button>` : ""}${tracking && have < want ? ` <small class="miss" title="the deck needs ${want}, you have ${have}">have ${have}</small>` : ""}</li>`;
   };
   const art = ([c, n, p]) => {
     const have = c.printings.reduce((s, p) => s + COLL.n(p.id), 0), want = need.get(c.id) || n;
-    return `<a class="art-item${c.landscape ? " land" : ""}" href="./#${encodeURIComponent(`id=${c.id}`)}" title="${esc(`${c.name}${p !== c.id ? ` · ${p}` : ""}`)}">${cardPic(c, { img: deckImg(deck, c, p) })}<span class="n">${n}</span>${c.banned ? `<span class="miss">banned</span>` : ""}${tracking && have < want ? `<span class="miss" title="you have ${have}">have ${have}</span>` : ""}</a>`;
+    return `<a class="art-item${c.landscape ? " land" : ""}" ${cardHref(c)} title="${esc(`${c.name}${p !== c.id ? ` · ${p}` : ""}`)}">${cardPic(c, { img: deckImg(deck, c, p) })}<span class="n">${n}</span>${c.banned ? `<span class="miss">banned</span>` : ""}${tracking && have < want ? `<span class="miss" title="you have ${have}">have ${have}</span>` : ""}</a>`;
   };
   const k = deckCopies(d);
   const sec = (title, cards) => {
@@ -292,7 +298,7 @@ function listHtml(list, deck, arts = listMode === "arts") {
   };
   const mainCards = d.champion ? [d.champion, ...d.main] : d.main;
   const ofType = (t) => k.main.filter(([c]) => c.type === t || (t === "Unit" && !TYPE_ORDER_DECK.includes(c.type)));
-  const own = d.custom?.length ? `<p class="note">With cards of your own: ${esc(d.custom.join(", "))}</p>` : "";
+  const own = d.custom?.length ? `<p class="note">Custom cards: ${esc(d.custom.join(", "))}</p>` : "";
   const ok = own + (d.problems.length ? `<ul class="problems">${d.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : `<p class="legal-ok">✓ ${mainCards.length}</p>`);
   // the pictures: the main deck in curve order, then what sits beside it on the table
   if (arts) {
@@ -303,6 +309,50 @@ function listHtml(list, deck, arts = listMode === "arts") {
     ${TYPE_ORDER_DECK.map((t) => sec(t + "s", ofType(t))).join("")}
     ${sec("Battlefields", k.battlefields)}${sec("Runes", k.runes)}${sec("Sideboard", k.side)}
     ${ok}`;
+}
+
+// ---------- a deck of somebody else's ----------
+
+async function sharedView(how, key) {
+  const at = location.hash, offer = how === "o" ? STORE.get("sent", key) : null;
+  if (how === "o" && !offer?.deck) return void (location.hash = "");
+  let data = offer?.deck;
+  if (!data) {
+    if (!main.querySelector(`[data-shared="${key}"]`)) main.innerHTML = `<p class="empty">Loading…</p>`;
+    data = await SHARE.get(key);
+    if (location.hash !== at) return;
+  }
+  if (data.kind === "coll") return location.replace(`collection.html#s/${key}`);
+  const back = `<a class="btn tonal" href="#" aria-label="Back to the decks">←<span class="lbl"> Decks</span></a>`;
+  if (data.error) { main.innerHTML = `<div class="toolbar">${back}</div><p class="empty">${esc(data.error)}</p>`; return; }
+  const list = CUSTOM.look(data), r = readDeck(list), legend = r.legend, from = offer?.from || data.by, name = String(data.name || "A deck"), code = typeof data.code === "string" ? data.code : "";
+  const had = data.origin && LIB.decks().find((d) => d.origin === data.origin), mine = data.mine && LIB.deck(data.mine);
+  const customs = [...new Set([r.legend, r.champion, ...r.main, ...r.battlefields, ...r.side].filter((c) => c?.guest))];
+  document.title = `${name} · Riftbound decks`;
+  main.innerHTML = `
+    <div class="toolbar" data-shared="${esc(key)}">${back}<span class="grow"></span>
+      ${outActs({}, { code }, "btn tonal")}
+      ${customs.length ? "" : `<a class="btn tonal" href="goldfish.html#${encodeURIComponent(code || list)}">Goldfish</a>`}
+      ${mine ? `<a class="btn filled" href="#d/${esc(mine.id)}">Your deck</a>`
+        : had ? `<button type="button" class="btn tonal" id="add-new">Add as another deck</button><button type="button" class="btn filled" id="add-to">Update your copy</button>` : `<button type="button" class="btn filled" id="add-new">Add to my decks</button>`}
+    </div>
+    <div class="deck-head"><span class="cover-b">${cardPic(legend, { cls: "legend" })}</span>
+      <div class="grow"><h2 class="title">${esc(name)}</h2>
+        <p class="sub">${esc(legend?.name || "no legend")}${data.date ? ` · ${SHARE.date(data.date)}` : ""}${from ? ` · from ${esc(from)}` : ""}</p>
+        ${offer?.note ? `<p><q>${esc(offer.note)}</q></p>` : ""}${mine ? `<p class="note">As others see it.</p>` : ""}</div></div>
+    <section class="deck-list"><h2>List<span class="grow"></span><form id="view-form">${seg("", "view", [["list", "List"], ["arts", "Cards"]], listMode)}</form></h2>
+      <div id="list" class="${listMode}">${listHtml(list, null)}</div></section>
+    ${customs.length ? `<section><h2>Custom cards</h2><div class="own-shown">${customs.map((c) => `<figure>${cardPic(c)}<figcaption><b>${esc(c.name)}</b><small>${esc([c.supertype, c.type].filter(Boolean).join(" "))}</small><p>${richText(c.text, null)}</p></figcaption></figure>`).join("")}</div></section>` : ""}`;
+  $("#view-form").onchange = (e) => { listMode = e.target.value; $("#list").className = listMode; $("#list").innerHTML = listHtml(list, null); };
+  const add = (into) => async (e) => {
+    e.target.disabled = true;
+    const x = await SHARE.add(data, into);
+    location.hash = `#d/${x.deck}`;
+    if (offer) STORE.del("sent", key);
+    toast(into ? (x.created ? `Now v${LIB.version(x.version)?.n}` : "Your copy is up to date") : "Added to your decks");
+  };
+  if ($("#add-new")) $("#add-new").onclick = add(null);
+  if ($("#add-to")) $("#add-to").onclick = add(had.id);
 }
 
 const filters = { deck: null, ver: "", opp: "", first: "", tag: "" }; // of the deck shown
@@ -331,6 +381,7 @@ function deckView(id, verId) {
         <button type="button" data-act="pin">${d.status === "pinned" ? "Unpin" : "★ Pin"}</button>
         <button type="button" data-act="archive">${d.status === "archived" ? "Take out of the archive" : "Archive"}</button>
         <button type="button" data-act="tags">Tags…</button>
+        ${cur ? `<button type="button" data-act="share">Share…</button>` : ""}
         <hr>
         ${cur?.code ? `<button type="button" data-copy="${esc(cur.code)}">Copy deck code</button>` : ""}
         ${cur ? `<button type="button" data-copy="${esc(cur.list)}">Copy list</button>` : ""}
@@ -417,6 +468,7 @@ function deckView(id, verId) {
     pin: () => LIB.setDeck(id, { status: d.status === "pinned" ? "active" : "pinned" }),
     archive: () => LIB.setDeck(id, { status: d.status === "archived" ? "active" : "archived" }),
     tags: () => tagsSheet(id),
+    share: () => SHARE.open("deck", { ref: id, name: LIB.deck(id).name }),
     rules: () => rulingsSheet(cardsOfList(cur.list)),
     edit: () => { ef.hidden = false; $("#list").hidden = true; ef.list.focus(); },
     del,
@@ -466,7 +518,7 @@ main.addEventListener("click", (e) => { const b = e.target.closest("[data-card]"
 window.addEventListener("hashchange", go);
 // edits from another tab or device; not while typing in this one
 STORE.on((kinds) => {
-  if (!["deck", "deckver", "match", "coll", "ruling", "draft"].some((k) => kinds.has(k))) return;
+  if (!["deck", "deckver", "match", "coll", "ruling", "draft", "sent"].some((k) => kinds.has(k))) return;
   if (document.activeElement?.matches("input:not([type=radio]), textarea") && main.contains(document.activeElement)) return;
   if ($("dialog[open]")) return;
   route();

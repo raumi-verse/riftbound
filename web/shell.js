@@ -33,6 +33,17 @@
     STORE.on((kinds) => { if (kinds.has("game") || kinds.has("deck")) show(); });
     show();
   }
+  // what friends sent: a dot on the page it waits on, and a word when it comes
+  const links = { deck: "decks", coll: "collection" }, waiting = () => STORE.all("sent"), known = new Set(waiting().map((r) => r.id));
+  const dots = () => { for (const [what, page] of Object.entries(links)) document.querySelector(`nav.pages a[href="${page}.html"]`)?.toggleAttribute("data-new", waiting().some((r) => r.data.what === what)); };
+  STORE.on((kinds) => {
+    if (!kinds.has("sent")) return;
+    dots();
+    const fresh = waiting().filter((r) => !known.has(r.id)), o = fresh.at(-1);
+    for (const r of fresh) known.add(r.id);
+    if (o) toast(`${o.data.from} ${o.data.what === "deck" ? "sent you a deck" : "shared their collection"}`, { act: ["Look", () => { location.href = `${links[o.data.what]}.html#${o.data.what === "deck" ? `o/${o.id}` : `s/${encodeURIComponent(o.data.share)}`}`; }] });
+  });
+  dots();
   // offline use on the website (sw.js); file:// has no service workers
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");
 })();

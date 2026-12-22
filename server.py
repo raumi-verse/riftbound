@@ -30,7 +30,20 @@ here, or by the first passkey login of someone the OpenID provider (Pocket ID) l
 Pictures of the user's own cards (the page's custom.html). Anyone with the address can see one, as everybody at the
 table loads it; the address is made from the picture itself, so it can't be guessed:
     POST /pics {data: base64 of a JPEG}            -> {id}
+    POST /pics {id}                                -> {id}     one of somebody else's, kept for a card taken from them
     GET  /pics/<id>.jpg                            the picture, without a login
+
+Sharing. A link shows a deck or a collection to anybody who has it, as it is when it's opened, until it's stopped: a
+deck's name, list and own cards, never its notes, tags or games; of a collection all the counts, or only the copies put
+aside as spares. Something sent waits in the friend's records (kind "sent") until they add or dismiss it; their records
+of the kind "block" (id: a name in small letters) keep senders out, who aren't told:
+    GET  /shares                                   -> [{id, kind, ref, created}]     the user's links
+    POST /shares {kind: "deck" | "coll", ref: deck id | "all" | "spares"}  -> {id}   the same link when asked again
+    DELETE /shares/<id>
+    GET  /shared/<id>                              without a login: {kind: "deck", name, list, code, n, date, cards, origin}
+                                                   or {kind: "coll", scope, counts: {printing: {n, x?}}}; logged in also
+                                                   by: whose it is, mine: the user's own
+    POST /send {to: name, kind, ref, note?}        -> {ok}
 
 OpenRift (openrift.app) keeps the collection and the decks; the user's API key for it stays here, sealed:
     GET  /openrift                                 -> {key: bool, scopes?, added?, synced?}
@@ -91,6 +104,8 @@ create table if not exists openrift_copies (user integer not null references use
     id text not null, printing text not null, plain integer not null, primary key (user, id));
 create table if not exists pics (id text not null, user integer not null references users(id) on delete cascade,
     data blob not null, created integer not null, primary key (id, user));
+create table if not exists shares (id text primary key, user integer not null references users(id) on delete cascade,
+    kind text not null, ref text not null, created integer not null, unique (user, kind, ref));
 """
 
 
@@ -359,6 +374,60 @@ def tts_card(user, i, c, cards):
 def tts_cards(db, user):
     cards = live(db, user, "card")
     return [tts_card(user, i, c, cards) for i, c in sorted(cards.items()) if not c.get("gone")]
+
+
+# What others get to see of a deck or a collection: only what is named here
+CARD_FIELDS = ("name", "type", "supertype", "champion", "domains", "energy", "might", "power", "rarity", "tags", "text", "flavour",
+               "artist", "makes", "pic", "table", "drawn")
+MAX_LIST, MAX_NOTE, MOST_SENT = 20000, 500, 50  # characters of a list and a note, offers waiting for one user
+
+
+def shared_card(user, i, c):
+    out = {k: c[k] for k in CARD_FIELDS if k in c} | {"origin": tts_slug(user, i)}
+    for k in ("pic", "table"):  # only pictures kept here: another server would learn who looks at the card
+        if not re.fullmatch(r"[0-9a-f]{40}", str(out.get(k) or "")):
+            out.pop(k, None)
+    return out
+
+
+def shared_deck(db, user, i):
+    deck = live(db, user, "deck").get(i)
+    v = deck and live(db, user, "deckver").get(deck.get("version"))
+    if not v or not isinstance(v.get("list"), str) or len(v["list"]) > MAX_LIST:
+        raise HTTPError(404, "that deck isn't there any more")
+    cards = live(db, user, "card")
+    send = {c for c in f"{v.get('ids') or ''} {v.get('side') or ''}".split() if c in cards}
+    send |= {t for c in send for t in cards[c].get("makes") or [] if t in cards}
+    return {"kind": "deck", "name": str(deck.get("name") or "")[:200], "list": v["list"], "code": v.get("code") or "", "n": v.get("n"),
+            "date": v.get("created"), "origin": tts_slug(user, i),
+            "cards": {c: shared_card(user, c, cards[c]) for c in sorted(send)}}
+
+
+def shared_coll(db, user, scope):
+    whole = lambda v: isinstance(v, int) and not isinstance(v, bool) and v > 0  # noqa: E731
+    counts = {}
+    for i, r in live(db, user, "coll").items():
+        x = {k: n for k, n in (r.get("x") or {}).items() if whole(n)}
+        if whole(r.get("n")):
+            counts[i] = {"n": r["n"], **({"x": x} if x else {})}
+    if scope == "spares":  # no more of a version than there are, as the page counts them (ASIDE.v)
+        have = counts
+        counts = {}
+        for i, r in live(db, user, "aside").items():
+            of = have.get(i)
+            if not of:
+                continue
+            x = of.get("x", {})
+            left = {k: min(n, x.get(k, 0) if k else of["n"] - sum(x.values())) for k, n in r.items() if whole(n)}
+            left = {k: n for k, n in left.items() if n > 0}
+            if left:
+                rest = {k: n for k, n in left.items() if k}
+                counts[i] = {"n": sum(left.values()), **({"x": rest} if rest else {})}
+    return {"kind": "coll", "scope": scope, "counts": counts}
+
+
+def shared(db, user, kind, ref):
+    return shared_deck(db, user, ref) if kind == "deck" else shared_coll(db, user, ref)
 
 
 def tts_match(db, user, b):
@@ -769,6 +838,11 @@ class App:
         self.route("GET", r"/tts/cards", lambda req, tok: tts_cards(self.db, tok["user"]), {"tts", "app"})
         self.route("POST", r"/pics", self.add_pic, {"app"})
         self.route("GET", r"/pics/([0-9a-f]{40})\.jpg", self.pic, None)
+        self.route("GET", r"/shares", self.shares, {"app"})
+        self.route("POST", r"/shares", self.add_share, {"app"})
+        self.route("DELETE", r"/shares/([\w-]{1,64})", self.drop_share, {"app"})
+        self.route("GET", r"/shared/([\w-]{1,64})", self.shared, None)
+        self.route("POST", r"/send", self.send, {"app"})
         self.route("POST", r"/tts/match", lambda req, tok: tts_match(self.db, tok["user"], req.json()), {"tts", "app"})
         o = lambda: self.openrift or self.no_openrift()  # noqa: E731
         self.route("GET", r"/openrift", lambda req, tok: o().status(tok["user"]), {"app"})
@@ -899,9 +973,73 @@ class App:
         now = now_ms()
         return self.db.sync(tok["user"], since, [clean_change(c, now) for c in changes])
 
+    def shares(self, req, tok):
+        return [dict(r) for r in self.db.all("select id, kind, ref, created from shares where user = ? order by created", tok["user"])]
+
+    def to_share(self, b, user):
+        """The {kind, ref} of a request, if the user has that."""
+        kind, ref = b.get("kind"), b.get("ref")
+        if kind not in ("deck", "coll") or not isinstance(ref, str) or (kind == "coll" and ref not in ("all", "spares")):
+            raise HTTPError(400, "kind is deck (ref: its id) or coll (ref: all or spares)")
+        return kind, ref, shared(self.db, user, kind, ref)
+
+    def link(self, user, kind, ref):
+        with self.db.write() as c:
+            c.execute("insert into shares (id, user, kind, ref, created) values (?, ?, ?, ?, ?) on conflict (user, kind, ref) do nothing",
+                      (secrets.token_urlsafe(15), user, kind, ref, now_ms()))
+            return c.execute("select id from shares where user = ? and kind = ? and ref = ?", (user, kind, ref)).fetchone()["id"]
+
+    def add_share(self, req, tok):
+        kind, ref, _ = self.to_share(req.json(), tok["user"])
+        return {"id": self.link(tok["user"], kind, ref)}
+
+    def drop_share(self, req, tok, i):
+        with self.db.write() as c:
+            c.execute("delete from shares where id = ? and user = ?", (i, tok["user"]))
+        return {"ok": True}
+
+    def shared(self, req, tok, i):
+        s = self.db.one("select s.user, s.kind, s.ref, u.name from shares s join users u on u.id = s.user where s.id = ?", i)
+        if not s:
+            raise HTTPError(404, "this link doesn't work any more")
+        out, h = shared(self.db, s["user"], s["kind"], s["ref"]), req.headers.get("Authorization", "")
+        me = self.db.auth(h[7:].strip()) if h.startswith("Bearer ") else None  # a login that has ended is no reason to refuse
+        if me and me["scope"] == "app":
+            out["by"] = s["name"]
+            if me["user"] == s["user"]:
+                out["mine"] = s["ref"]
+        return out
+
+    def send(self, req, tok):
+        b, user = req.json(), tok["user"]
+        key = f"send {user}"
+        self.limit(key, 30, "that's a lot at once, try again later")
+        self.note(key)
+        to = self.db.one("select id, name from users where name = ?", str(b.get("to") or "").strip())
+        if not to:
+            raise HTTPError(404, "there's no account with that name")
+        if to["id"] == user:
+            raise HTTPError(400, "that's you")
+        kind, ref, what = self.to_share(b, user)
+        if tok["name"].lower() in live(self.db, to["id"], "block"):
+            return {"ok": True}
+        if len(live(self.db, to["id"], "sent")) >= MOST_SENT:
+            raise HTTPError(409, f"{to['name']} has too much waiting already")
+        data = {"what": kind, "from": tok["name"], "note": str(b.get("note") or "").strip()[:MAX_NOTE], "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                **({"deck": what} if kind == "deck" else {"share": self.link(user, kind, ref), "scope": ref})}
+        self.db.sync(to["id"], 0, [{"kind": "sent", "id": secrets.token_hex(8), "data": data, "updated": now_ms(), "deleted": False}])
+        return {"ok": True}
+
     def add_pic(self, req, tok):
+        b = req.json()
         try:
-            data = base64.b64decode(req.json().get("data") or "", validate=True)
+            if isinstance(b.get("id"), str):
+                row = self.db.one("select data from pics where id = ? limit 1", b["id"])
+                if not row:
+                    raise HTTPError(404, "no such picture")
+                data = row["data"]
+            else:
+                data = base64.b64decode(b.get("data") or "", validate=True)
         except (ValueError, TypeError):
             raise HTTPError(400, "data: a JPEG in base64")
         if not data.startswith(b"\xff\xd8\xff"):

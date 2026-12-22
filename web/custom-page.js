@@ -288,7 +288,7 @@ function edit(id, from = null) {
     b.disabled = true;
     b.textContent = "Saving…";
     try {
-      const rec = { ...x, drawn: !img && !keeps, created: was?.created || new Date().toISOString() };
+      const rec = { ...x, drawn: !img && !keeps, created: was?.created || new Date().toISOString(), ...(was?.origin ? { origin: was.origin, mark: was.mark } : {}) };
       const battle = (t) => t === "Battlefield";
       if ((keeps || (rec.drawn && was?.drawn && was.pic && sameFace(x, was))) && battle(was.type) === battle(x.type)) Object.assign(rec, was.fonts ? { fonts: was.fonts } : {}, { pic: was.pic, table: was.table || null });
       else {

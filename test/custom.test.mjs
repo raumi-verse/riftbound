@@ -100,3 +100,51 @@ test("in use: a deck's version, a draft, a game", () => {
   S.put("match", "m1", { oppLegend: "CUS-004" });
   assert.equal(C.used("CUS-004"), true);
 });
+
+// ---------- cards that come with somebody else's deck ----------
+const THEIRS = { list: "1 Ziggs, Homemade Bomber (CUS-001)\n2 Short Fuse (CUS-003)\n1 Lost (CUS-004)", origin: "U7-d1", name: "Bombs", cards: {
+  "CUS-001": { ...legend, makes: ["CUS-009", "Buff", "CUS-077"], origin: "U7-CUS-001" }, "CUS-003": { ...MINE["CUS-003"], text: "Theirs.", origin: "U7-CUS-003" },
+  "CUS-009": { ...MINE["CUS-004"], name: "Their Mine", replaces: "Recruit", origin: "U7-CUS-009" } } };
+const mineHere = { "CUS-001": { ...MINE["CUS-002"], name: "My Own" }, "CUS-004": { ...MINE["CUS-003"], name: "Short Fuse", text: "Mine." } };
+
+test("a shared deck is read with its own cards, not with yours of the same ids", () => {
+  const G = page(mineHere), d = G("readDeck")(G("CUSTOM").look(THEIRS));
+  assert.equal(d.legend.name, "Ziggs, Homemade Bomber");
+  assert.deepEqual(plain(d.main.map((c) => c.text)), ["Theirs.", "Theirs."]);
+  assert.equal(d.unread.length, 1, "one of theirs that isn't there is no card, not your CUS-004");
+  assert.deepEqual(plain(G("CUSTOM").all().map((c) => c.id)), ["CUS-001", "CUS-004"], "looking keeps nothing");
+  assert.equal(G("CUSTOM").look(THEIRS), G("CUSTOM").look(THEIRS));
+});
+
+test("taken, its cards are yours: new numbers, tokens with them, nothing of yours touched", () => {
+  const G = page(mineHere), { list, ids } = G("CUSTOM").take(THEIRS), S = G("STORE"), d = G("readDeck")(list);
+  assert.deepEqual(plain(ids), ["CUS-005", "CUS-006", "CUS-007"]);
+  assert.equal(d.legend.id, "CUS-005");
+  assert.deepEqual(plain(S.get("card", "CUS-005").makes), ["CUS-007", "Buff"]);
+  assert.equal(S.get("card", "CUS-006").name, "Short Fuse (2)", "a name you have already");
+  assert.equal(S.get("card", "CUS-007").replaces, undefined, "their token doesn't replace the table's for you");
+  assert.equal(S.get("card", "CUS-004").text, "Mine.");
+  assert.equal(G("CUSTOM").changed(), false, "the page has them already");
+  assert.equal(G("LIB").deck(G("LIB").save(null, list, { origin: THEIRS.origin }).deck).legend, "CUS-005");
+});
+
+test("taken again: brought up to date, but not what you changed", () => {
+  const G = page(mineHere), C = G("CUSTOM"), S = G("STORE");
+  C.take(THEIRS);
+  assert.deepEqual(plain(C.take(THEIRS).ids), ["CUS-005", "CUS-006", "CUS-007"]);
+  assert.equal(C.all().length, 5, "no second copies");
+  S.put("card", "CUS-006", { ...S.get("card", "CUS-006"), text: "My version." });
+  const next = { ...THEIRS, cards: { ...THEIRS.cards, "CUS-001": { ...THEIRS.cards["CUS-001"], text: "Better now." }, "CUS-003": { ...THEIRS.cards["CUS-003"], text: "Theirs, newer." } } };
+  C.take(next);
+  assert.equal(S.get("card", "CUS-005").text, "Better now.");
+  assert.equal(G("CARD_BY_ID").get("CUS-005").text, "Better now.");
+  assert.equal(S.get("card", "CUS-006").text, "My version.");
+});
+
+test("what somebody else's card says isn't trusted", () => {
+  const G = page({}), bad = { list: "1 X (CUS-001)", cards: { "CUS-001": { name: { a: 1 }, type: "<b>", supertype: 4, domains: "Fury", energy: "1e99", tags: [1, "ok"], text: 5, pic: "https://spy.test/x.png", origin: "x" }, __proto__x: 1, "OGN-001": { name: "Fake" } } };
+  G("CUSTOM").take(bad);
+  const r = plain(G("STORE").get("card", "CUS-001"));
+  assert.deepEqual([r.name, r.type, r.supertype, r.domains, r.energy, r.tags, r.text, r.pic], ["A card", "Unit", null, [], 99, ["ok"], "", null]);
+  assert.notEqual(G("CARD_BY_ID").get("OGN-001").name, "Fake");
+});
