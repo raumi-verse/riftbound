@@ -201,6 +201,7 @@ function draw() {
   $("#about").innerHTML = loggedIn() ? (mine.length ? `On the table: <code>rb deck</code> brings the ones in a deck, <code>rb cards</code> all of them for <code>spawn &lt;name&gt;</code>.` : "Your own cards and tokens, to build decks with and to play on Tabletop Simulator.")
     : "Log in first (top right): the server keeps the pictures, so the table can load them.";
   $("#new").disabled = $("#frames").disabled = !loggedIn();
+  $("#export").hidden = !mine.length;
   $("#mine").innerHTML = mine.map((r) => {
     const c = CUSTOM.card(r.id, r), img = c.printings[0].img;
     return `<div class="own-card${c.landscape ? " land" : ""}"><button type="button" class="card${c.landscape ? " land" : ""}" data-edit="${esc(r.id)}" title="Change ${esc(c.name)}">${img ? `<img loading="lazy" src="${esc(img)}" alt="${esc(c.name)}">` : `<span class="noimg">${esc(c.name)}</span>`}</button>

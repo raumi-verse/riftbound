@@ -191,6 +191,10 @@ in: the sync server keeps the pictures, and **anybody with a picture's address c
 - **Frames** are SVGs drawn elsewhere, whose layers' names say what goes where; the page lists the names, and gives its own plain
   frame as an example. In Affinity: name the layers, put a sample text in each text layer, and export as SVG with the text kept
   as text. A frame can be for some rarities only. A new version of a frame can draw all its cards again.
+- **Export** saves the cards you choose, in as many copies as you say or as a deck has: **Sheets** is a PDF with nine to a page
+  (A4 or Letter) and cutting marks, to print at 100%; **Print shop** a PNG each with 3 mm of bleed, at 830 dpi if the card is
+  drawn here and its fonts are on this device; **Pictures** a PNG each as on the table; **Source** the values, artwork, frames
+  and pictures in a ZIP.
 - **The text** is set like the game's: `[Tank]` is a banner, `[Equip :rb_energy_1:]` one with its cost, `[Reaction][>]` one that
   points at what it does. `->` is the arrow and `{gear}` the grey box for a target that cards have since Legacy. Enter starts a
   paragraph, Shift + Enter (`↵`) only a new line, and lines that begin with `- ` are a list.
@@ -276,7 +280,7 @@ folding, hiding tokens/runes, domain order, the sync server, the points to win, 
 - `web/library.js`: decks, versions, games, records, the game being played (no DOM); `web/match.js`: the legend picker, the game sheet
 - `web/rift.js`: the collection here against the one on OpenRift, and what's new there (no DOM)
 - `web/custom.js`: your own cards among the page's (no DOM); `web/custom.html`, `web/custom-page.js`: making them;
-  `web/face.js`: drawing them, and reading a frame's layers (its header has all their names)
+  `web/face.js`: drawing them, and reading a frame's layers (its header has all their names); `web/export.js`: PDF, PNG and ZIP
 - `web/share.js`: links to decks and the collection, and what friends send
 - `web/draft.js`: a deck being built and the rules' caps (no DOM); `web/builder.js`: deck mode on the search page
 - `web/cardtext.js`: symbols and rules text; `web/rulings.js`: errata, ruling notes

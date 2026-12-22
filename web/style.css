@@ -1036,3 +1036,9 @@ nav.pages a[data-new]::after { content: ""; position: absolute; top: 6px; right:
 .own-form .fonts summary { cursor: pointer; padding: .4rem 0; color: var(--subtext); }
 .own-form .fonts[open] { display: grid; gap: .6rem; }
 .target { padding: 0 .3em; border-radius: .25em; background: #c9c9cd; color: #101014; }
+.export-form { display: grid; gap: .9rem; }
+.export-form .row { flex-wrap: wrap; align-items: center; }
+.export-list { display: grid; gap: .4rem; }
+.export-list > div { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: .8rem; align-items: center; }
+.export-list img { width: 40px; border-radius: 4px; }
+.export-list b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
