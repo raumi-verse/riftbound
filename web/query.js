@@ -43,7 +43,7 @@ const DIRECTIVES = ["sort", "group", "order", "show", "view"];
 const HAS_SHORT = { legend: "t:legend", unit: "st:champion t:unit", units: "st:champion t:unit", signature: "st:signature", signatures: "st:signature", banned: "is:banned" };
 // for:jinx = cards a deck with that legend may contain: the legend itself, nothing outside its
 // domains, signatures only of its champion, no tokens. Champion name or part of the legend's name.
-const LEGENDS = CARDS.filter((c) => c.type === "Legend");
+const LEGENDS = CARDS.filter((c) => c.type === "Legend" && !c.gone);
 function legendsFor(v) {
   if (v.re) return LEGENDS.filter((l) => v.re.test(l.name));
   const byChamp = LEGENDS.filter((l) => l.champion.toLowerCase() === v.s);
@@ -51,7 +51,7 @@ function legendsFor(v) {
 }
 function playable(r, l) {
   if (r.type === "Legend") return r.id === l.id;
-  if (r.supertype === "Token" || r.banned) return false;
+  if (r.supertype === "Token" || r.banned || r.gone) return false;
   if (r.supertype === "Signature" && r.champion !== l.champion) return false;
   return r.domains.every((d) => l.domains.includes(d));
 }
@@ -114,6 +114,7 @@ const IS = {
   sigprint: (r) => r.prints.some((p) => p.signature),
   reprint: (r) => new Set(r.printings.map((p) => p.set)).size > 1,
   token: (r) => r.supertype === "Token",
+  custom: (r) => !!r.custom, // your own (custom.js)
   legend: (r) => r.type === "Legend",
   champion: (r) => r.supertype === "Champion", // champion units
   signature: (r) => r.supertype === "Signature",
@@ -464,14 +465,17 @@ function rows(expand) {
 const FOLDED = rows(false), EXPANDED = rows(true), FOLDED_BY_ID = new Map(FOLDED.map((r) => [r.id, r]));
 
 const RUNES_TOO = new RegExp(`rune|basic|\\bid[:=]|\\bs(et)?[:=]|\\bis[:=](owned|missing|spare|foil|${Object.values(LANGS).map(([, , word]) => word).join("|")})|\\b(own|spare)p[:=<>!]`, "i");
-function run(q, view = S.view) {
+// your own cards only when asked for: by the search, or custom: true (the filter bar's Custom, a deck that has some)
+const CUSTOM_TOO = /\bcustom\b|\bcus\b/i;
+function run(q, view = S.view, { custom = false } = {}) {
   const { toks, dirs, errors, has } = tokenize(q.trim() || S.defaultQuery);
   const tree = parse(toks);
   const expand = dirs.show ? dirs.show.startsWith("print") : !S.foldPrintings;
   // judged per printing; folded, a card shows its first printing that matches (r:showcase shows the showcase art)
   let all = EXPANDED;
   // tokens and runes only when asked for; runes also in a set or your collection, which count them (collection.html)
-  const runes = RUNES_TOO.test(q), tokens = /token|\bid[:=]/i.test(q);
+  const mine = CUSTOM_TOO.test(q), runes = RUNES_TOO.test(q) || mine, tokens = /token|\bid[:=]/i.test(q) || mine;
+  all = all.filter((r) => !r.custom || (!r.gone && (custom || mine)));
   if (S.hideTokensAndRunes) all = all.filter((r) => (tokens || r.supertype !== "Token") && (runes || r.type !== "Rune"));
   let list = all.filter((r) => test(tree, r));
   if (!expand) {

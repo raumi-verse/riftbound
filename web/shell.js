@@ -3,6 +3,11 @@
 // navigation, and the service worker. Needs query.js, store.js and ui.js first.
 
 (() => {
+  // cards of your own changed on another device or tab: the page has them from when it loaded
+  if (typeof CUSTOM !== "undefined" && document.body.dataset.page !== "custom") {
+    let told = false;
+    STORE.on((kinds) => { if (kinds.has("card") && !told && CUSTOM.changed()) { told = true; toast("Your custom cards changed", { act: ["Reload", () => location.reload()] }); } });
+  }
   // rb.raumi.dev/decks instead of /decks.html, where the server knows both (settings' cleanAddresses)
   if ((window.SETTINGS?.cleanAddresses || []).includes(location.host) && /\.html$/.test(location.pathname)) {
     history.replaceState(history.state, "", location.pathname.replace(/(index)?\.html$/, "") + location.search + location.hash);

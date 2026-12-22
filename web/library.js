@@ -3,7 +3,8 @@
 // Needs query.js, store.js, deck.js and collection.js first.
 //
 //   deck    {name, status: "pinned"|"active"|"archived", notes, tags: [], legend: card id, version: deckver id, created}
-//   deckver {deck, n, list (deckText), code (Piltover deck code or ""), ids (printing ids, one per copy), created}
+//   deckver {deck, n, list (deckText), code (Piltover deck code or ""), ids (printing ids, one per copy: legend, champion,
+//            main deck, battlefields, runes), side (the sideboard's), champ (the chosen champion's id), created}
 //           never changed; a deck's list changes by a new version
 //   match   {deck, deckver, date, source: "app"|"tts", result: "win"|"loss"|"draw", first: true|false|null,
 //            me: {conquer, hold, extra}, opp: {…}, log: [{turn, who: "me"|"opp", kind, delta}], oppLegend: card id,
@@ -34,6 +35,7 @@ const LIB = {
     let code = "";
     try { code = parsed.legend ? encodeDeckCode(parsed) : ""; } catch { /* a card no code can hold */ }
     const k = deckCopies(parsed), ids = [...k.legend, ...k.champion, ...k.main, ...k.battlefields, ...k.runes].map(([, p]) => p).join(" ");
+    const side = k.side.map(([, p]) => p).join(" "), champ = k.champion[0]?.[1] || null;
     const now = new Date().toISOString();
     let deck = deckId && LIB.deck(deckId);
     if (deck) {
@@ -48,7 +50,7 @@ const LIB = {
     }
     const n = Math.max(0, ...LIB.versions(deckId).map((v) => v.n)) + 1;
     const vid = STORE.uid();
-    STORE.put("deckver", vid, { deck: deckId, n, list, code, ids, created: now });
+    STORE.put("deckver", vid, { deck: deckId, n, list, code, ids, side, champ, created: now });
     STORE.put("deck", deckId, { ...strip(deck), ...fields, legend: parsed.legend?.id ?? deck.legend ?? null, version: vid });
     return { deck: deckId, version: vid, created: true, parsed };
   },
@@ -172,6 +174,7 @@ function missing(list) {
   for (const c of [d.legend, d.champion, ...d.main, ...d.battlefields, ...d.runes, ...(d.side || [])].filter(Boolean)) need.set(c, (need.get(c) || 0) + 1);
   const out = [];
   for (const [card, n] of need) {
+    if (card.custom) continue; // nobody sells those
     const have = card.printings.reduce((s, p) => s + COLL.n(p.id), 0);
     if (have < n) out.push({ card, need: n, have });
   }

@@ -17,7 +17,7 @@ const safeUrl = (u) => { try { const x = new URL(u); return /^https?:$/.test(x.p
 // before asking again, and readable offline for a week; nothing of theirs is stored anywhere else.
 
 // the first printing with a plain number, alt arts included (R01, SP1 and signed ones have no page there)
-const siteId = (c) => (c.supertype === "Token" ? null : c.printings.find((x) => /^[A-Z]{3}-\d{3}[ab]?$/.test(x.id))?.id.replace("-", "") || null);
+const siteId = (c) => (c.supertype === "Token" || c.custom ? null : c.printings.find((x) => /^[A-Z]{3}-\d{3}[ab]?$/.test(x.id))?.id.replace("-", "") || null);
 function siteLink(c) {
   const site = S.rulingsSite;
   if (!site?.list) return "";

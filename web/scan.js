@@ -9,7 +9,7 @@
 
 // ---------- the matcher ----------
 
-const CODE_SETS_SCAN = [...new Set([...PRINTS.keys()].map((id) => id.split("-")[0]))].filter((s) => /^[A-Z]{3}$/.test(s));
+const CODE_SETS_SCAN = [...new Set([...PRINTS].filter(([, h]) => !h.card.custom).map(([id]) => id.split("-")[0]))].filter((s) => /^[A-Z]{3}$/.test(s));
 // letters OCR reads for digits and back
 const AS_DIGIT = { O: "0", o: "0", D: "0", Q: "0", I: "1", l: "1", i: "1", "|": "1", Z: "2", z: "2", S: "5", s: "5", B: "8", G: "6", g: "9", T: "7" };
 const AS_LETTER = { 0: "O", 1: "I", 5: "S", 8: "B", 6: "G", 2: "Z" };
@@ -26,7 +26,7 @@ const lev = (a, b) => {
 const SET_TOTALS = (() => {
   const max = {};
   for (const c of CARDS) {
-    if (c.supertype === "Token") continue;
+    if (c.supertype === "Token" || c.custom) continue;
     for (const p of c.printings) if (/^[A-Z]{3}$/.test(p.set) && !p.overnumbered && p.num != null && p.num < 500) max[p.set] = Math.max(max[p.set] || 0, p.num);
   }
   const by = new Map();
@@ -58,7 +58,7 @@ function readCollector(text) {
 
 const letters = (s) => s.toLowerCase().normalize("NFKD").replace(/[^a-z]/g, "");
 let NAMES = null;
-const names = () => (NAMES ??= CARDS.filter((c) => c.supertype !== "Token").map((c) => ({ card: c, key: letters(c.name) })).filter((n) => n.key.length >= 3));
+const names = () => (NAMES ??= CARDS.filter((c) => c.supertype !== "Token" && !c.custom).map((c) => ({ card: c, key: letters(c.name) })).filter((n) => n.key.length >= 3));
 const bigrams = (s) => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const k = s.slice(i, i + 2); m.set(k, (m.get(k) || 0) + 1); } return m; };
 // Dice coefficient of the letter pairs: 1 the same, 0 nothing in common; a long rules line scores low against a name
 function dice(a, b) {

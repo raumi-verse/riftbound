@@ -46,6 +46,7 @@ const RIFT = (() => {
     const add = (m, id, ver, n) => { if (n > 0) m.set(keyOf(id, ver), (m.get(keyOf(id, ver)) || 0) + n); };
     for (const { id } of STORE.all("coll")) {
       const hit = PRINTS.get(id.toUpperCase());
+      if (hit?.card.custom) continue; // your own cards are only here
       for (const ver of Object.keys(VERSIONS)) add(here, hit ? hit.p.id : id, ver, COLL.v(id, ver));
     }
     for (const [or, n] of Object.entries(counts)) {

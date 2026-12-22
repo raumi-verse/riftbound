@@ -2,7 +2,7 @@
 // The controls every page shares: escaping, sheets, toasts, steppers, chips. No other file needed first.
 //
 //   sheet({title, cls, html, onClose}) -> <dialog>, open; .close() shuts and removes it
-//   ask(text, {yes, no, danger}) -> Promise<bool>     toast(text, {undo: fn})
+//   ask(text, {yes, no, danger}) -> Promise<bool>     toast(text, {undo: fn}) or toast(text, {act: [label, fn]})
 //   stepper(name, value, {min, max, label})           a number with − and +; a named input inside forms
 //   tagInput(name, values, known)                     chips to tick and a field to add one; form[name].value is "a, b"
 //   fillChips(name, values)                           earlier values that fill the form's input [name]
@@ -63,17 +63,17 @@ function ask(text, { yes = "OK", no = "Cancel", danger = false } = {}) {
 }
 
 let toastTimer;
-function toast(text, { undo } = {}) {
+function toast(text, { undo, act = undo && ["Undo", undo] } = {}) {
   $("#toast")?.remove();
   clearTimeout(toastTimer);
   const t = document.createElement("div");
   t.id = "toast";
   t.setAttribute("role", "status");
-  t.innerHTML = `<span>${esc(text)}</span>${undo ? `<button type="button">Undo</button>` : ""}`;
+  t.innerHTML = `<span>${esc(text)}</span>${act ? `<button type="button">${esc(act[0])}</button>` : ""}`;
   // inside the open sheet, or it would lie under its backdrop
   ([...document.querySelectorAll("dialog[open]")].at(-1) || document.body).append(t);
-  if (undo) $("button", t).onclick = () => { t.remove(); undo(); };
-  toastTimer = setTimeout(() => t.remove(), undo ? 6000 : 3000);
+  if (act) $("button", t).onclick = () => { t.remove(); act[1](); };
+  toastTimer = setTimeout(() => t.remove(), act ? 6000 : 3000);
 }
 
 function onHold(root, selector, fn) {

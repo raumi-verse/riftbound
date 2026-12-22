@@ -3,10 +3,10 @@
 // + count them), Add (scan, quick entry, a pasted list), the list to file, the spares and the timeline. Needs
 // cardview.js, collection.js and scan.js first.
 
-// every printing but tokens in the languages you collect, by the set it was printed for
+// every printing but tokens and your own cards in the languages you collect, by the set it was printed for
 const BY_SET = new Map(), IN_MINE = Object.keys(LANGS).length > MY_LANGS.length ? `lang:${MY_LANGS.join("|")}` : "";
 for (const r of EXPANDED) {
-  if (r.supertype === "Token" || !langsOf(r.p).some((l) => MY_LANGS.includes(l))) continue;
+  if (r.supertype === "Token" || r.custom || !langsOf(r.p).some((l) => MY_LANGS.includes(l))) continue;
   if (!BY_SET.has(r.p.set)) BY_SET.set(r.p.set, []);
   BY_SET.get(r.p.set).push(r);
 }

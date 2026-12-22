@@ -217,7 +217,8 @@ function readDeck(input) {
       else [count, name] = [1, line];
       let print = null;
       name = name.replace(/\s*\(([A-Z0-9]{2,6}-[\w*-]+)\)$|\s+#(\S+)$/i, (_, a, b) => { print = a || b; return ""; }).trim();
-      const card = BY_NAME.get(name.toLowerCase()) || cardByCode(name);
+      // your own card by its id: it may have another name by now
+      const card = (/^CUS-/i.test(print || "") && cardByCode(print)) || BY_NAME.get(name.toLowerCase()) || cardByCode(name);
       if (!card) { unread.push(`unknown card: "${line}"`); continue; }
       print = print && printByCode(print);
       entries.push({ card, count, section, line, print: print || (cardByCode(name) === card ? printByCode(name) : null) });
@@ -275,6 +276,8 @@ function checkDeck(d) {
   if (d.runes.length !== 12) p.push(`${d.runes.length} runes (needs 12)`);
   if (d.battlefields.length && d.battlefields.length !== 3) p.push(`${d.battlefields.length} battlefields (needs 3)`);
   if (new Set(d.battlefields.map((c) => c.name)).size < d.battlefields.length) p.push("the same battlefield twice");
+  // not a problem at your own table, so not among them
+  d.custom = [...new Set([l, ...main, ...d.runes, ...d.battlefields, ...side].filter((c) => c?.custom).map((c) => c.name))];
   if (l) {
     const bad = [...new Set([...main, ...d.runes, ...d.battlefields, ...side.filter(sideable)].filter((c) => !playable(c, l)).map((c) => c.name))];
     for (const n of bad) p.push(BY_NAME.get(n.toLowerCase())?.banned ? `${n} is banned` : `${n} isn't playable with ${l.name}`);
@@ -283,11 +286,11 @@ function checkDeck(d) {
 }
 
 // The deck as text in the same format readDeck reads (Piltover's text export); a copy in another printing than the
-// card's own gets its own line, "2 Fury Rune (OGN-007a)"
+// card's own gets its own line, "2 Fury Rune (OGN-007a)"; a card of your own always says its id
 function deckText(d) {
   const count = (list) => {
     const m = new Map();
-    for (const [c, p] of list) { const k = `${c.name}${p === c.id ? "" : ` (${p})`}`; m.set(k, (m.get(k) || 0) + 1); }
+    for (const [c, p] of list) { const k = `${c.name}${p === c.id && !c.custom ? "" : ` (${p})`}`; m.set(k, (m.get(k) || 0) + 1); }
     return [...m].map(([n, k]) => `${k} ${n}`).join("\n");
   };
   const k = deckCopies(d);

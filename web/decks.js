@@ -292,7 +292,8 @@ function listHtml(list, deck, arts = listMode === "arts") {
   };
   const mainCards = d.champion ? [d.champion, ...d.main] : d.main;
   const ofType = (t) => k.main.filter(([c]) => c.type === t || (t === "Unit" && !TYPE_ORDER_DECK.includes(c.type)));
-  const ok = d.problems.length ? `<ul class="problems">${d.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : `<p class="legal-ok">✓ ${mainCards.length}</p>`;
+  const own = d.custom?.length ? `<p class="note">With cards of your own: ${esc(d.custom.join(", "))}</p>` : "";
+  const ok = own + (d.problems.length ? `<ul class="problems">${d.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : `<p class="legal-ok">✓ ${mainCards.length}</p>`);
   // the pictures: the main deck in curve order, then what sits beside it on the table
   if (arts) {
     const block = (title, cards, sorted = true) => cards.length ? `<div class="dsec wide"><h3>${title} <small>${cards.length}</small></h3><div class="deck-arts">${(sorted ? group(cards) : inOrder(cards)).map(art).join("")}</div></div>` : "";
@@ -448,7 +449,7 @@ function coverSheet(id) {
   const tile = (c, p) => `<button type="button" data-p="${esc(p.id)}" aria-pressed="${deck.cover === p.id}" title="${esc(`${c.name} · ${p.id}`)}">${cardPic(c, { img: langImg(p, deckLang(deck, c.id, p.id)) })}</button>`;
   const draw = () => {
     const words = $(".find", d).value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const cards = words.length ? CARDS.filter((c) => c.supertype !== "Token" && words.every((w) => c.name.toLowerCase().includes(w))).slice(0, 40) : own;
+    const cards = words.length ? CARDS.filter((c) => c.supertype !== "Token" && !c.gone && words.every((w) => c.name.toLowerCase().includes(w))).slice(0, 40) : own;
     $(".cover-grid", d).innerHTML = cards.flatMap((c) => c.printings.filter((p) => p.img).map((p) => tile(c, p))).join("") || `<p class="empty">No card like that.</p>`;
   };
   let t;

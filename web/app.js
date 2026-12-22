@@ -7,6 +7,8 @@
 
 let view = localStorage.getItem("rb-view") || S.view;
 let countsOn = localStorage.getItem("rb-counts") === "on";
+// your own cards among the results: asked for, or the deck being built has some (is:custom finds them either way)
+let customOn = localStorage.getItem("rb-custom") === "on";
 // − n + on the tiles: asked for, or the search is about your collection
 const counting = (q = $("#q").value) => countsOn || !!readOwn(q) || OWN_LANG.test(q);
 const OWN_LANG = new RegExp(`\\bis:(${Object.values(LANGS).map(([, , word]) => word).join("|")})\\b`, "i");
@@ -58,9 +60,10 @@ let current = null;
 function render() {
   const q = $("#q").value;
   syncFilters(q);
-  const res = (current = run(BUILD.on ? BUILD.query(q) : q, view)), counts = BUILD.on ? "deck" : counting(q);
+  const res = (current = run(BUILD.on ? BUILD.query(q) : q, view, { custom: customOn || (BUILD.on && BUILD.custom()) })), counts = BUILD.on ? "deck" : counting(q);
   document.body.toggleAttribute("data-counts", counts);
   $("#filters .cnt")?.setAttribute("aria-pressed", countsOn);
+  $("#filters .own-cards")?.setAttribute("aria-pressed", customOn);
   $("#chips").innerHTML = chips(res);
   $("#count").textContent = `${res.count} ${res.dirs.show?.startsWith("print") ? "printings" : "cards"}`;
   document.body.dataset.view = res.view;
@@ -133,7 +136,7 @@ function buildFilters() {
       <select data-f="group">${opts(GROUPINGS)}</select>
       <button type="button" class="clear" title="Clear the search">✕</button>
     </div>
-    <div class="fg counts"><button type="button" class="tg cnt" aria-pressed="false">± Counts</button>${asForm()}</div>`;
+    <div class="fg counts"><button type="button" class="tg cnt" aria-pressed="false">± Counts</button>${CUSTOM.any ? `<button type="button" class="tg cnt own-cards" aria-pressed="false" title="Your own cards among the results; is:custom finds only them">★ Custom</button>` : ""}${asForm()}</div>`;
   showAs();
 }
 
@@ -157,6 +160,7 @@ $("#filters").addEventListener("click", (e) => {
   const q = $("#q").value;
   if (e.target.closest(".clear")) return setQuery("", true);
   if (e.target.closest(".sortb")) return openSort();
+  if (e.target.closest(".own-cards")) { customOn = !customOn; localStorage.setItem("rb-custom", customOn ? "on" : "off"); return render(); }
   if (e.target.closest(".cnt")) { countsOn = !countsOn; localStorage.setItem("rb-counts", countsOn ? "on" : "off"); return render(); }
   const b = e.target.closest(".tg");
   if (!b) return;

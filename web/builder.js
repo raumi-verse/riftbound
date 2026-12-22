@@ -25,6 +25,7 @@ if (BUILD.on) {
   const owned = (c) => c.printings.reduce((s, p) => s + COLL.n(p.id), 0);
   const tracking = () => STORE.all("coll").length > 0;
 
+  BUILD.custom = () => { const d = draft(); return [d.legend, ...Object.keys(d.cards), ...Object.keys(d.side || {})].some((c) => CARD_BY_ID.get(c)?.custom); };
   BUILD.query = (q) => `${DRAFT.query(draft())} ${q}`.trim();
   // where the tiles' − n + count: the main deck or the sideboard (runes and battlefields are never in that)
   let zone = "main";

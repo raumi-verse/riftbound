@@ -29,6 +29,7 @@ function fillVersions(el) {
     <span class="own" data-own="${esc(id)}" data-ver="${as}"><span role="button" data-d="-1" title="One less ${esc(VERSIONS[as])}">−</span><b>${COLL.v(id, as)}</b><span role="button" data-d="1" title="One more ${esc(VERSIONS[as])}">+</span></span>`;
 }
 const ownCtl = (id) => {
+  if (CUSTOM.IS_ID.test(id)) return ""; // nobody has copies of a card of one's own
   const n = COLL.n(id);
   return `<span class="own${n ? "" : " none"}" data-own="${esc(id)}"><span role="button" tabindex="-1" data-d="-1" title="One less">−</span><b>${n}</b><span class="vers">${versNote(id)}</span><span role="button" tabindex="-1" data-d="1" title="One more (hover and press +)">+</span></span>`;
 };
@@ -174,11 +175,12 @@ function showCard(r, pos) {
     ${r.type === "Legend" ? `<p class="tags">${qlink(`for:"${r.name}" group:type`, "Everything this legend's deck may play")} · <a href="./?build=new&legend=${esc(r.id)}">Build a deck</a></p>` : ""}
     ${typeof BUILD !== "undefined" && BUILD.on && r.type !== "Legend" ? `<div class="in-deck"><span>Main deck</span>${BUILD.ctl(r, "main")}${BUILD.art(r, "main")}</div>${sideable(r) ? `<div class="in-deck"><span>Sideboard</span>${BUILD.ctl(r, "side")}${BUILD.art(r, "side")}</div>` : ""}` : ""}
     <div class="rulings" data-rulings="${esc(r.id)}">${rulingsHtml(r)}</div>
-    <div class="rulings" data-site="${esc(r.id)}"></div>
+    ${r.custom ? "" : `<div class="rulings" data-site="${esc(r.id)}"></div>`}
     ${sameChampion(r)}
-    <h3 class="prints-head">Printings <small>your copies</small><button type="button" class="btn tonal small versions-b" title="Every art in every language">Versions ›</button></h3>
-    ${keepCheck(r)}
-    <div class="prints">${r.printings.map((p) => `<div class="prw"><button class="pr" data-id="${esc(p.id + p.kind)}">${ICONS.rarity(p.rarity)} ${esc(p.set)} ${p.num ?? ""} · ${esc(p.rarity)}${p.kind ? ` · ${esc(p.kind)}` : ""}${p.lang ? ` · ${esc(LANGS[p.lang][0])}` : ""}${p.artist ? `<small>${esc(p.artist)}</small>` : ""}</button>${versionRows(p.id)}</div>`).join("")}</div>`;
+    ${r.custom ? `<p class="tags">${ICONS.rarity(r.rarity)} ${esc([r.rarity, r.id, r.p.artist].filter(Boolean).join(" · "))} · ${r.gone ? "taken out" : `<a href="custom.html#${esc(r.id)}">Change this card</a>`}</p>` : ""}
+    <h3 class="prints-head"${r.custom ? " hidden" : ""}>Printings <small>your copies</small><button type="button" class="btn tonal small versions-b" title="Every art in every language">Versions ›</button></h3>
+    ${r.custom ? "" : keepCheck(r)}
+    <div class="prints"${r.custom ? " hidden" : ""}>${r.printings.map((p) => `<div class="prw"><button class="pr" data-id="${esc(p.id + p.kind)}">${ICONS.rarity(p.rarity)} ${esc(p.set)} ${p.num ?? ""} · ${esc(p.rarity)}${p.kind ? ` · ${esc(p.kind)}` : ""}${p.lang ? ` · ${esc(LANGS[p.lang][0])}` : ""}${p.artist ? `<small>${esc(p.artist)}</small>` : ""}</button>${versionRows(p.id)}</div>`).join("")}</div>`;
   d.querySelectorAll(".vpills").forEach(fillVersions);
   d.querySelectorAll(".pr").forEach((b, i) => (b.onclick = () => show(r.printings[i])));
   d.querySelector(".prints").onclick = (e) => {

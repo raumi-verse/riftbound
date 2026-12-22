@@ -25,6 +25,7 @@
     <div class="menu">
       <button type="button" id="view">List view</button>
       <button type="button" id="help-open">Search syntax</button>
+      <a href="custom.html">Custom cards</a>
       <hr>
       <button type="button" data-export="names">Copy names</button>
       <button type="button" data-export="ids">Copy printing ids</button>
@@ -59,7 +60,7 @@
         <tr><td><code>own: ownp:</code></td><td>your collection: <code>own&gt;=3</code> copies in any printing · <code>own:0</code> · <code>ownp&gt;=1 is:alt</code> the alt arts you have · <code>is:owned</code> <code>is:missing</code> <code>is:foil</code> · copies in a language: <code>is:english</code> <code>is:chinese</code> <code>is:traditional</code> <code>is:french</code> <code>is:korean</code> · <code>sort:-own</code></td></tr>
         <tr><td><code>spare: sparep: aside:</code></td><td>copies beyond a playset, of the card or of this printing · put aside · <code>is:spare</code> <code>is:playset</code> <code>is:keep</code> (every copy kept) · <code>sort:-spare</code></td></tr>
         <tr><td><code>lang:</code></td><td>printed in a language: <code>lang:zh</code> (en, zh, tc, fr, ko, or the name) · <code>lang:zh -is:chinese</code> what you don't have in Chinese</td></tr>
-        <tr><td><code>is:</code></td><td>the card: legend, champion (unit), signature, linked (belongs to a champion), banned, errata, ruling (you noted one), token · printings: alt, overnumbered, sigprint, promo, reprint · landscape</td></tr>
+        <tr><td><code>is:</code></td><td>the card: legend, champion (unit), signature, linked (belongs to a champion), banned, errata, ruling (you noted one), token, custom (your own cards, left out otherwise) · printings: alt, overnumbered, sigprint, promo, reprint · landscape</td></tr>
         <tr><td><code>sort:</code></td><td><code>sort:domain,energy,-might,name</code> — keys: name e m p type domain rarity set (the set alone) num (set and number) champion role</td></tr>
         <tr><td><code>group:</code></td><td>champion, type, domain, set, rarity</td></tr>
         <tr><td><code>order:</code></td><td>order of the groups: <code>name</code>, <code>count</code>, or a sort key of each group's first card (with group:champion: its legend) · <code>group:champion order:domain,-count</code></td></tr>
@@ -77,6 +78,7 @@
 <script src="cards.js"></script>
 <script src="store.js"></script>
 <script src="sync.js"></script>
+<script src="custom.js"></script>
 <script src="query.js"></script>
 <script src="deck.js"></script>
 <script src="collection.js"></script>

@@ -178,6 +178,19 @@ phone lies between you; the screen stays on. The line above the buttons shows th
 point by turn with the score after it. At 8 (`playTarget`) **Finish** asks for the result, tags and notes and saves the game
 to the deck's current version. A game played elsewhere can be logged by hand. While a game runs, a bar on the other pages leads back to it.
 
+## Custom cards
+Cards and tokens of your own, on the **Custom cards** page (Cards → ⋯). A card is its picture (chosen, dropped or pasted: the
+whole face) and its values; without a picture a plain face is drawn from the values, enough for a token. You have to be logged
+in: the sync server keeps the pictures, and **anybody with a picture's address can see it**, as everybody at a table loads it.
+
+- They're yours only, and a search leaves them out: `is:custom` finds them, **★ Custom** in the filters mixes them in.
+- The builder offers them like other cards, for a legend of your own too. A deck with some has no deck code (those can't hold
+  them); its list names them with their ids, `3 Short Fuse (CUS-004)`. They never count as missing.
+- One that's in a deck or a game is only hidden when you take it out: the deck keeps it.
+- On Tabletop Simulator: `rb deck` brings a deck's own cards along, `rb cards` all of yours for `spawn <name>`. The tokens
+  ticked under a card come from its ✦ button there. A token set to come **instead of** one of the table's (Recruit, Buff, Gold, …)
+  replaces it for you: every card's ✦ button you press brings yours, real cards' too.
+
 ## Sync
 
 Everything above works in the browser alone. Logged in (the button in the header), the collection, decks and games sync
@@ -224,7 +237,7 @@ folding, hiding tokens/runes, domain order, the sync server, the points to win, 
 
 - `sync.py`: fetch, fold printings into cards, link champions, write `web/cards.js`
 - `art.py`: the scan's art index, `web/art.js` (needs Pillow and NumPy)
-- `server.py`: the sync server (accounts, records, the table's endpoints, the OpenRift key and mirror)
+- `server.py`: the sync server (accounts, records, pictures of custom cards, the table's endpoints, the OpenRift key and mirror)
 - `web/icons/`: the game's symbols (domains, might, exhaust, energy, types, rarities, keyword banners) from Piltover
   Archive's CDN; `sync.py` downloads missing ones
 - `web/query.js`: query parser, filters, sorting, grouping (no DOM)
@@ -234,6 +247,7 @@ folding, hiding tokens/runes, domain order, the sync server, the points to win, 
 - `web/collection.js`: collection counts, quick entry, pasted lists; `web/scan.js`: scanning
 - `web/library.js`: decks, versions, games, records, the game being played (no DOM); `web/match.js`: the legend picker, the game sheet
 - `web/rift.js`: the collection here against the one on OpenRift, and what's new there (no DOM)
+- `web/custom.js`: your own cards among the page's (no DOM); `web/custom.html`, `web/custom-page.js`: making them
 - `web/draft.js`: a deck being built and the rules' caps (no DOM); `web/builder.js`: deck mode on the search page
 - `web/cardtext.js`: symbols and rules text; `web/rulings.js`: errata, ruling notes
 - `web/ui.js`: sheets, steppers, chips, toasts; `web/shell.js`: the running game's bar; `web/cardview.js`: tiles, the card dialog
