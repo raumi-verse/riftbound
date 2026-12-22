@@ -190,7 +190,8 @@ in: the sync server keeps the pictures, and **anybody with a picture's address c
   on the sync server for you alone; only the finished picture has an address.
 - **Frames** are SVGs drawn elsewhere, whose layers' names say what goes where; the page lists the names, and gives its own plain
   frame as an example. In Affinity: name the layers, put a sample text in each text layer, and export as SVG with the text kept
-  as text. A frame can be for some rarities only. A new version of a frame can draw all its cards again.
+  as text. A frame can be for some rarities only; type and rarities are
+  taken from its file's name (`Unit common uncommon.svg`), and several can be added at once. A new version of a frame can draw all its cards again.
 - **Export** saves the cards you choose, in as many copies as you say or as a deck has: **Sheets** is a PDF with nine to a page
   (A4 or Letter) and cutting marks, to print at 100%; **Print shop** a PNG each with 3 mm of bleed, at 830 dpi if the card is
   drawn here and its fonts are on this device; **Pictures** a PNG each as on the table; **Source** the values, artwork, frames

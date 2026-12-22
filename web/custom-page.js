@@ -106,7 +106,7 @@ function save(blob, name) {
 function framesSheet() {
   const kinds = Object.keys(TYPE_KINDS);
   const d = sheet({ title: "Frames", cls: "wide tall", html: `<p>A frame is an SVG you draw elsewhere, in Affinity for example. The names of its layers say where a card's artwork, name, numbers and text go.</p>
-    <div class="row"><label class="btn filled file-btn"><input type="file" accept=".svg,image/svg+xml">Add a frame</label><button type="button" class="btn tonal" data-example="">Example, upright</button><button type="button" class="btn tonal" data-example="1">Example, lying</button></div>
+    <div class="row"><label class="btn filled file-btn"><input type="file" accept=".svg,image/svg+xml" multiple>Add frames</label><button type="button" class="btn tonal" data-example="">Example, upright</button><button type="button" class="btn tonal" data-example="1">Example, lying</button></div>
     <p class="err" role="alert"></p><div class="frames"></div>
     <details class="layers"><summary>The layers' names</summary><dl>
       <dt>art</dt><dd>The artwork's window, in any shape. It's filled where it lies among the layers.</dd>
@@ -117,6 +117,8 @@ function framesSheet() {
       <dt>brush</dt><dd>In the artist layer: a drawing that stays in front of the name.</dd>
       <dt>energy, power, might</dt><dd>Numbers, grouped with their badge; the group is left out when a card has none. Power without a sample text is drawn as runes, on pills if it's named power pill.</dd>
       <dt>icon, type-icon, rarity</dt><dd>The symbols of the card's domains, type and rarity.</dd>
+      <dt>emblems</dt><dd>A legend's domains, large, one under the other.</dd>
+      <dt>bar</dt><dd>The room for an epic card's name bar. It ends in grains a little after the name.</dd>
       <dt>domain</dt><dd>Takes the domain's colour: draw it in white or greys, as shapes or a picture. Two domains fade into each other, in grains across a name bar; or use domain 1 and domain 2.</dd>
       <dt>colors</dt><dd>Shapes named fury, calm, mind, body, chaos and order in it: your own domain colours.</dd>
       <dt>stamp</dt><dd>Only drawn on epic and showcase cards, as the golden seal at the bottom left since Legacy.</dd>
@@ -151,14 +153,14 @@ function framesSheet() {
     if (e.target.name === "frameName") return e.target.value.trim() && change(id, { name: e.target.value.trim() });
     if (e.target.type === "checkbox") return change(id, { [e.target.name]: [...at.querySelectorAll(`[name=${e.target.name}]:checked`)].map((x) => x.value) });
     if (e.target.type !== "file" || !e.target.files[0]) return;
-    const file = e.target.files[0];
+    const files = [...e.target.files];
     e.target.value = "";
     err("");
-    try {
+    for (const file of files) try {
       const f = await readFile(file), saved = await putFile(file);
       read.set(saved, f);
       if (id) change(id, { file: saved });
-      else STORE.put("frame", crypto.randomUUID(), { name: file.name.replace(/\.svg$/i, "").slice(0, 80), types: f.land ? ["Battlefield"] : [kinds.find((t) => file.name.toLowerCase().includes(t.toLowerCase())) || "Unit"], file: saved, created: new Date().toISOString() });
+      else STORE.put("frame", crypto.randomUUID(), { name: file.name.replace(/\.svg$/i, "").slice(0, 80), types: f.land ? ["Battlefield"] : [kinds.find((t) => file.name.toLowerCase().includes(t.toLowerCase())) || "Unit"], rarities: RARITY_ORDER.filter((r) => new RegExp(`\\b${r}\\b`, "i").test(file.name.replace(/_/g, " "))), file: saved, created: new Date().toISOString() });
       SYNC.now();
       list();
     } catch (e2) { err(`${file.name}: ${e2.message}`); }
