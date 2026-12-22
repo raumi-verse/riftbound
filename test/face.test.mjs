@@ -57,6 +57,13 @@ test("quotes as they're printed", () => {
 });
 
 test("every slot with text has its style, and sizes are in points of a card 63 mm wide", () => {
-  assert.deepEqual(plain(G("FRAME.SLOTS.filter((k) => !STYLES[k])")), ["icon", "typeicon", "rarity"]);
+  assert.deepEqual(plain(G("FRAME.SLOTS.filter((k) => !STYLES[k])")), ["icon", "emblems", "typeicon", "rarity"]);
   assert.equal(Math.round(G("PT") * 72), Math.round((1030 / 63) * 25.4));
+});
+test("grains: the same every time, none before the edge and all after it", () => {
+  assert.equal(plain(G("CARD_DARK")).fury, "#8a0306");
+  assert.deepEqual(plain(G("Object.keys(CARD_DARK)")), plain(G("Object.keys(CARD_COLORS)")));
+  assert.deepEqual([G("edge(-60)"), G("edge(60)")].map((x) => Math.round(x * 100) / 100), [0, 1]);
+  assert.equal(Math.round(G("edge(0)") * 10) / 10, 0.5);
+  assert.ok(G("edge(-4)") > 0.2 && G("edge(-4)") < 0.35 && G("edge(3)") > 0.6 && G("edge(3)") < 0.8, "as measured on a Legacy card");
 });

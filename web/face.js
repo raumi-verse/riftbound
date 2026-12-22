@@ -17,6 +17,10 @@
 //                artist for the word "Artist"; a layer named brush in it stays in front of the text
 //   domain       drawn in one colour or greys, it takes the domain's; with two domains one fades into the other. domain 1 and
 //                domain 2: each its own
+//   bar          the room for an epic card's name bar, a shape from its beginning to as far as it may go: it ends a little after
+//                the name, in grains, in the domain's colour or half in each of two. Drawn over the art, under the slots
+//   grain        never drawn: a shape as large as the name's bar, if that is a picture for each domain. Two domains meet in it
+//   emblems      a legend's domains, large, one under the other, each on its shaded disc
 //   colors       shapes named fury, calm, …: the colours to take. Never drawn
 //   fury, calm, …; champion, signature, token; common, rare, …; full-art, framed      only drawn on such cards
 //   stamp        only on epic and showcase cards: the golden seal they have at the bottom left since Legacy
@@ -28,8 +32,24 @@ const costs = (type) => ["Unit", "Spell", "Gear"].includes(type), hasMight = (ty
 
 // the domains' colours, measured on the game's cards; the page's own are lighter
 const CARD_COLORS = { fury: "#d80618", calm: "#4e8a2a", mind: "#0c6ca2", body: "#e47200", chaos: "#663c90", order: "#ccb400" };
+const CARD_DARK = { fury: "#8a0306", calm: "#2a5d24", mind: "#003c66", body: "#ba3c12", chaos: "#3c216f", order: "#9f7215" }; // what they darken to
 
 const canvasOf = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
+// Grains as on the game's cards, there about as large as a 744th of its width: white dots where chance(x, y) is above a
+// random number, the same ones every time. x and y count grains
+function grains(w, h, chance) {
+  const c = canvasOf(w, h), g = c.getContext("2d"), data = g.createImageData(w, h);
+  for (let y = 0, seed = 7; y < h; y++) for (let x = 0; x < w; x++) {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    if (((r ^ (r >>> 14)) >>> 0) / 2 ** 32 < chance(x, y)) data.data.fill(255, (y * w + x) * 4, (y * w + x) * 4 + 4);
+  }
+  g.putImageData(data, 0, 0);
+  return c;
+}
+// how likely the second colour is u grains past the edge: measured on Legacy's; soft: how far it reaches
+const edge = (u, soft = 3.6) => { const p = 1 / (1 + Math.exp(-u / soft)); return Math.abs(u) < soft * 12 ? 0.015 + p * 0.97 : p; };
 // a picture onto a card's face: filling it if it's about that shape, else whole, on black
 function fit(img, w, h) {
   const c = canvasOf(w, h), g = c.getContext("2d"), r = img.width / img.height / (w / h);
@@ -241,7 +261,7 @@ function layText(g, pieces, px, wide, st, wait) {
 // ---------- reading a frame ----------
 
 const FRAME = (() => {
-  const SLOTS = ["name", "subtitle", "tagline", "type", "tags", "text", "flipped", "flavour", "energy", "power", "might", "artist", "set", "icon", "typeicon", "rarity"], NUMBERS = ["energy", "power", "might"];
+  const SLOTS = ["name", "subtitle", "tagline", "type", "tags", "text", "flipped", "flavour", "energy", "power", "might", "artist", "set", "icon", "emblems", "typeicon", "rarity"], NUMBERS = ["energy", "power", "might"];
   const OPTIONS = { left: ["align", "left"], center: ["align", "center"], centre: ["align", "center"], right: ["align", "right"], top: ["valign", "top"], middle: ["valign", "middle"], bottom: ["valign", "bottom"], upper: ["upper", true], pill: ["pill", true], boxes: ["line", "boxes"], diamonds: ["line", "diamonds"], diamond: ["line", "diamonds"] };
   const DOMAINS = ["fury", "calm", "mind", "body", "chaos", "order"], KINDS = ["champion", "signature", "token"], RARITIES = ["common", "uncommon", "rare", "epic", "showcase", "promo"];
   const LEAVES = "path,rect,circle,ellipse,line,polyline,polygon,image,use,text", DEFS = "defs,clipPath,mask,symbol,pattern,marker";
@@ -256,7 +276,7 @@ const FRAME = (() => {
     const [k, ...more] = name.replace(/( \d+)+$/, "").replace(/^type icon\b/, "typeicon").replace(/^text flipped\b/, "flipped").split(" "), all = [k, ...more].join(" ");
     if (all === "art") return { is: "art" };
     if (all === "art front") return { is: "front" };
-    if (/^(box|brush|line)$/.test(all)) return { is: all };
+    if (/^(box|brush|line|grain|bar)$/.test(all)) return { is: all };
     if (/^colou?rs$/.test(all)) return { is: "colors" };
     if (all === "full art") return { is: "only", what: "full" };
     if (all === "stamp") return { is: "only", what: "stamp" };
@@ -330,6 +350,8 @@ const FRAME = (() => {
         hide(palette);
       }
       const named = layers.filter((x) => !palette?.contains(x.el));
+      const bar = first("bar");
+      if (bar) { frame.bar = place(bar); hide(bar); }
 
       const art = first("art"), front = first("front");
       if (art) { frame.art = place(art); art.setAttribute("data-rb-art", ""); hide(art); } else notes.push("No layer named art: the artwork lies under the whole frame");
@@ -374,7 +396,7 @@ const FRAME = (() => {
       for (const i of [0, 1, 2]) {
         const spots = [];
         for (const { el, m } of named) if (m.is === "domain" && m.n === i) for (const x of leaves(el)) {
-          if (/^(image|use)$/.test(x.localName)) { notes.push("The picture in the domain layer takes the domain's colour: draw it in white or greys"); x.setAttribute("data-rb-n", ++n); spots.push({ n, picture: true, which: i }); continue; }
+          if (/^(image|use)$/.test(x.localName)) { x.setAttribute("data-rb-n", ++n); spots.push({ n, picture: true, which: i }); continue; }
           const st = getComputedStyle(x);
           for (const prop of ["fill", "stroke"]) {
             const v = st[prop], id = /^url\(["']?#([^"')]+)/.exec(v)?.[1], c = rgb(v);
@@ -398,9 +420,11 @@ const FRAME = (() => {
 
       // which part of the stack each shape is in: under the art (0), over it (1), over the cut-out (2), over the tagline (3)
       const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      const tags = svg.querySelector('[data-rb-slot="tagline"]'), own = layers.filter((x) => /^(brush|line)$/.test(x.m.is));
+      const tags = svg.querySelector('[data-rb-slot="tagline"]'), own = layers.filter((x) => /^(brush|line|grain)$/.test(x.m.is));
       frame.brush = own.some((x) => x.m.is === "brush");
       frame.line = own.some((x) => x.m.is === "line");
+      const grain = own.find((x) => x.m.is === "grain");
+      frame.grain = grain ? place(grain.el) : null;
       frame.fades = {}; // part -> the room its domain layers take
       for (const x of leaves(svg)) {
         const p = art && after(x, art) ? 0 : front ? (after(x, front) ? 1 : 2) : x.closest("[data-rb-slot]") ? 2 : 1;
@@ -478,26 +502,28 @@ const FRAME = (() => {
   // Two pictures, the first turning into the second from left to right about the middle of at, the domain layer's place:
   // in grains across a bar as on the game's cards, smoothly across something taller
   function blend(a, b, at, k) {
-    const w = a.width, h = a.height, out = canvasOf(w, h), o = out.getContext("2d"), bar = at.h < h / 4, cell = bar ? 2 * k : 1, mw = Math.ceil(w / cell), mh = bar ? Math.ceil(h / cell) : 1;
-    const masks = [canvasOf(mw, mh), canvasOf(mw, mh)], data = masks.map((c) => c.getContext("2d").createImageData(mw, mh));
-    let seed = 7;
-    for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
-      const lean = bar ? (y * cell - at.y - at.h / 2) * 0.9 : 0, [from, to] = bar ? [0.38, 0.58] : [0.32, 0.68], p = Math.max(0, Math.min(1, ((x * cell + lean - at.x) / at.w - from) / (to - from))), k = (y * mw + x) * 4 + 3;
-      seed = (seed + 0x6d2b79f5) | 0; // the same grains every time
-      let r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
-      const v = bar ? (((r ^ (r >>> 14)) >>> 0) / 2 ** 32 < p * p * (3 - 2 * p) ? 255 : 0) : p * 255;
-      data[0].data[k] = 255 - v; data[1].data[k] = v;
+    const w = a.width, h = a.height, second = canvasOf(w, h), m = second.getContext("2d"), mid = at.x + at.w * 0.478;
+    if (at.h < h / 4) {
+      const cell = (BIG / 744) * k, c = grains(Math.ceil(w / cell), Math.ceil(h / cell), (x, y) => edge(x - mid / cell + (y - (at.y + at.h / 2) / cell) * 0.2, 7)); // as on legends
+      m.imageSmoothingEnabled = false;
+      m.drawImage(c, 0, 0, c.width * cell, c.height * cell);
+    } else {
+      const l = m.createLinearGradient(at.x + at.w * 0.32, 0, at.x + at.w * 0.68, 0);
+      l.addColorStop(0, "#fff0"); l.addColorStop(1, "#fff");
+      m.fillStyle = l; m.fillRect(0, 0, w, h);
     }
-    for (const [n, c] of [a, b].entries()) {
-      masks[n].getContext("2d").putImageData(data[n], 0, 0);
-      const x = canvasOf(w, h), g = x.getContext("2d");
+    return joined(a, b, second);
+  }
+  // b where second is drawn, else a
+  function joined(a, b, second) {
+    const out = canvasOf(a.width, a.height), o = out.getContext("2d");
+    for (const [c, how] of [[a, "destination-out"], [b, "destination-in"]]) {
+      const p = canvasOf(a.width, a.height), g = p.getContext("2d");
       g.drawImage(c, 0, 0);
-      g.globalCompositeOperation = "destination-in";
-      g.imageSmoothingEnabled = !bar;
-      g.drawImage(masks[n], 0, 0, bar ? mw * cell : w, bar ? mh * cell : h);
+      g.globalCompositeOperation = how;
+      g.drawImage(second, 0, 0);
       o.globalCompositeOperation = "lighter";
-      o.drawImage(x, 0, 0);
+      o.drawImage(p, 0, 0);
     }
     return out;
   }
@@ -513,7 +539,7 @@ const FRAME = (() => {
       const two = which !== "art" && domains.length > 1 && !frame.split;
       e.ready = (two ? Promise.all([one([domains[0]]), one([domains.at(-1)])]).then(([a, b]) => {
         if (!a && !b) return null;
-        const q = frame.fades[which] || { x: 0, y: 0, w: frame.W, h: frame.H }, none = () => canvasOf(frame.W * k, frame.H * k);
+        const q = frame.grain || frame.fades[which] || { x: 0, y: 0, w: frame.W, h: frame.H }, none = () => canvasOf(frame.W * k, frame.H * k);
         return blend(a || none(), b || none(), { x: q.x * k, y: q.y * k, w: q.w * k, h: q.h * k }, k);
       }) : Promise.resolve(one(domains)))
         .then((c) => { e.c = c; e.done = true; }, () => { e.done = true; });
@@ -598,7 +624,7 @@ function paint(v, look, wait = []) {
   g.scale(k, k);
   const [name, subtitle] = slots.subtitle ? (v.name || "Name").split(/, (.*)/s) : [v.name || "Name"];
   const has = { name: true, subtitle: !!subtitle, tagline: true, set: true, type: true, typeicon: true, tags: v.tags?.length, text: v.text || (v.flavour && !slots.flavour), flipped: v.text, flavour: v.flavour, energy: costs(v.type) && v.supertype !== "Token", power: costs(v.type) && v.supertype !== "Token" && v.power > 0,
-    might: v.type === "Unit" || (v.type === "Gear" && v.might), artist: v.artist, icon: v.domains?.length, rarity: true };
+    might: v.type === "Unit" || (v.type === "Gear" && v.might), artist: v.artist, icon: v.domains?.length, emblems: v.domains?.length, rarity: true };
   const domains = (v.domains || []).map((d) => d.toLowerCase());
   const shows = new Set([...FRAME.SLOTS.filter((k) => has[k]).map((k) => `+${k}`), (v.supertype || "").toLowerCase(), (v.rarity || "Common").toLowerCase(), full ? "full" : "framed", ...(["Epic", "Showcase"].includes(v.rarity) ? ["stamp"] : [])]);
   const lay = (which) => { const p = piece(which); if (p) g.drawImage(p, 0, 0, W, H); };
@@ -615,6 +641,7 @@ function paint(v, look, wait = []) {
   }
   lay(1);
   if (front) { const r = frontAt(look); g.drawImage(front.img, r.x, r.y, r.w, r.h); }
+  if (frame.bar) nameBar();
   lay(2);
   tagline([[v.supertype, v.type].filter(Boolean).join(" "), ...(v.tags || [])]);
   lay(3);
@@ -623,12 +650,17 @@ function paint(v, look, wait = []) {
   function line(k, t, down = 0) {
     const s = slots[k];
     if (!s || !t) return;
+    let { x: from, w: room } = s.box;
+    if (k === "artist" && s.align === "right" && slots.icon?.align === "right" && domains.length) { // beside the domains, however many
+      const i = slots.icon.box, size = Math.min(i.h, i.w / domains.length), end = Math.min(from + room, i.x + i.w - size * (domains.length + 0.3));
+      if (Math.abs(i.y + i.h / 2 - s.box.y - s.box.h / 2) < i.h) room = Math.max(end - from, room / 3);
+    }
     const st = styleOf(k, frame), o = { whole: /^(energy|power|might)$/.test(k) };
     if (s.upper) t = t.toUpperCase();
     let px = s.px || Math.min(STYLES[k].pt * PT, s.box.h * 1.15), run = write(g, t, st, px, o);
-    if (run.w > s.box.w) run = write(g, t, st, (px *= s.box.w / run.w), o);
+    if (run.w > room) run = write(g, t, st, (px *= room / run.w), o);
     g.textBaseline = s.base === null ? "middle" : "alphabetic";
-    const x = s.align === "center" ? (s.mid ?? s.box.x + s.box.w / 2) - run.w / 2 : s.align === "right" ? s.box.x + s.box.w - run.w : s.box.x;
+    const x = s.align === "center" ? (s.mid ?? from + room / 2) - run.w / 2 : s.align === "right" ? from + room - run.w : from;
     if (k === "artist" && frame.brush && s.from !== undefined) { const b = piece("brush"); if (b) g.drawImage(b, x - s.from, 0, W, H); }
     run.draw(x, (s.base ?? s.box.y + s.box.h / 2 + px * 0.04) + down);
   }
@@ -711,6 +743,31 @@ function paint(v, look, wait = []) {
       if (p) g.drawImage(d ? ink(p, `rune ${f}`, isLight(FRAME.colorOf(frame, d)) ? "#14140c" : "#ffffff", true) : p, a + (size - z) / 2, b + (size - z) / 2, z, z);
     });
   }
+  // an epic card's bar: as long as the name and a bit; two domains meet a little before its middle, both edges lean then
+  function nameBar() {
+    const b = frame.bar, cell = BIG / 744, two = domains.length > 1;
+    const ends = [["name", name], ["subtitle", subtitle]].map(([k, t]) => { const s = slots[k]; return s && t ? s.box.x + Math.min(s.box.w, write(g, s.upper ? t.toUpperCase() : t, styleOf(k, frame), s.px || STYLES[k].pt * PT).w) : 0; });
+    const end = Math.min((Math.max(...ends) - b.x + b.h * (two ? 1.24 : 1.05)) / cell, b.w / cell), n = Math.ceil(b.w / cell), m = Math.ceil(b.h / cell), split = end * 0.47;
+    const fill = (c, color) => { const q = c.getContext("2d"); q.globalCompositeOperation = "source-in"; q.fillStyle = color; q.fillRect(0, 0, n, m); return c; };
+    const color = (d) => (d ? FRAME.colorOf(frame, d) : "#6e6e6e"), whole = grains(n, m, (x, y) => 1 - (two ? edge(x - end + (y - m / 2) * 1.1) : edge(x - end + (y - m / 2) * 0.2, 8)));
+    const out = fill(whole, color(domains[0])), q = out.getContext("2d");
+    if (two) { q.globalCompositeOperation = "source-atop"; q.drawImage(fill(grains(n, m, (x, y) => edge(x - split + (y - m / 2) * 1.05)), color(domains.at(-1))), 0, 0); }
+    g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip(); g.imageSmoothingEnabled = false; g.drawImage(out, b.x, b.y, n * cell, m * cell); g.restore();
+  }
+  // a legend's domains, large: the disc light at the top left, dark at the bottom right, in grains
+  function emblems() {
+    const s = slots.emblems, { x, y, w, h } = s.box, cell = BIG / 744;
+    domains.slice(0, 2).forEach((d, i) => {
+      const cy = y + (i ? h - w / 2 : w / 2), n = Math.ceil(w / cell), dots = grains(n, n, (a, b) => (a / n) * 0.75 + (b / n) * 1.5 - 1.03), q = dots.getContext("2d");
+      q.globalCompositeOperation = "source-in"; q.fillStyle = CARD_DARK[d] || "#55555c"; q.fillRect(0, 0, n, n);
+      g.save(); g.beginPath(); g.arc(x + w / 2, cy, w / 2, 0, 7); g.clip();
+      g.fillStyle = FRAME.colorOf(frame, d); g.fillRect(x, cy - w / 2, w, w);
+      g.imageSmoothingEnabled = false; g.drawImage(dots, x, cy - w / 2, w, w);
+      g.restore();
+      const p = picture(`icons/emblem-${d}.svg`, wait).img, z = w;
+      if (p) g.drawImage(p, x + (w - z) / 2, cy - z / 2, z, z);
+    });
+  }
   // a name without a subtitle stands in the middle of the room for both
   let down = 0;
   if (slots.subtitle && !subtitle) {
@@ -731,6 +788,7 @@ function paint(v, look, wait = []) {
     if (slots.power.px) line("power", String(v.power)); else if (slots.power.pill) pill(files); else symbols("power", files);
   }
   if (KNOWN_TYPES.test(v.type)) symbols("typeicon", [`icons/type-${v.type.toLowerCase()}.webp`]);
+  if (slots.emblems) emblems();
   symbols("icon", domains.map((d) => symFile(`rune_${d}`)));
   const rarity = (v.rarity || "Common").toLowerCase();
   if (rarity !== "promo") symbols("rarity", [`icons/rarity-${rarity}.webp`]);
