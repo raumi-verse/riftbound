@@ -342,6 +342,34 @@ class OwnCards(unittest.TestCase):
         self.assertEqual(self.pic(t, JPEG + b"0" * server.MAX_PIC)[0], 413)
         self.assertEqual(self.call("GET", "/pics/" + "0" * 40 + ".jpg")[0], 404)
 
+    def test_files_are_the_users_alone(self):
+        t, put = self.login(), lambda token, data: self.call("POST", "/files", {"data": base64.b64encode(data).decode()}, token)
+        svg = b"<svg onload='x'/>"
+        s, b, _ = put(t, svg)
+        self.assertEqual(s, 200, b)
+        self.assertEqual(base64.b64decode(self.call("GET", f"/files/{b['id']}", token=t)[1]["data"]), svg)
+        self.assertEqual(self.call("GET", f"/files/{b['id']}")[0], 401)
+        self.srv.RequestHandlerClass.app.db.add_user("cyd", "secret-cyd")
+        other = self.call("POST", "/login", {"name": "cyd", "password": "secret-cyd"})[1]["token"]
+        self.assertEqual(self.call("GET", f"/files/{b['id']}", token=other)[0], 404)
+        self.assertEqual(put(t, b"")[0], 400)
+        self.assertEqual(put(t, b"0" * (server.MAX_FILE + 1))[0], 413)
+
+    def test_files_nothing_uses_go(self):
+        t, db = self.login(), self.srv.RequestHandlerClass.app.db
+        put = lambda data: self.call("POST", "/files", {"data": base64.b64encode(data).decode()}, t)[1].get("id")
+        art, front, frame, gone = (put(x) for x in (b"art", b"front", b"frame", b"gone"))
+        self.put(t, ("card", "CUS-001", {"name": "A", "type": "Unit", "art": {"file": art}, "front": {"file": front}}), ("card", "CUS-002", {"name": "B", "art": None}), ("frame", "f1", {"name": "F", "file": frame}))
+        with db.write() as c:
+            c.execute("update files set created = 0")
+        new = put(b"new")
+        self.assertEqual({r["id"] for r in db.all("select id from files")}, {art, front, frame, new})
+        self.assertNotIn(gone, {art, front, frame, new})
+
+    def test_a_shared_card_is_a_finished_picture(self):
+        self.assertTrue(server.shared_card(1, "CUS-001", {"name": "A", "drawn": True})["drawn"])
+        self.assertFalse(server.shared_card(1, "CUS-001", {"name": "A", "drawn": True, "art": {"file": "x"}})["drawn"])
+
     def test_pictures_no_card_uses_go(self):
         t, db = self.login(), self.srv.RequestHandlerClass.app.db
         kept, gone = self.pic(t, JPEG + b"1")[1]["id"], self.pic(t, JPEG + b"2")[1]["id"]
@@ -362,6 +390,7 @@ class OwnCards(unittest.TestCase):
         self.assertEqual(c["notes"], {"slug": "U7-CUS-001", "type": "champion", "rarity": 1, "isSignature": False, "set": "Custom", "color_identity": "fury,chaos",
                                       "might": "4", "signature_key": "Ziggs", "spawn": "U7-CUS-002;Buff"})
         self.assertEqual(server.tts_text("[Equip :rb_energy_1: :rb_rune_fury:] (:rb_energy_1:: Go.) [Assault 2] [Tank]"), "[Equip] [1] [Fury] ([1]: Go.) [Assault 2] [Tank]")
+        self.assertEqual(server.tts_text("When I enter -> Kill a {gear}.↵\nDraw 1."), "When I enter → Kill a gear.\nDraw 1.")
         self.assertIn("might_delta", server.tts_card(7, "CUS-001", {"name": "X", "type": "Gear", "text": "[Equip :rb_energy_1:]"}, {})["notes"])
         kinds = lambda **d: server.tts_card(7, "CUS-001", {"name": "X", **d}, {})["notes"]  # noqa: E731
         self.assertEqual(kinds(type="Unit", supertype="Token", might=1)["type"], "token")

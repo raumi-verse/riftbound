@@ -1,0 +1,62 @@
+// What a frame's layers are named, and where pictures lie: node --test test/   (reading and drawing one needs a browser)
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const root = new URL("../", import.meta.url), ctx = vm.createContext({ console, URL });
+ctx.window = ctx;
+ctx.localStorage = { getItem: () => null, setItem() {} };
+ctx.document = { addEventListener() {}, querySelector: () => null, body: { dataset: {} }, createElement: () => ({ getContext: () => ({}) }) };
+vm.runInContext(readFileSync(new URL("web/face.js", root), "utf8"), ctx, { filename: "face" });
+const G = (n) => vm.runInContext(n, ctx), plain = (v) => JSON.parse(JSON.stringify(v));
+const layer = (attrs) => plain(G("FRAME").meaning(G("FRAME").nameOf({ id: attrs.id || "", getAttribute: (k) => attrs[k] ?? null })));
+
+test("layer names, as the drawing programs write them", () => {
+  assert.deepEqual(layer({ id: "art" }), { is: "art" });
+  assert.deepEqual(layer({ id: "art-front" }), { is: "front" });
+  assert.deepEqual(layer({ id: "name--center--upper-", "serif:id": "name (center, upper)" }), { is: "slot", k: "name", options: { align: "center", upper: true } });
+  assert.deepEqual(layer({ id: "box12", "serif:id": "box" }), { is: "box" });
+  assert.deepEqual(layer({ id: "box3" }), { is: "box" });
+  assert.deepEqual(layer({ id: "g12", "inkscape:label": "Full art" }), { is: "only", what: "full" });
+  assert.deepEqual(layer({ id: "art_x5F_front-2", "data-name": "art front" }), { is: "front" });
+  assert.deepEqual(layer({ id: "domain1", "serif:id": "domain" }), { is: "domain", n: 0 });
+  assert.deepEqual(layer({ id: "domain-2" }), { is: "domain", n: 2 });
+  assert.deepEqual(layer({ id: "Colours" }), { is: "colors" });
+  assert.deepEqual(layer({ id: "Fury" }), { is: "only", what: "fury" });
+  assert.deepEqual(layer({ id: "type-icon" }), { is: "slot", k: "typeicon", options: {} });
+  assert.deepEqual(layer({ id: "text-flipped" }), { is: "slot", k: "flipped", options: {} });
+  assert.deepEqual(layer({ id: "tagline-diamonds" }), { is: "slot", k: "tagline", options: { line: "diamonds" } });
+  assert.deepEqual(layer({ id: "brush" }), { is: "brush" });
+  assert.deepEqual(layer({ id: "line" }), { is: "line" });
+  assert.deepEqual(layer({ id: "stamp" }), { is: "only", what: "stamp" });
+  assert.deepEqual(layer({ id: "type" }), { is: "slot", k: "type", options: {} });
+});
+
+test("other names are only drawings", () => {
+  for (const id of ["", "Background", "name plate", "text shadow", "artboard1", "energy ring", "box shadow", "constructor"]) assert.equal(layer({ id }), null, id);
+});
+
+test("artwork fills its window, or the card when it goes past it, unless it was moved", () => {
+  const frame = { W: 1000, H: 1400, art: { x: 100, y: 100, w: 800, h: 400 } }, img = { width: 400, height: 400 };
+  assert.deepEqual(plain(G("picAt")(img, null, frame, false)), { x: 100, y: -100, w: 800, h: 800 });
+  assert.deepEqual(plain(G("picAt")(img, null, frame, true)), { x: -200, y: 0, w: 1400, h: 1400 });
+  const r = { x: 50, y: 20, w: 600, h: 600 };
+  assert.deepEqual(plain(G("picAt")(img, G("placed")(r, frame), frame, true)), r);
+});
+
+test("a cut-out lies on the art it was cut from, else whole on the card", () => {
+  const frame = { W: 1000, H: 1400, art: { x: 100, y: 100, w: 800, h: 400 } }, art = { img: { width: 400, height: 400 }, at: { x: 0.5, y: 0.5, w: 2 } };
+  assert.deepEqual(plain(G("frontAt")({ frame, art, front: { img: { width: 800, height: 800 }, at: null } })), { x: -500, y: -300, w: 2000, h: 2000 });
+  assert.deepEqual(plain(G("frontAt")({ frame, art, front: { img: { width: 500, height: 1400 }, at: null } })), { x: 250, y: 0, w: 500, h: 1400 });
+});
+
+test("quotes as they're printed", () => {
+  assert.equal(G("curly")(`"Don't tell," said ('Jinx') "I'm 'loud'."`), "“Don’t tell,” said (‘Jinx’) “I’m ‘loud’.”");
+  assert.equal(G("curly")(null), "");
+});
+
+test("every slot with text has its style, and sizes are in points of a card 63 mm wide", () => {
+  assert.deepEqual(plain(G("FRAME.SLOTS.filter((k) => !STYLES[k])")), ["icon", "typeicon", "rarity"]);
+  assert.equal(Math.round(G("PT") * 72), Math.round((1030 / 63) * 25.4));
+});

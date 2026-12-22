@@ -17,13 +17,15 @@ const CUSTOM = (() => {
     return (at || window.SETTINGS?.syncServer || "https://rb-api.raumi.dev").replace(/\/+$/, "");
   };
   const pic = (ref) => (!ref ? null : /^https?:/.test(ref) ? ref : `${server()}/pics/${ref}.jpg`);
+  // a text without the marks of cardtext.js for targets and line breaks, to search
+  const bare = (t) => (t || "").replace(/\{([^{}\n]+)\}/g, "$1").replace(/↵\n?/g, "\n").replace(/->/g, "→");
   // a record as cards.js has its cards
   function card(id, d) {
     const name = d.name || id, champion = d.champion || (d.type === "Legend" ? name.split(", ")[0] : null), unit = /Unit/.test(d.type), rarity = d.rarity || "Common";
     return {
       id, name, champion, role: !champion ? null : d.type === "Legend" ? 0 : d.supertype === "Champion" ? 1 : d.supertype === "Signature" ? 2 : 3,
       type: d.type || "Unit", supertype: d.supertype || null, domains: d.domains || [], energy: d.energy || 0, might: unit ? d.might || 0 : 0, power: d.power || 0, rarity,
-      tags: [...new Set([...(d.tags || []), ...(champion ? [champion] : [])])], text: d.text || "", alltext: d.text || "", flavour: d.flavour || null, banned: null,
+      tags: [...new Set([...(d.tags || []), ...(champion ? [champion] : [])])], text: d.text || "", alltext: bare(d.text), flavour: d.flavour || null, banned: null,
       landscape: d.type === "Battlefield", custom: true, ...(d.gone ? { gone: true } : {}),
       printings: [{ id, set: SET, num: Number(id.split("-")[1]) || null, rarity, kind: "", alt: false, overnumbered: false, signature: false, promo: false,
         artist: d.artist || null, img: pic(d.pic), foil: "no", langs: {} }],

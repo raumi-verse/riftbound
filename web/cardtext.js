@@ -45,18 +45,31 @@ function keywordBadge(k, r) {
 // A rules text in pieces, for the page (richText) and for a card's drawn face (custom-page.js):
 //   {text} {sym: "might" | "exhaust" | "energy_2" | "rune_fury"} {kw: "Assault 2", cost: [sym]} {br: true}
 // note: true on those in a reminder, "(…)". "[Equip :rb_energy_1:]" is the keyword Equip with a cost.
-const PIECES = /:rb_(energy_\d+|might|exhaust|rune_(?:rainbow|fury|calm|mind|body|chaos|order)):|\[(>+)\]|\[(\p{L}[\p{L} -]*?(?: \d+)?)((?: ?:rb_\w+?:)*)\]|\n|[()（）]/gu;
+// Marks of one's own cards, as Riot sets them since Legacy: {gear} a target, on grey; -> the arrow between when and what.
+// A line break is a paragraph, "↵" and one only a new line; lines that begin with "• " or "- " are a list, with a gap before those that follow an empty line.
+//   {text, target} {go: true} the arrow {br: true, soft} {bullet: true} {kw, cost, arrow: "[Action][>]", its banner is
+//   pointed; joined: "[>>]", it follows another closely}
+const PIECES = /:rb_(energy_\d+|might|exhaust|rune_(?:rainbow|fury|calm|mind|body|chaos|order)):|(\[>>\] ?)?\[(\p{L}[\p{L} -]*?(?: \d+)?)((?: ?:rb_\w+?:)*)\](?: ?(\[>\]))?|\[(>+)\]|\{([^{}\n]+)\}|(->|→)|(↵\n?|\n)|[()（）]/gu;
 function textPieces(t) {
   const out = [];
   let at = 0, depth = 0;
-  const put = (x) => out.push(depth ? { ...x, note: true } : x), text = (s) => { if (s) put({ text: s }); };
+  const put = (x) => out.push(depth ? { ...x, note: true } : x);
+  const text = (s) => {
+    const list = (!out.length || out.at(-1).br) && /^(•|-) +/.exec(s);
+    if (list) { if (out.at(-2)?.br) out.pop(); else if (out.length) out.at(-1).soft = true; put({ bullet: true }); s = s.slice(list[0].length); }
+    if (s) put({ text: s });
+  };
   for (const m of t.matchAll(PIECES)) {
     text(t.slice(at, m.index));
     at = m.index + m[0].length;
     if (m[1]) put({ sym: m[1] });
-    else if (m[2]) text("▶");
-    else if (m[3]) put({ kw: m[3], cost: [...m[4].matchAll(/:rb_(\w+?):/g)].map((x) => x[1]) });
-    else if (m[0] === "\n") { depth = 0; put({ br: true }); }
+    else if (m[3]) {
+      if (m[2] && out.at(-1)?.text?.trim() === "") out.pop();
+      put({ kw: m[3], cost: [...m[4].matchAll(/:rb_(\w+?):/g)].map((x) => x[1]), ...(m[5] ? { arrow: true } : {}), ...(m[2] ? { joined: true } : {}) });
+    } else if (m[6]) text("▶");
+    else if (m[7]) put({ text: m[7], target: true });
+    else if (m[8]) put({ go: true });
+    else if (m[9]) { depth = 0; put(m[9] === "\n" ? { br: true } : { br: true, soft: true }); }
     else if (/[(（]/.test(m[0])) { depth++; text(m[0]); }
     else { text(m[0]); depth = Math.max(0, depth - 1); }
   }
@@ -71,7 +84,7 @@ function richText(t, r) {
   let html = "", note = false;
   for (const p of textPieces(String(t ?? ""))) {
     if (!!p.note !== note) { note = !note; html += note ? `<span class="rem">` : "</span>"; }
-    html += p.br ? "<br>" : p.sym ? symIcon(p.sym) : p.kw ? keywordBadge(p.kw, r) + p.cost.map(symIcon).join("") : esc(p.text);
+    html += p.br ? "<br>" : p.sym ? symIcon(p.sym) : p.kw ? keywordBadge(p.kw, r) + p.cost.map(symIcon).join("") + (p.arrow ? "▶" : "") : p.go ? "→" : p.bullet ? "• " : p.target ? `<span class="target">${esc(p.text)}</span>` : esc(p.text);
   }
   return html + (note ? "</span>" : "");
 }

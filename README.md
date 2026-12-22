@@ -184,6 +184,19 @@ whole face) and its values; without a picture a plain face is drawn from the val
 computer if you name them (they stay there, only the picture is kept). You have to be logged
 in: the sync server keeps the pictures, and **anybody with a picture's address can see it**, as everybody at a table loads it.
 
+- **Drawn here** puts a card together from the values, your artwork and a frame. The artwork is moved by dragging and sized with
+  the slider; **Art past its window** lets it run under the frame to the card's edge, and a **cut-out in front** (a picture with a
+  transparent background, the same size as the artwork to lie exactly on it) reaches over the frame. Artwork and frames are kept
+  on the sync server for you alone; only the finished picture has an address.
+- **Frames** are SVGs drawn elsewhere, whose layers' names say what goes where; the page lists the names, and gives its own plain
+  frame as an example. In Affinity: name the layers, put a sample text in each text layer, and export as SVG with the text kept
+  as text. A frame can be for some rarities only. A new version of a frame can draw all its cards again.
+- **The text** is set like the game's: `[Tank]` is a banner, `[Equip :rb_energy_1:]` one with its cost, `[Reaction][>]` one that
+  points at what it does. `->` is the arrow and `{gear}` the grey box for a target that cards have since Legacy. Enter starts a
+  paragraph, Shift + Enter (`↵`) only a new line, and lines that begin with `- ` are a list.
+- Text is set like on the game's cards (fonts, sizes in points, slanted boxes) if the fonts are installed on your computer:
+  Arpona, Lorimer No 2 (also Condensed) and Bell Centennial. rb doesn't have them, and draws in the system's font without them.
+  Characters a demo version only has a logo for are taken from another font, and the form says which.
 - They're yours only, and a search leaves them out: `is:custom` finds them, **★ Custom** in the filters mixes them in.
 - The builder offers them like other cards, for a legend of your own too. A deck with some has no deck code (those can't hold
   them); its list names them with their ids, `3 Short Fuse (CUS-004)`. They never count as missing.
@@ -262,7 +275,8 @@ folding, hiding tokens/runes, domain order, the sync server, the points to win, 
 - `web/collection.js`: collection counts, quick entry, pasted lists; `web/scan.js`: scanning
 - `web/library.js`: decks, versions, games, records, the game being played (no DOM); `web/match.js`: the legend picker, the game sheet
 - `web/rift.js`: the collection here against the one on OpenRift, and what's new there (no DOM)
-- `web/custom.js`: your own cards among the page's (no DOM); `web/custom.html`, `web/custom-page.js`: making them
+- `web/custom.js`: your own cards among the page's (no DOM); `web/custom.html`, `web/custom-page.js`: making them;
+  `web/face.js`: drawing them, and reading a frame's layers (its header has all their names)
 - `web/share.js`: links to decks and the collection, and what friends send
 - `web/draft.js`: a deck being built and the rules' caps (no DOM); `web/builder.js`: deck mode on the search page
 - `web/cardtext.js`: symbols and rules text; `web/rulings.js`: errata, ruling notes

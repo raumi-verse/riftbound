@@ -33,6 +33,10 @@ table loads it; the address is made from the picture itself, so it can't be gues
     POST /pics {id}                                -> {id}     one of somebody else's, kept for a card taken from them
     GET  /pics/<id>.jpg                            the picture, without a login
 
+What those are drawn from (artwork, frames), for the user alone; never handed out as anything a browser would open:
+    POST /files {data: base64}                     -> {id}
+    GET  /files/<id>                               -> {data: base64}
+
 Sharing. A link shows a deck or a collection to anybody who has it, as it is when it's opened, until it's stopped: a
 deck's name, list and own cards, never its notes, tags or games; of a collection all the counts, or only the copies put
 aside as spares. Something sent waits in the friend's records (kind "sent") until they add or dismiss it; their records
@@ -81,8 +85,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 MAX_PIC, MOST_PICS = 1 << 20, 2000  # bytes of a picture, pictures of a user
-PIC_WEEK = 7 * 86400e3  # a picture no card uses goes after this long (its card may still be on its way here)
-MAX_BODY = 8 << 20  # a full sync of years of matches stays far below this
+MAX_FILE, MOST_FILES = 5 << 20, 300 << 20  # bytes of a file, of all of a user's
+PIC_WEEK = 7 * 86400e3  # a picture or file no card uses goes after this long (its card may still be on its way here)
+MAX_BODY = 8 << 20  # a full sync of years of matches stays far below this, and a file in base64 below it
 PAGE = 2000  # records per /sync answer; the page asks again while "more"
 KIND = re.compile(r"^[a-z]{1,16}$")
 LOGIN_TRIES = (10, 600)  # failed logins per address per that many seconds
@@ -103,6 +108,8 @@ create table if not exists openrift (user integer primary key references users(i
 create table if not exists openrift_copies (user integer not null references users(id) on delete cascade,
     id text not null, printing text not null, plain integer not null, primary key (user, id));
 create table if not exists pics (id text not null, user integer not null references users(id) on delete cascade,
+    data blob not null, created integer not null, primary key (id, user));
+create table if not exists files (id text not null, user integer not null references users(id) on delete cascade,
     data blob not null, created integer not null, primary key (id, user));
 create table if not exists shares (id text primary key, user integer not null references users(id) on delete cascade,
     kind text not null, ref text not null, created integer not null, unique (user, kind, ref));
@@ -342,6 +349,7 @@ def tts_slug(user, i):
 
 
 def tts_text(t):
+    t = re.sub(r"\{([^{}\n]+)\}", r"\1", (t or "").replace("↵\n", "\n").replace("↵", "\n").replace("->", "→"))  # cardtext.js's marks
     t = re.sub(r"\[([^\[\]:]*[^\[\]: ]) ?((?::rb_\w+?: ?)+)\]", r"[\1] \2", t or "")  # [Equip :rb_energy_1:], as the table writes it: [Equip] [1]
     t = re.sub(r":rb_energy_(\d+):", r"[\1]", t)
     t = t.replace(":rb_might:", "[Might]").replace(":rb_exhaust:", "[Tap]").replace(":rb_rune_rainbow:", "[Rune]")
@@ -387,6 +395,8 @@ def shared_card(user, i, c):
     for k in ("pic", "table"):  # only pictures kept here: another server would learn who looks at the card
         if not re.fullmatch(r"[0-9a-f]{40}", str(out.get(k) or "")):
             out.pop(k, None)
+    if any(c.get(k) for k in ("frame", "art", "front")):  # those stay here: to the other it's a finished picture
+        out["drawn"] = False
     return out
 
 
@@ -838,6 +848,8 @@ class App:
         self.route("GET", r"/tts/cards", lambda req, tok: tts_cards(self.db, tok["user"]), {"tts", "app"})
         self.route("POST", r"/pics", self.add_pic, {"app"})
         self.route("GET", r"/pics/([0-9a-f]{40})\.jpg", self.pic, None)
+        self.route("POST", r"/files", self.add_file, {"app"})
+        self.route("GET", r"/files/([0-9a-f]{40})", self.file, {"app"})
         self.route("GET", r"/shares", self.shares, {"app"})
         self.route("POST", r"/shares", self.add_share, {"app"})
         self.route("DELETE", r"/shares/([\w-]{1,64})", self.drop_share, {"app"})
@@ -1063,6 +1075,33 @@ class App:
         if not row:
             raise HTTPError(404, "no such picture")
         return Picture(row["data"])
+
+    def add_file(self, req, tok):
+        try:
+            data = base64.b64decode(req.json().get("data") or "", validate=True)
+        except (ValueError, TypeError):
+            raise HTTPError(400, "data: a file in base64")
+        if not data:
+            raise HTTPError(400, "the file is empty")
+        if len(data) > MAX_FILE:
+            raise HTTPError(413, f"the file is too large: {MAX_FILE >> 20} MB at most")
+        user, i = tok["user"], hashlib.sha256(data).hexdigest()[:40]
+        with self.db.write() as c:
+            used = {f["file"] for v in live(self.db, user, "card").values() for f in (v.get("art"), v.get("front")) if isinstance(f, dict) and f.get("file")}
+            used |= {v.get("file") for v in live(self.db, user, "frame").values()}
+            old = c.execute("select id from files where user = ? and created < ?", (user, now_ms() - PIC_WEEK)).fetchall()
+            c.executemany("delete from files where user = ? and id = ?", [(user, r["id"]) for r in old if r["id"] not in used])
+            if c.execute("select coalesce(sum(length(data)), 0) n from files where user = ? and id != ?", (user, i)).fetchone()["n"] + len(data) > MOST_FILES:
+                raise HTTPError(400, "no room for more artwork and frames")
+            c.execute("insert into files (id, user, data, created) values (?, ?, ?, ?) on conflict (id, user) do update set created = excluded.created",
+                      (i, user, data, now_ms()))
+        return {"id": i}
+
+    def file(self, req, tok, i):
+        row = self.db.one("select data from files where id = ? and user = ?", i, tok["user"])
+        if not row:
+            raise HTTPError(404, "no such file")
+        return {"data": base64.b64encode(row["data"]).decode()}
 
     def tokens(self, req, tok):
         rows = self.db.all("select id, scope, label, created, used from tokens where user = ? order by created",

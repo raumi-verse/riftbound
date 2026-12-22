@@ -983,12 +983,25 @@ dialog.sheet.dice.landed { box-shadow: 0 20px 60px #000a, 0 0 0 2px color-mix(in
 #mine .own-card .card { width: 100%; grid-column: auto; }
 #mine .own-card b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #mine .own-card .more { display: flex; gap: .8rem; font-size: 14px; }
-.sheet-body > .own-form { grid-template-columns: 220px minmax(0, 1fr); gap: 1.4rem; align-items: start; }
-.own-form .face { position: sticky; top: 0; display: grid; gap: .5rem; }
-.own-form .face canvas { display: block; width: 100%; height: auto; border-radius: 4.5% / 3.3%; background: var(--crust); }
-.own-form .face label.btn { justify-content: center; cursor: pointer; }
-.own-form .face input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.own-form .face label.btn:focus-within { outline: 2px solid var(--text); }
+dialog.sheet.own-sheet { width: min(860px, 95vw); }
+dialog.sheet.own-sheet.tall { height: min(940px, 94dvh); }
+.sheet-body > .own-form { grid-template-columns: 300px minmax(0, 1fr); gap: 1.4rem; align-items: start; }
+.own-form .face { display: grid; gap: .6rem; align-self: stretch; align-content: start; }
+.own-form .face canvas.moves-art { cursor: move; touch-action: none; }
+.own-form .face canvas:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.own-form .art-row { display: flex; gap: .4rem; align-items: center; } .own-form .art-row label { flex: 1; }
+.own-form .moves { display: grid; gap: .4rem; }
+.own-form .moves input { width: 100%; accent-color: var(--accent); }
+.own-form .no-font:empty { display: none; }
+.own-form .face canvas { position: sticky; top: 0; z-index: 1; display: block; width: 100%; height: auto; border-radius: 4.5% / 3.3%; background: var(--crust); }
+.file-btn { position: relative; justify-content: center; cursor: pointer; }
+.file-btn input[type=file] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.file-btn:focus-within { outline: 2px solid var(--text); }
+.frames { display: grid; gap: 1.2rem; }
+.frame { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 1rem; align-items: start; }
+.frame canvas { width: 100%; height: auto; border-radius: 4.5% / 3.3%; background: var(--crust); }
+.layers summary { cursor: pointer; padding: .4rem 0; }
+.layers dl { display: grid; gap: .2rem; margin: 0; } .layers dt { font-weight: 600; margin-top: .5rem; } .layers dd { margin: 0; color: var(--subtext); }
 .own-form[data-drop] .face canvas { outline: 3px dashed var(--accent); outline-offset: 3px; }
 .own-form .nums { display: flex; flex-wrap: wrap; gap: 1rem; }
 .own-form .syms { display: flex; flex-wrap: wrap; gap: .3rem; }
@@ -1000,7 +1013,8 @@ dialog.sheet.dice.landed { box-shadow: 0 20px 60px #000a, 0 0 0 2px color-mix(in
 .own-form .err:empty { display: none; }
 @media (max-width: 640px) {
   .sheet-body > .own-form { grid-template-columns: minmax(0, 1fr); }
-  .own-form .face { position: static; grid-template-columns: 120px minmax(0, 1fr); align-items: center; }
+  .own-form .face canvas { position: static; width: min(260px, 100%); margin: 0 auto; }
+  .frame { grid-template-columns: 96px minmax(0, 1fr); }
 }
 
 /* sharing (share.js): what friends sent, a shared deck, a shared collection */
@@ -1021,3 +1035,4 @@ nav.pages a[data-new]::after { content: ""; position: absolute; top: 6px; right:
 :is(.tx, .shown, .own-shown p) .rem { font-style: italic; color: var(--subtext); }
 .own-form .fonts summary { cursor: pointer; padding: .4rem 0; color: var(--subtext); }
 .own-form .fonts[open] { display: grid; gap: .6rem; }
+.target { padding: 0 .3em; border-radius: .25em; background: #c9c9cd; color: #101014; }

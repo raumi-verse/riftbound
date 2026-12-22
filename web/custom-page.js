@@ -1,154 +1,25 @@
 "use strict";
 // Making your own cards (custom.js has them among the page's cards). The picture is the card's whole face, as it lies on
-// the table: yours, or a plain one drawn from the values. The server keeps it (POST /pics), as everybody at the table
-// loads it from there. Needs custom.js, cardtext.js and library.js first.
+// the table: a finished one of yours, or drawn here (face.js) from the values, artwork and a frame. The server keeps it
+// (POST /pics), as everybody at the table loads it from there; what it's drawn from only you get back (POST /files):
+//
+//   card   …, frame: id, frameFile, art: {file, at}, front: {file, at}, full, fonts     (at: face.js picAt)
+//   frame  "<uid>": {name, types: ["Unit", …], file, created}
+//
+// Needs face.js and library.js first.
 
-const BIG = 1030, TALL = 1438; // as the table's other cards; lying (a battlefield) the other way round
 const TYPE_KINDS = { Unit: ["", "Champion", "Signature", "Token"], Spell: ["", "Signature"], Gear: ["", "Signature", "Token"], Legend: [""], Battlefield: ["", "Token"], Rune: [""] };
 // the tokens the table has pictures of (riftbound-tts, cards.json), by the names it finds them by
 const TABLE_TOKENS = ["Buff", "Empowered", "XP Tracker", "Recruit", "Gold", "Sprite", "Mech", "Bird", "Sand Soldier", "Reflection", "Tentacle", "Bomb", "Shadow Clone", "Baron Pit", "Brush"];
-const costs = (type) => ["Unit", "Spell", "Gear"].includes(type), hasMight = (type) => type === "Unit" || type === "Gear";
-// the fonts a face is drawn with, by the names they're installed under on this computer (remembered in this browser);
-// only the picture leaves it. Without one, or where it isn't installed, the system's
-let FONTS = (() => { try { return JSON.parse(localStorage.getItem("rb-card-fonts")) || {}; } catch { return {}; } })();
-const family = (k) => [...(FONTS[k] ? [`"${FONTS[k].replace(/["\\]/g, "")}"`] : []), "system-ui", "sans-serif"].join(", ");
 // what a drawn face shows: a card saved again with the same keeps its picture, also on a device without the fonts
-const FACE = ["name", "type", "supertype", "domains", "energy", "power", "might", "tags", "text", "flavour", "artist"];
-const sameFace = (a, b) => FACE.every((k) => JSON.stringify(a[k] || null) === JSON.stringify(b[k] || null)) && (!(FONTS.name || FONTS.text) || JSON.stringify(FONTS) === JSON.stringify(b.fonts || {}));
+const FACE = ["name", "type", "supertype", "domains", "energy", "power", "might", "tags", "text", "flavour", "artist", "rarity", "frame", "frameFile", "art", "front", "full"];
+const flat = (x) => JSON.stringify(x && typeof x === "object" && !Array.isArray(x) ? Object.entries(x).sort() : x || null);
+// b.fonts: slot -> the font it was drawn with; another one here is a reason to draw it again, one that isn't here is none
+const sameFace = (a, b, frame) => FACE.every((k) => flat(a[k]) === flat(b[k])) && Object.entries(fontsUsed(frame)).every(([k, n]) => b.fonts?.[k] === n);
 const loggedIn = () => SYNC.state().status !== "local";
 
 // ---------- the pictures ----------
 
-const canvasOf = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
-// a picture onto a card's face: filling it if it's about that shape, else whole, on black
-function fit(img, w, h) {
-  const c = canvasOf(w, h), g = c.getContext("2d"), r = img.width / img.height / (w / h);
-  g.fillStyle = "#000";
-  g.fillRect(0, 0, w, h);
-  const s = Math.min(w / img.width, h / img.height), [iw, ih] = r > 0.9 && r < 1.11 ? [w, h] : [img.width * s, img.height * s];
-  g.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
-  return c;
-}
-// a quarter turn, left (-1) or right (1)
-function turn(c, dir) {
-  const out = canvasOf(c.height, c.width), g = out.getContext("2d");
-  g.translate(out.width / 2, out.height / 2);
-  g.rotate((dir * Math.PI) / 2);
-  g.drawImage(c, -c.width / 2, -c.height / 2);
-  return out;
-}
-// a card's face from its picture; a battlefield lies, and one given standing is turned as the table has it: to the left
-const faceOf = (img, type) => (type !== "Battlefield" ? fit(img, BIG, TALL) : img.width >= img.height ? fit(img, TALL, BIG) : turn(fit(img, BIG, TALL), 1));
-
-// the game's symbols and keyword banners as pictures to draw: file -> {img: null while it loads, failed, ready}
-const pictures = new Map();
-function picture(file, then = () => {}) {
-  if (!pictures.has(file)) {
-    const p = { img: null, failed: false }, i = new Image();
-    p.ready = new Promise((done) => { i.onload = () => { if (i.naturalWidth) p.img = i; else p.failed = true; done(); }; i.onerror = () => { p.failed = true; done(); }; });
-    i.src = file;
-    pictures.set(file, p);
-  }
-  const p = pictures.get(file);
-  if (!p.img && !p.failed) p.ready.then(then);
-  return p;
-}
-const symFile = (s) => { const [kind, what] = s.split("_"); return `icons/${kind === "energy" ? `${what}.svg` : kind === "might" ? "might.webp" : kind === "exhaust" ? "tap.webp" : `${what === "rainbow" ? "rune" : what}.webp`}`; };
-const kwFile = (k) => { const low = k.toLowerCase(), base = low.replace(/ \d+$/, ""); return KW_ICONS[low] ? [KW_ICONS[low], ""] : [KW_ICONS[base], low.slice(base.length + 1)]; };
-const faceText = (v) => [...textPieces(v.text), ...(v.flavour ? [...(v.text ? [{ br: true }] : []), ...textPieces(v.flavour).map((p) => ({ ...p, note: true }))] : [])];
-// all of a card's symbols there, so a face to keep isn't drawn without some
-const symbolsReady = (v) => Promise.race([Promise.all(faceText(v).flatMap((p) => [...(p.sym ? [symFile(p.sym)] : []), ...(p.kw ? [kwFile(p.kw)[0], ...p.cost.map(symFile)] : [])]).filter(Boolean).map((f) => picture(f).ready)), new Promise((r) => setTimeout(r, 4000))]);
-
-const CJK = "\\u2e80-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef", CLOSING = "、。，．：；！？）」』】";
-const WORDS = new RegExp(`\\s+|[${CLOSING}]+|[${CJK}]|[^\\s${CJK}]+`, "gu");
-// The text in rows no wider than wide: [[{draw(x, y), x}]]. A line breaks at spaces, between Chinese characters (never
-// before a closing mark), and inside a word only if that is wider than the whole line.
-function layText(g, pieces, px, wide, again) {
-  const rows = [[]];
-  let x = 0, word = [], gap = false, open = false; // open: something without a space may still join the word
-  const font = (o) => { g.font = `${o.note ? "italic " : ""}${o.bold ? 700 : 400} ${px}px ${family("text")}`; };
-  const flush = () => {
-    if (!word.length) return;
-    font({});
-    const w = word.reduce((s, a) => s + a.w, 0), sp = gap && x ? g.measureText(" ").width : 0;
-    if (x && x + sp + w > wide) { rows.push([]); x = 0; } else x += sp;
-    for (const a of word) { rows.at(-1).push({ ...a, x }); x += a.w; }
-    word = []; gap = false;
-  };
-  const add = (a, joins) => { if (!joins) flush(); word.push(a); };
-  const write = (t, o) => { font(o); return { w: g.measureText(t).width, draw: (ax, y) => { font(o); g.fillStyle = o.kw ? "#f9e2af" : o.note ? "#ffffffb0" : "#fff"; g.fillText(t, ax, y); } }; };
-  const image = (file, high, or, o) => {
-    const p = picture(file, again), w = p.img ? (high * p.img.naturalWidth) / p.img.naturalHeight : high;
-    return p.failed ? write(or, { ...o, bold: true }) : { w: w + px * 0.08, draw: (ax, y) => { if (p.img) g.drawImage(p.img, ax, y - high / 2 - px * 0.04, w, high); } };
-  };
-  const text = (t, o) => {
-    for (const [s] of t.matchAll(WORDS)) {
-      if (/^\s/.test(s)) { flush(); gap = true; open = false; continue; }
-      const cjk = new RegExp(`^[${CJK}]`, "u").test(s), a = write(s, o);
-      if (CLOSING.includes(s[0])) add(a, word.length > 0);
-      else if (!cjk && a.w > wide) for (const ch of s) add(write(ch, o), false);
-      else add(a, !cjk && open);
-      open = !cjk;
-    }
-  };
-  for (const p of pieces) {
-    if (p.br) { flush(); rows.push([]); x = 0; gap = false; open = false; }
-    else if (p.sym) { add(image(symFile(p.sym), px * 1.08, p.sym.replace(/^\w+_/, ""), p), open); open = true; }
-    else if (p.kw) {
-      const [file, n] = kwFile(p.kw);
-      add(file ? image(file, px * 1.05, p.kw, p) : write(p.kw, { bold: true, kw: true }), open);
-      if (n) add(write(n, { bold: true, kw: true }), true);
-      for (const c of p.cost) add(image(symFile(c), px * 1.08, c.replace(/^\w+_/, ""), p), true);
-      open = true;
-    } else text(p.text, p);
-  }
-  flush();
-  return rows;
-}
-// the plain face of a card without a picture. again: called when a symbol has loaded, to draw it once more
-function drawFace(v, again = () => {}) {
-  const land = v.type === "Battlefield", w = land ? TALL : BIG, h = land ? BIG : TALL, c = canvasOf(w, h), g = c.getContext("2d");
-  const css = getComputedStyle(document.documentElement), col = (n) => css.getPropertyValue(`--${n}`).trim();
-  const cols = v.domains.length ? v.domains.map((d) => col(d.toLowerCase())) : [col("surface1")], pad = 56, font = (px, weight = 400, of = "text") => `${weight} ${px}px ${family(of)}`;
-  const back = g.createLinearGradient(0, 0, w, h);
-  back.addColorStop(0, cols[0]);
-  back.addColorStop(1, cols.at(-1));
-  g.fillStyle = back;
-  g.fillRect(0, 0, w, h);
-  g.fillStyle = "#0009";
-  g.fillRect(0, 0, w, h);
-  const boxY = Math.round(h * (land ? 0.4 : 0.44));
-  g.fillStyle = "#11111be6";
-  g.beginPath(); g.roundRect(pad / 2, boxY, w - pad, h - boxY - pad / 2, 32); g.fill();
-  g.textBaseline = "middle";
-  const badge = (x, y, n, fill) => {
-    g.beginPath(); g.arc(x, y, 70, 0, 7); g.fillStyle = "#11111b"; g.fill(); g.lineWidth = 8; g.strokeStyle = fill; g.stroke();
-    g.fillStyle = "#fff"; g.textAlign = "center"; g.font = font(84, 700, "name"); g.fillText(String(n), x, y + 6); g.textAlign = "left";
-  };
-  if (costs(v.type) && v.supertype !== "Token") {
-    badge(130, 130, v.energy, "#fff");
-    for (let i = 0; i < v.power; i++) { g.beginPath(); g.arc(130, 246 + i * 56, 20, 0, 7); g.fillStyle = cols[i % cols.length]; g.fill(); g.lineWidth = 4; g.strokeStyle = "#fff"; g.stroke(); }
-  }
-  if (v.type === "Unit" || (v.type === "Gear" && v.might)) badge(w - 130, 130, v.type === "Gear" ? `+${v.might}` : v.might, "#e6c229");
-  // the name over the box, smaller until it fits
-  let px = 92;
-  do g.font = font(px, 700, "name"); while (g.measureText(v.name || "Name").width > w - 2 * pad && (px -= 4) > 30);
-  g.fillStyle = "#fff";
-  g.fillText(v.name || "Name", pad, boxY - 130, w - 2 * pad);
-  g.font = font(38, 600); g.fillStyle = "#ffffffc0";
-  g.fillText([v.supertype, v.type, ...v.tags.map((t) => `· ${t}`)].filter(Boolean).join(" "), pad, boxY - 52, w - 2 * pad);
-  // the text, smaller until it fits
-  const room = h - boxY - pad * 2 - 50, wide = w - 2.4 * pad, pieces = faceText(v);
-  for (let size = 50; ; size -= 2) {
-    const rows = layText(g, pieces, size, wide, again), line = size * 1.38;
-    if (rows.length * line > room && size > 14) continue;
-    rows.forEach((row, i) => row.forEach((a) => a.draw(pad * 1.2 + a.x, boxY + pad + size / 2 + i * line)));
-    break;
-  }
-  g.font = font(28); g.fillStyle = "#ffffff80";
-  g.fillText(["Custom card", v.artist].filter(Boolean).join(" · "), pad * 1.2, h - pad - 12);
-  return c;
-}
 // as the server takes it: a JPEG under 1 MB, in base64
 async function upload(canvas) {
   for (const q of [0.9, 0.8, 0.65, 0.5]) {
@@ -163,6 +34,165 @@ async function upload(canvas) {
   }
 }
 
+// a card's picture on the server, and a battlefield's as the table has it
+const kept = async (face, type) => ({ pic: await upload(face), table: type === "Battlefield" ? await upload(turn(face, -1)) : null });
+
+// ---------- what a card is drawn from ----------
+
+const MOST = 5 << 20, files = new Map(); // id -> Promise of its bytes, as an ArrayBuffer
+async function putFile(blob) {
+  if (blob.size > MOST) throw new Error(`that file is too large: ${(blob.size / (1 << 20)).toFixed(1)} MB, the server keeps up to 5`);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let b = "";
+  for (let i = 0; i < bytes.length; i += 32768) b += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  try {
+    const { id } = await SYNC.call("POST", "/files", { data: btoa(b) });
+    files.set(id, Promise.resolve(bytes.buffer));
+    return id;
+  } catch (e) { throw e.status === 404 ? new Error("this server can't keep artwork and frames yet: it needs the newest server.py") : e; }
+}
+function getFile(id) {
+  if (!files.has(id)) {
+    const p = SYNC.call("GET", `/files/${id}`).then(({ data }) => Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)).buffer);
+    p.catch(() => files.delete(id));
+    files.set(id, p);
+  }
+  return files.get(id);
+}
+// artwork as it's kept: no larger than a card needs, and small enough. -> {img, blob}
+async function artwork(file) {
+  const src = await createImageBitmap(file), k = Math.min(1, 2400 / Math.max(src.width, src.height)), c = canvasOf(Math.round(src.width * k), Math.round(src.height * k));
+  c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+  if (k === 1 && file.size <= 2 << 20 && /^image\/(png|jpeg|webp)$/.test(file.type)) return { img: c, blob: file };
+  for (const [type, q] of [["image/webp", 0.92], ["image/webp", 0.8], ["image/png"]]) {
+    const blob = await new Promise((ok) => c.toBlob(ok, type, q));
+    if (blob?.type === type && blob.size <= MOST) return { img: c, blob };
+  }
+  throw new Error("that picture is too large to keep");
+}
+// what of a card's name and numbers a demo font has only its logo for
+function demoGone(v, frame) {
+  const st = (k) => frame.slots[k] && styleOf(k, frame), all = [[curly(v.name), "name"], [costs(v.type) && v.supertype !== "Token" ? v.energy : "", "energy"], [hasMight(v.type) && v.might ? v.might : "", "might"]];
+  return [...new Set(all.flatMap(([t, k]) => { const s = st(k); return s?.demo ? [...String(t)].filter((ch) => dud(s, ch)) : []; }))];
+}
+const loadArt = async (r) => (r?.file ? { file: r.file, at: r.at || null, img: await createImageBitmap(new Blob([await getFile(r.file)])) } : null);
+
+const frames = () => STORE.all("frame").map(({ id, data }) => ({ id, ...data })).sort((a, b) => a.name.localeCompare(b.name));
+const read = new Map(); // file id -> the frame read
+async function loadFrame(id, type) {
+  const f = id && STORE.get("frame", id);
+  if (!f) return ownFrame(type === "Battlefield");
+  if (!read.has(f.file)) read.set(f.file, FRAME.read(new TextDecoder().decode(await getFile(f.file))));
+  return read.get(f.file);
+}
+const framesFor = (type) => frames().filter((f) => f.types?.includes(type));
+const fits = (f, type, rarity) => !!f?.types?.includes(type) && (!f.rarities?.length || f.rarities.includes(rarity));
+// the frame for such a card: one for its rarity before one for all
+const bestFrame = (type, rarity) => frames().filter((f) => fits(f, type, rarity)).sort((a, b) => !a.rarities?.length - !b.rarities?.length)[0] || null;
+// everything a saved card is drawn from
+async function lookOf(rec) {
+  const [frame, art, front] = await Promise.all([loadFrame(rec.frame, rec.type), loadArt(rec.art), loadArt(rec.front)]);
+  return { frame, art, front, full: !!rec.full };
+}
+const stale = (id) => CUSTOM.all().filter((c) => c.frame === id && !c.gone && c.drawn && c.frameFile !== STORE.get("frame", id)?.file);
+const fontsOk = async (missing) => !missing.length || ask(`${missing.join(" and ")} ${missing.length > 1 ? "aren't" : "isn't"} on this device, so the text would be drawn in another font.`, { yes: "Draw it anyway" });
+
+function save(blob, name) {
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+function framesSheet() {
+  const kinds = Object.keys(TYPE_KINDS);
+  const d = sheet({ title: "Frames", cls: "wide tall", html: `<p>A frame is an SVG you draw elsewhere, in Affinity for example. The names of its layers say where a card's artwork, name, numbers and text go.</p>
+    <div class="row"><label class="btn filled file-btn"><input type="file" accept=".svg,image/svg+xml">Add a frame</label><button type="button" class="btn tonal" data-example="">Example, upright</button><button type="button" class="btn tonal" data-example="1">Example, lying</button></div>
+    <p class="err" role="alert"></p><div class="frames"></div>
+    <details class="layers"><summary>The layers' names</summary><dl>
+      <dt>art</dt><dd>The artwork's window, in any shape. It's filled where it lies among the layers.</dd>
+      <dt>art-front</dt><dd>Where a cut-out goes that reaches over the frame: layers above this one cover it. Any small shape; it isn't drawn.</dd>
+      <dt>name, subtitle, text, flavour, artist, set</dt><dd>Text. A sample text in the layer gives the font, size, colour and place, a shape named <b>box</b> in it the room. Without a sample it's set like the game's cards. The subtitle is what follows the comma in a name. Words after the layer's name: center, right, middle, bottom, upper.</dd>
+      <dt>tagline</dt><dd>The type and the tags: in slanted boxes, on epic cards in gold with diamonds between. "tagline boxes" and "tagline diamonds" are always so. A line named <b>line</b> in it ends with the text. Or type and tags, as plain text.</dd>
+      <dt>text-flipped</dt><dd>The text once more, upside down, for battlefields.</dd>
+      <dt>brush</dt><dd>In the artist layer: a drawing that stays in front of the name.</dd>
+      <dt>energy, power, might</dt><dd>Numbers, grouped with their badge; the group is left out when a card has none. Power without a sample text is drawn as runes, on pills if it's named power pill.</dd>
+      <dt>icon, type-icon, rarity</dt><dd>The symbols of the card's domains, type and rarity.</dd>
+      <dt>domain</dt><dd>Takes the domain's colour: draw it in white or greys, as shapes or a picture. Two domains fade into each other, in grains across a name bar; or use domain 1 and domain 2.</dd>
+      <dt>colors</dt><dd>Shapes named fury, calm, mind, body, chaos and order in it: your own domain colours.</dd>
+      <dt>stamp</dt><dd>Only drawn on epic and showcase cards, as the golden seal at the bottom left since Legacy.</dd>
+      <dt>fury, champion, rare, full-art, framed…</dt><dd>Only drawn on cards of that domain, kind or rarity, or with the art past its window or not.</dd></dl></details>` });
+  const err = (t) => { $(".err", d).textContent = t || ""; };
+  const sample = (type, rarity) => ({ id: "CUS-001", name: "Sample, Example", type, supertype: "", domains: ["Fury", "Mind"], energy: 3, power: 1, might: 4, tags: ["Tag"], rarity: rarity || "Rare", artist: "Artist", text: "[Tank] When I conquer, draw 1.", flavour: "Flavour text." });
+  async function readFile(file) {
+    if (file.size > MOST) throw new Error(`that file is ${(file.size / (1 << 20)).toFixed(1)} MB, the server keeps up to 5: export its pictures smaller`);
+    const f = FRAME.read(await file.text());
+    if (!f.found.length) throw new Error("no layer in it has a name this page knows: see The layers' names below");
+    return f;
+  }
+  function list() {
+    $(".frames", d).innerHTML = frames().map((f) => { const n = stale(f.id).length; return `<article class="frame" data-id="${esc(f.id)}"><canvas></canvas><div class="fields"><label class="field"><span>Name</span><input name="frameName" maxlength="80" value="${esc(f.name)}"></label>
+      <div class="chips">${kinds.map((t) => `<label class="chip-check"><input type="checkbox" name="types" value="${t}"${f.types?.includes(t) ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
+      <fieldset class="field"><legend>Rarities, if not for all</legend><div class="chips">${RARITY_ORDER.map((t) => `<label class="chip-check"><input type="checkbox" name="rarities" value="${esc(t)}"${f.rarities?.includes(t) ? " checked" : ""}><span>${esc(t)}</span></label>`).join("")}</div></fieldset><p class="note told"></p>
+      <div class="row">${n ? `<button type="button" class="btn filled again">Draw ${n === 1 ? "its card" : `its ${n} cards`} again</button>` : ""}<label class="btn tonal file-btn"><input type="file" accept=".svg,image/svg+xml">New version</label><button type="button" class="btn text danger-text del">Take out</button></div></div></article>`; }).join("");
+    for (const f of frames()) (async () => {
+      const at = $(`[data-id="${CSS.escape(f.id)}"]`, d), type = f.types?.[0] || "Unit";
+      try {
+        const frame = await loadFrame(f.id, type), face = await painted(sample(type, f.rarities?.[0]), { frame }), c = $("canvas", at);
+        c.width = face.width; c.height = face.height;
+        c.getContext("2d").drawImage(face, 0, 0);
+        const missing = fontsMissing(frame);
+        $(".told", at).textContent = [`Found: ${frame.found.join(", ")}.`, ...frame.notes.map((x) => `${x}.`), ...(missing.length ? [`Not on this device: ${missing.join(", ")}.`] : [])].join(" ");
+      } catch (e) { if (at) $(".told", at).textContent = `Can't be shown: ${e.message}`; }
+    })();
+  }
+  const change = (id, x) => STORE.put("frame", id, { ...STORE.get("frame", id), ...x });
+  d.addEventListener("change", async (e) => {
+    const at = e.target.closest(".frame"), id = at?.dataset.id;
+    if (e.target.name === "frameName") return e.target.value.trim() && change(id, { name: e.target.value.trim() });
+    if (e.target.type === "checkbox") return change(id, { [e.target.name]: [...at.querySelectorAll(`[name=${e.target.name}]:checked`)].map((x) => x.value) });
+    if (e.target.type !== "file" || !e.target.files[0]) return;
+    const file = e.target.files[0];
+    e.target.value = "";
+    err("");
+    try {
+      const f = await readFile(file), saved = await putFile(file);
+      read.set(saved, f);
+      if (id) change(id, { file: saved });
+      else STORE.put("frame", crypto.randomUUID(), { name: file.name.replace(/\.svg$/i, "").slice(0, 80), types: f.land ? ["Battlefield"] : [kinds.find((t) => file.name.toLowerCase().includes(t.toLowerCase())) || "Unit"], file: saved, created: new Date().toISOString() });
+      SYNC.now();
+      list();
+    } catch (e2) { err(`${file.name}: ${e2.message}`); }
+  });
+  d.addEventListener("click", async (e) => {
+    const b = e.target.closest("button"), id = b?.closest(".frame")?.dataset.id;
+    if (b?.dataset.example !== undefined) return save(new Blob([plainFrame(!!b.dataset.example)], { type: "image/svg+xml" }), `rb-frame-${b.dataset.example ? "lying" : "upright"}.svg`);
+    if (b?.matches(".del")) {
+      const f = STORE.get("frame", id), n = CUSTOM.all().filter((c) => c.frame === id && !c.gone).length;
+      if (!(await ask(n ? `${n === 1 ? "A card is" : `${n} cards are`} drawn with ${f.name}. They keep their pictures, but are drawn plain once you change them.` : `Take ${f.name} out?`, { yes: "Take out", danger: true }))) return;
+      STORE.del("frame", id);
+      list();
+      toast(`${f.name} taken out`, { undo: () => { STORE.put("frame", id, f); if (d.open) list(); } });
+    }
+    if (b?.matches(".again")) {
+      const cards = stale(id), frame = await loadFrame(id);
+      if (!(await fontsOk(fontsMissing(frame, cards.find((c) => c.fonts)?.fonts)))) return;
+      b.disabled = true;
+      let n = 0;
+      try {
+        for (const c of cards) {
+          b.textContent = `Drawing ${++n} of ${cards.length}…`;
+          const pics = await kept(await painted(c, await lookOf(c)), c.type), rec = STORE.get("card", c.id);
+          STORE.put("card", c.id, { ...rec, ...pics, frameFile: STORE.get("frame", id).file, fonts: fontsUsed(frame) });
+        }
+        toast(`${cards.length === 1 ? "1 card" : `${cards.length} cards`} drawn again`);
+      } catch (e2) { err(e2.message); }
+      SYNC.now();
+      list();
+    }
+  });
+  list();
+}
+
 // ---------- the cards ----------
 
 function draw() {
@@ -170,7 +200,7 @@ function draw() {
   $("#find").hidden = !mine.length;
   $("#about").innerHTML = loggedIn() ? (mine.length ? `On the table: <code>rb deck</code> brings the ones in a deck, <code>rb cards</code> all of them for <code>spawn &lt;name&gt;</code>.` : "Your own cards and tokens, to build decks with and to play on Tabletop Simulator.")
     : "Log in first (top right): the server keeps the pictures, so the table can load them.";
-  $("#new").disabled = !loggedIn();
+  $("#new").disabled = $("#frames").disabled = !loggedIn();
   $("#mine").innerHTML = mine.map((r) => {
     const c = CUSTOM.card(r.id, r), img = c.printings[0].img;
     return `<div class="own-card${c.landscape ? " land" : ""}"><button type="button" class="card${c.landscape ? " land" : ""}" data-edit="${esc(r.id)}" title="Change ${esc(c.name)}">${img ? `<img loading="lazy" src="${esc(img)}" alt="${esc(c.name)}">` : `<span class="noimg">${esc(c.name)}</span>`}</button>
@@ -184,11 +214,22 @@ const official = new Set(CARDS.filter((c) => !c.custom).map((c) => nameKey(c.nam
 // the form. id: a card to change, or null; from: values to start with (a card not saved, brought back)
 function edit(id, from = null) {
   const was = id ? CUSTOM.all().find((c) => c.id === id) : null, v = from || was || {};
+  let how = from?.how || (was ? (was.drawn ? "drawn" : "own") : localStorage.getItem("rb-card-how") === "own" ? "own" : "drawn"); // drawn here, or a finished picture
   const check = (name, value, on, label) => `<label class="chip-check"><input type="checkbox" name="${name}" value="${esc(value)}"${on ? " checked" : ""}><span>${label}</span></label>`;
   const tokens = [...CUSTOM.all().filter((c) => c.supertype === "Token" && !c.gone && c.id !== id).map((c) => [c.id, c.name]), ...TABLE_TOKENS.map((n) => [n, n])];
-  const d = sheet({ title: was ? was.name : "New card", cls: "wide tall own-sheet", onClose: () => { if (dirty && !saved) { const back = values(); toast("Not saved", { act: ["Go back", () => edit(id, { ...back, img })] }); } }, html: `<form class="own-form">
-    <div class="face"><canvas></canvas><div class="fields"><label class="btn tonal"><input type="file" name="file" accept="image/*">Choose a picture</label><button type="button" class="btn text plain">Draw a plain one</button><p class="note">Or drop or paste one: the whole card.</p>
-      <details class="fonts"><summary>Fonts</summary><label class="field"><span>Name and numbers</span><input name="fontName" value="${esc(FONTS.name || "")}" autocomplete="off" spellcheck="false"></label><label class="field"><span>Text</span><input name="fontText" value="${esc(FONTS.text || "")}" autocomplete="off" spellcheck="false"></label><p class="note">For a drawn card: the names of fonts installed on this computer.</p></details></div></div>
+  const d = sheet({ title: was ? was.name : "New card", cls: "wide tall own-sheet", onClose: () => { if (dirty && !saved) { const back = values(); toast("Not saved", { act: ["Go back", () => edit(id, { ...back, full: f.full.checked, img, look, how })] }); } }, html: `<form class="own-form">
+    <div class="face">${seg("The picture", "how", [["drawn", "Drawn here"], ["own", "Finished picture"]], how)}<canvas></canvas>
+      <div class="fields pic-own"><label class="btn tonal file-btn"><input type="file" name="file" accept="image/*">Choose a picture</label><p class="note">Or drop or paste one: the whole card.</p></div>
+      <div class="fields pic-drawn">
+        <div class="art-row"><label class="btn tonal file-btn"><input type="file" name="art" accept="image/*"><span>Artwork</span></label><button type="button" class="icon-btn" data-off="art" aria-label="Take the artwork out">✕</button></div>
+        <div class="art-row"><label class="btn tonal file-btn"><input type="file" name="front" accept="image/*"><span>Cut-out in front</span></label><button type="button" class="icon-btn" data-off="front" aria-label="Take the cut-out out">✕</button></div>
+        <label class="chip-check past"><input type="checkbox" name="full"${v.full ? " checked" : ""}><span>Art past its window</span></label>
+        <div class="moves">${seg("Move", "moves", [["art", "Artwork"], ["front", "Cut-out"]], "art")}<label class="field"><span>Size</span><input type="range" name="zoom" min="-2" max="3" step="0.01"></label><button type="button" class="btn text reset">Fit again</button></div>
+        <label class="field"><span>Frame</span><select name="frame"></select></label>
+        <details class="fonts"><summary>Fonts</summary>${Object.entries(ROLES).map(([k, l]) => `<label class="field"><span>${l}</span><input name="font-${k}" value="${esc(FONTS[k] || "")}" autocomplete="off" spellcheck="false"></label>`).join("")}<p class="note">Names of fonts installed on this computer, to use others than the frame's or the game's.</p></details>
+        <p class="note no-font"></p>
+      </div>
+      <button type="button" class="btn text download">Download the picture</button></div>
     <div class="fields">
       <label class="field"><span>Name</span><input name="name" maxlength="80" autocomplete="off" required value="${esc(v.name || "")}"></label>
       <label class="field"><span>Type</span><select name="type">${Object.keys(TYPE_KINDS).map((t) => `<option${t === (v.type || "Unit") ? " selected" : ""}>${t}</option>`).join("")}</select></label>
@@ -199,7 +240,9 @@ function edit(id, from = null) {
       <fieldset class="field"><legend>Domains</legend><div class="chips">${S.domainOrder.map((x) => check("domains", cap(x), v.domains?.includes(cap(x)), `${ICONS.domain(x)}&nbsp;${esc(cap(x))}`)).join("")}</div></fieldset>
       <div class="nums"><span class="field c"><span>Energy</span>${stepper("energy", v.energy || 0, { max: 20, label: "Energy" })}</span><span class="field c"><span>Power</span>${stepper("power", v.power || 0, { max: 9, label: "Power" })}</span><span class="field m"><span></span>${stepper("might", v.might || 0, { max: 30, label: "Might" })}</span></div>
       <label class="field"><span>Text</span><textarea name="text" rows="4" maxlength="1500" placeholder="[Tank] When I conquer, draw 1.">${esc(v.text || "")}</textarea></label>
-      <div class="syms" role="group" aria-label="Put a symbol in the text">${[":rb_might:", ":rb_exhaust:", ":rb_energy_1:", ":rb_energy_2:", ":rb_rune_rainbow:", ...S.domainOrder.map((x) => `:rb_rune_${x.toLowerCase()}:`)].map((x) => `<button type="button" data-sym="${x}">${richText(x, null)}</button>`).join("")}</div>
+      <div class="syms" role="group" aria-label="Put a symbol in the text">${[":rb_might:", ":rb_exhaust:", ":rb_energy_1:", ":rb_energy_2:", ":rb_rune_rainbow:", ...S.domainOrder.map((x) => `:rb_rune_${x.toLowerCase()}:`)].map((x) => `<button type="button" data-sym="${x}">${richText(x, null)}</button>`).join("")}<button type="button" data-sym="→" title="Between when it happens and what happens">→</button><button type="button" data-sym="{}" title="The marked word is a target"><span class="target">unit</span></button></div>
+      <details class="layers"><summary>Writing the text</summary><dl><dt>[Tank], [Equip :rb_energy_1:]</dt><dd>A keyword's banner, with its cost.</dd><dt>[Reaction][&gt;]</dt><dd>A pointed banner, before what it does. A second one fits into it: [Empowered][&gt;][&gt;&gt;][Deathknell][&gt;].</dd>
+        <dt>-&gt; and {gear}</dt><dd>The arrow and the grey box for a target, as on cards since Legacy.</dd><dt>Enter, Shift + Enter</dt><dd>A new paragraph, or only a new line (it shows as ↵ here).</dd><dt>- at the start of a line</dt><dd>A list. An empty line before it leaves a gap.</dd></dl></details>
       <p class="shown"></p>
       <fieldset class="field"><legend>Makes these tokens (✦ on the table)</legend><div class="chips">${tokens.map(([k, n]) => check("makes", k, v.makes?.includes(k), esc(n))).join("")}</div></fieldset>
       <div class="field"><span>Tags</span>${tagInput("tags", v.tags || [], [])}</div>
@@ -210,8 +253,12 @@ function edit(id, from = null) {
     <p class="err" role="alert"></p>
     <div class="row end sticky">${was ? `<button type="button" class="btn text danger-text del">Take out</button><span class="grow"></span>` : ""}<button type="button" class="btn filled save">Save</button></div>` });
   const f = $("form", d), err = (t) => { $(".err", d).textContent = t || ""; };
-  let img = from?.img || null, dirty = !!from, saved = false; // img: the picture given now; the saved one stays unless one is
-  let keeps = !!was && !was.drawn && !img, old = null; // the saved picture, itself loaded to show it
+  let img = from?.img || null, dirty = !!from, saved = false; // img: the finished picture given now; the saved one stays unless one is
+  let keeps = !!was && !was.drawn && !img, old = null; // keeps the saved finished picture; old: the saved picture, loaded
+  // what it's drawn from: {frame (read), id (of the frame), art, front: {img, at, file, or blob until it's saved}}
+  let look = from?.look || { frame: null, id: v.frame || (was ? null : bestFrame(v.type || "Unit", v.rarity || "Common")?.id) || null, art: null, front: null };
+  const best = () => bestFrame(f.type.value, f.rarity.value)?.id || null;
+  let auto = false; // the frame is the one for this type and rarity, and follows them; one chosen by hand stays while it fits
   const several = (name) => [...f.querySelectorAll(`[name=${name}]:checked`)].map((x) => x.value), num = (name) => Math.max(0, Math.round(Number(f[name].value) || 0));
   const values = () => {
     const type = f.type.value, supertype = f.supertype?.value || null;
@@ -219,17 +266,59 @@ function edit(id, from = null) {
       champion: (type === "Legend" || ["Champion", "Signature"].includes(supertype)) && f.champion.value.trim() ? f.champion.value.trim() : null,
       energy: costs(type) ? num("energy") : 0, power: costs(type) ? num("power") : 0, might: hasMight(type) ? num("might") : 0, rarity: f.rarity.value, flavour: f.flavour.value.replace(/\r/g, "").trim() || null };
   };
+  let pending = null, frame = 0;
+  const number = id || CUSTOM.nextId();
+  function put(face) { const c = $("canvas", d); c.width = face.width; c.height = face.height; c.getContext("2d").drawImage(face, 0, 0); }
+  const drawnLook = () => ({ ...look, full: f.full.checked });
   function show() {
-    const x = values(), c = $("canvas", d), of = img || (keeps && old), face = of ? faceOf(of, x.type) : keeps ? canvasOf(BIG, TALL) : drawFace(x, () => d.open && show());
-    c.width = face.width; c.height = face.height;
-    c.getContext("2d").drawImage(face, 0, 0);
+    const x = values(), own = how === "own", moves = f.moves.value === "front" && look.front ? "front" : "art", at = look[moves];
     $(".shown", d).innerHTML = x.text ? richText(x.text, null) : "";
-    $(".plain", d).hidden = !of;
+    $(".pic-own", d).hidden = !own;
+    $(".pic-drawn", d).hidden = own;
+    if (own) { const of = img || old; put(of ? faceOf(of, x.type) : canvasOf(x.type === "Battlefield" ? TALL : BIG, x.type === "Battlefield" ? BIG : TALL)); $(".download", d).hidden = !of; return; }
+    $(".download", d).hidden = !look.frame;
+    if (!look.frame) return;
+    for (const k of ["art", "front"]) $(`[data-off=${k}]`, d).hidden = !look[k];
+    $(".past", d).hidden = !look.art;
+    $(".moves", d).hidden = !at;
+    $(".moves .seg", d).hidden = !look.art || !look.front;
+    $("canvas", d).classList.toggle("moves-art", !!at);
+    if (at && document.activeElement !== f.zoom) f.zoom.value = Math.log2(rect(moves).w / fitted(moves).w);
+    const missing = fontsMissing(look.frame, was?.fonts), wait = [], face = paint({ ...x, id: number }, drawnLook(), wait), gone = demoGone(x, look.frame);
+    $(".no-font", d).textContent = [missing.length ? `Not on this device: ${missing.join(", ")}. Another font takes its place.` : "", gone.length ? `A demo font has no ${gone.join(" ")}: another font takes over there.` : ""].join(" ").trim();
+    for (const k of Object.keys(ROLES)) f[`font-${k}`].placeholder = Object.entries(fontsUsed(look.frame)).find(([y]) => STYLES[y].role === k)?.[1] || "the system's";
+    if (!wait.length || !$("canvas", d).dataset.drawn) { put(face); $("canvas", d).dataset.drawn = "1"; }
+    if (wait.length && !pending) pending = Promise.all(wait).then(() => { pending = null; if (d.open) show(); });
   }
-  function kinds() {
+  const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => d.open && show()); };
+  const rect = (k) => (k === "front" ? frontAt(drawnLook()) : picAt(look.art.img, look.art.at, look.frame, f.full.checked));
+  const fitted = (k) => (k === "front" ? frontAt({ ...drawnLook(), front: { ...look.front, at: null } }) : picAt(look.art.img, null, look.frame, f.full.checked));
+  const moving = () => (how === "drawn" && look.frame ? (f.moves.value === "front" && look.front ? "front" : look.art ? "art" : look.front ? "front" : null) : null);
+  // moves by card pixels, sizes around the picture's middle
+  function move(dx, dy, scale = 1) {
+    const k = moving();
+    if (!k) return;
+    const r = rect(k), w = Math.min(look.frame.W * 12, Math.max(40, r.w * scale)), h = (w * r.h) / r.w;
+    look[k] = { ...look[k], at: placed({ x: r.x + dx - (w - r.w) / 2, y: r.y + dy - (h - r.h) / 2, w, h }, look.frame) };
+    dirty = true;
+    soon();
+  }
+  // the frame chosen, or one for the type; what was read last counts
+  let asked = 0;
+  async function framed(changed = false) {
+    const type = f.type.value, list = framesFor(type), n = ++asked, now = list.find((x) => x.id === look.id);
+    // another type or rarity: the frame for it, unless this one is for it too
+    if (changed ? auto || (look.id && !fits(now, type, f.rarity.value)) : look.id && !now) look.id = best();
+    auto = look.id === best();
+    f.frame.innerHTML = `<option value="">Plain</option>${list.map((x) => `<option value="${esc(x.id)}"${x.id === look.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}`;
+    try { const got = await loadFrame(look.id, type); if (n === asked && d.open) { look.frame = got; show(); } }
+    catch (e) { if (n === asked && d.open) { err(`That frame can't be loaded: ${e.message}`); look.id = null; look.frame = ownFrame(type === "Battlefield"); f.frame.value = ""; show(); } }
+  }
+  function kinds(changed = false) {
     const type = f.type.value, now = f.supertype ? f.supertype.value : v.supertype || "", list = TYPE_KINDS[type];
     $(".kinds", d).innerHTML = list.length > 1 ? seg("Kind", "supertype", list.map((k) => [k, k || "Plain"]), list.includes(now) ? now : "") : "";
     fields();
+    framed(changed);
   }
   function fields() {
     const type = f.type.value, sup = f.supertype?.value || "";
@@ -244,30 +333,63 @@ function edit(id, from = null) {
   const said = (label) => (names[label] || new RegExp(`(^|\\W)${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} ((unit|gear|battlefield) )?tokens?\\b`, "i")).test(f.text.value);
   const boxes = [...f.querySelectorAll("[name=makes]")], label = (b) => b.nextElementSibling.textContent;
   const byHand = new Set(boxes.filter((b) => b.checked !== said(label(b))).map((b) => b.value));
-  async function take(file) {
+  async function take(file, as = how === "own" ? "own" : look.art && !look.front && file?.type === "image/png" ? "front" : "art") {
     if (!file || !/^image\//.test(file.type)) return err("That's not a picture");
-    try { img = await createImageBitmap(file); keeps = false; dirty = true; err(""); show(); } catch { err("Can't read that picture"); }
+    try {
+      if (as === "own") { img = await createImageBitmap(file); keeps = false; }
+      else { look[as] = { ...(await artwork(file)), at: null }; if (as === "front") f.moves.value = "front"; }
+      dirty = true; err(""); show();
+    } catch (e) { err(e.message && !/decode|source image/i.test(e.message) ? e.message : "Can't read that picture"); }
   }
   f.addEventListener("input", (e) => {
-    if (e.target.name === "file") return;
+    if (e.target.type === "file") return;
+    if (e.target.name === "moves") return show();
+    if (e.target.name === "zoom") { const k = moving(); return k && move(0, 0, (fitted(k).w * 2 ** Number(f.zoom.value)) / rect(k).w); }
+    if (e.target.name === "how") {
+      how = f.how.value;
+      try { localStorage.setItem("rb-card-how", how); } catch { /* */ }
+      dirty = dirty || !!was;
+      return show();
+    }
+    if (e.target.name === "frame") { look.id = f.frame.value || null; dirty = true; return framed(); }
     if (/^font/.test(e.target.name)) {
-      FONTS = Object.fromEntries(Object.entries({ name: f.fontName.value.trim(), text: f.fontText.value.trim() }).filter(([, x]) => x));
+      FONTS = Object.fromEntries(Object.keys(ROLES).map((k) => [k, f[`font-${k}`].value.trim()]).filter(([, x]) => x));
       try { localStorage.setItem("rb-card-fonts", JSON.stringify(FONTS)); } catch { /* */ }
       return show();
     }
     dirty = true;
-    if (e.target.name === "type") kinds(); else if (e.target.name === "supertype") fields();
+    if (e.target.name === "type") kinds(true); else if (e.target.name === "rarity") framed(true); else if (e.target.name === "supertype") fields();
     if (e.target.name === "makes") byHand.add(e.target.value);
     if (e.target.name === "text") for (const b of boxes) if (!byHand.has(b.value)) b.checked = said(label(b));
     show();
   });
   f.addEventListener("change", (e) => { if (e.target.name === "tags") { dirty = true; show(); } });
-  f.file.onchange = () => { take(f.file.files[0]); f.file.value = ""; };
-  $(".plain", d).onclick = () => { img = null; keeps = false; dirty = true; show(); };
+  for (const [k, as] of [["file", "own"], ["art", "art"], ["front", "front"]]) f[k].onchange = () => { const x = f[k].files[0]; f[k].value = ""; if (x) take(x, as); };
+  for (const b of d.querySelectorAll("[data-off]")) b.onclick = () => { look[b.dataset.off] = null; dirty = true; show(); };
+  $(".reset", d).onclick = () => { const k = moving(); if (k) { look[k] = { ...look[k], at: null }; dirty = true; show(); } };
+  $(".download", d).onclick = async () => {
+    try { const x = values(), of = how === "own" ? faceOf(img || old, x.type) : await painted({ ...x, id: number }, drawnLook()); of.toBlob((b) => save(b, `${x.name || "card"}.png`)); } catch (e) { err(e.message); }
+  };
+  // the artwork moves with the pointer, the arrow keys and the wheel
+  const canvas = $("canvas", d);
+  canvas.tabIndex = 0;
+  canvas.onpointerdown = (e) => { if (moving() && e.button === 0) { canvas.setPointerCapture(e.pointerId); canvas.dataset.at = `${e.clientX} ${e.clientY}`; e.preventDefault(); canvas.focus({ preventScroll: true }); } };
+  canvas.onpointermove = (e) => {
+    if (!canvas.hasPointerCapture(e.pointerId) || !canvas.dataset.at) return;
+    const [x, y] = canvas.dataset.at.split(" ").map(Number), k = look.frame.W / canvas.getBoundingClientRect().width;
+    canvas.dataset.at = `${e.clientX} ${e.clientY}`;
+    move((e.clientX - x) * k, (e.clientY - y) * k);
+  };
+  canvas.onpointerup = canvas.onpointercancel = () => { delete canvas.dataset.at; };
+  canvas.addEventListener("wheel", (e) => { if (moving() && (document.activeElement === canvas || e.ctrlKey)) { e.preventDefault(); move(0, 0, 2 ** (-e.deltaY / 600)); } }, { passive: false });
+  canvas.onkeydown = (e) => { const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], n = e.shiftKey ? 40 : 5; if (by && moving()) { e.preventDefault(); move(by[0] * n, by[1] * n); } };
+  // Shift and Enter: a new line in the same paragraph
+  f.text.onkeydown = (e) => { if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); f.text.setRangeText("↵\n", f.text.selectionStart, f.text.selectionEnd, "end"); f.text.dispatchEvent(new Event("input", { bubbles: true })); } };
   $(".syms", d).onclick = (e) => {
     const b = e.target.closest("[data-sym]"), t = f.text;
     if (!b) return;
-    t.setRangeText(b.dataset.sym, t.selectionStart, t.selectionEnd, "end");
+    if (b.dataset.sym === "{}") t.setRangeText(`{${t.value.slice(t.selectionStart, t.selectionEnd).trim() || "unit"}}`, t.selectionStart, t.selectionEnd, "end");
+    else t.setRangeText(b.dataset.sym, t.selectionStart, t.selectionEnd, "end");
     t.focus();
     t.dispatchEvent(new Event("input", { bubbles: true }));
   };
@@ -285,20 +407,24 @@ function edit(id, from = null) {
     const rival = x.replaces && CUSTOM.all().find((c) => c.id !== id && !c.gone && c.replaces === x.replaces);
     if (rival) { f.replaces.focus(); return err(`${rival.name} already comes instead of ${x.replaces}`); }
     if (x.domains.length > 2 && !(await ask("A legend's deck holds only cards within its domains, two for most. Save it with more?", { yes: "Save" }))) return;
+    err("");
     b.disabled = true;
     b.textContent = "Saving…";
     try {
-      const rec = { ...x, drawn: !img && !keeps, created: was?.created || new Date().toISOString(), ...(was?.origin ? { origin: was.origin, mark: was.mark } : {}) };
-      const battle = (t) => t === "Battlefield";
-      if ((keeps || (rec.drawn && was?.drawn && was.pic && sameFace(x, was))) && battle(was.type) === battle(x.type)) Object.assign(rec, was.fonts ? { fonts: was.fonts } : {}, { pic: was.pic, table: was.table || null });
-      else {
-        const face = img || keeps ? faceOf(img || old || (await savedPic()), x.type) : (await symbolsReady(x), drawFace(x));
-        rec.pic = await upload(face);
-        if (rec.drawn && (FONTS.name || FONTS.text)) rec.fonts = { ...FONTS };
-        rec.table = battle(x.type) ? await upload(turn(face, -1)) : null;
-      }
       if (!was) await SYNC.now(); // the next number, after what other devices made
-      const at = id || CUSTOM.nextId();
+      const at = id || CUSTOM.nextId(), rec = { ...x, drawn: how === "drawn", created: was?.created || new Date().toISOString(), ...(was?.origin ? { origin: was.origin, mark: was.mark } : {}) };
+      const battle = (t) => t === "Battlefield";
+      if (rec.drawn) {
+        for (const k of ["art", "front"]) if (look[k]) { look[k].file ||= await putFile(look[k].blob); rec[k] = { file: look[k].file, at: look[k].at }; }
+        Object.assign(rec, { frame: look.id, frameFile: look.id ? STORE.get("frame", look.id)?.file || null : null, full: !!rec.art && f.full.checked });
+      } else if (!img && !old && !was?.pic) throw new Error("Choose a picture first, or have it drawn here");
+      const same = was?.pic && battle(was.type) === battle(x.type) && (rec.drawn ? was.drawn && sameFace(rec, was, look.frame) : keeps);
+      if (same) Object.assign(rec, was.fonts ? { fonts: was.fonts } : {}, { pic: was.pic, table: was.table || null });
+      else {
+        if (rec.drawn && !(await fontsOk(fontsMissing(look.frame, was?.fonts)))) { b.disabled = false; b.textContent = "Save"; return; }
+        Object.assign(rec, await kept(rec.drawn ? await painted({ ...x, id: at }, drawnLook()) : faceOf(img || old || (await savedPic()), x.type), x.type));
+        if (rec.drawn) rec.fonts = fontsUsed(look.frame);
+      }
       STORE.put("card", at, rec);
       saved = true;
       d.close();
@@ -314,13 +440,16 @@ function edit(id, from = null) {
     if (used) STORE.put("card", id, { ...STORE.get("card", id), gone: true }); else STORE.del("card", id);
     toast(`${was.name} taken out`, { undo: () => { const { id: _, ...rec } = was; STORE.put("card", id, rec); } });
   };
+  $(".save", d).disabled = !!was?.drawn && !from && !!(was.art || was.front); // until it's there, or it would be saved without its artwork
   kinds();
   show();
-  if (keeps) savedPic().then((x) => { old = x; if (d.open) show(); }).catch(() => err("Its picture can't be loaded now; it stays as it is"));
-  if (!was) f.name.focus();
+  if (was?.drawn && !from) Promise.all([loadArt(was.art), loadArt(was.front)]).then(([art, front]) => { look.art ||= art; look.front ||= front; $(".save", d).disabled = false; if (d.open) show(); }).catch((e) => err(`Its artwork can't be loaded now: ${e.message}`));
+  if (was?.pic) savedPic().then((x) => { old = x; if (d.open && how === "own") show(); }).catch(() => keeps && err("Its picture can't be loaded now; it stays as it is"));
+  if (!was) f.name.focus({ preventScroll: true });
 }
 
 $("#new").onclick = () => edit(null);
+$("#frames").onclick = framesSheet;
 $("#mine").onclick = (e) => { const b = e.target.closest("[data-edit]"); if (b && loggedIn()) edit(b.dataset.edit); };
 // custom.html#CUS-001 (the card dialog's link) opens that card
 function openLinked() {

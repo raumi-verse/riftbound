@@ -24,7 +24,7 @@ test("no real card is left with brackets or symbol names in its text", () => {
 
 test("no part of a real card's text is lost", () => {
   const bare = (t) => t.replace(/\[>+\]|:rb_\w+?:|\s/g, "").replace(/[\[\]]/g, "");
-  for (const c of G("CARDS")) assert.equal(bare(pieces(c.text || "").map((p) => p.text ?? p.kw ?? "").join("").replaceAll("▶", "")), bare(c.text || ""), c.name);
+  for (const c of G("CARDS")) assert.equal(bare(pieces(c.text || "").map((p) => p.text ?? p.kw ?? (p.bullet ? "•" : "")).join("").replaceAll("▶", "")), bare(c.text || ""), c.name);
 });
 
 test("what isn't a symbol stays as written, and nothing in it is markup", () => {
@@ -34,4 +34,18 @@ test("what isn't a symbol stays as written, and nothing in it is markup", () => 
 test("a keyword with a cost is found", () => {
   const n = (k) => G("run")(`kw:${k}`).count, has = (k) => G("CARDS").filter((c) => c.supertype !== "Token" && new RegExp(`\\[${k}[ \\]]`).test(c.text || "")).length;
   for (const k of ["Equip", "Repeat", "Flow"]) assert.equal(n(k.toLowerCase()), has(k), k);
+});
+
+test("banners before an effect, two in a row, and one alone", () => {
+  assert.deepEqual(pieces("[Empowered][>] [>>][Deathknell][>] Draw 1."), [{ kw: "Empowered", cost: [], arrow: true }, { kw: "Deathknell", cost: [], arrow: true, joined: true }, { text: " Draw 1." }]);
+  assert.equal(words("[Tank] x"), " x");
+});
+
+test("targets, the arrow, paragraphs, lines and lists", () => {
+  assert.deepEqual(pieces("When I enter -> Kill a {gear}."), [{ text: "When I enter " }, { go: true }, { text: " Kill a " }, { text: "gear", target: true }, { text: "." }]);
+  assert.deepEqual(pieces("A\nB↵\nC"), [{ text: "A" }, { br: true }, { text: "B" }, { br: true, soft: true }, { text: "C" }]);
+  assert.deepEqual(pieces("Pick one —\n- Draw 1.\n• Ready me."), [{ text: "Pick one —" }, { br: true, soft: true }, { bullet: true }, { text: "Draw 1." }, { br: true, soft: true }, { bullet: true }, { text: "Ready me." }]);
+  assert.deepEqual(pieces("Choose one —\n\n- Draw 1."), [{ text: "Choose one —" }, { br: true }, { bullet: true }, { text: "Draw 1." }]);
+  assert.equal(html("a -> {<b>}"), 'a → <span class="target">&lt;b&gt;</span>');
+  assert.equal(words("1 - 2"), "1 - 2");
 });
