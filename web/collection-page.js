@@ -3,10 +3,10 @@
 // + count them), Add (scan, quick entry, a pasted list), the list to file, the spares and the timeline. Needs
 // cardview.js, collection.js and scan.js first.
 
-// every printing but tokens, by the set it was printed for
-const BY_SET = new Map();
+// every printing but tokens in the languages you collect, by the set it was printed for
+const BY_SET = new Map(), IN_MINE = Object.keys(LANGS).length > MY_LANGS.length ? `lang:${MY_LANGS.join("|")}` : "";
 for (const r of EXPANDED) {
-  if (r.supertype === "Token") continue;
+  if (r.supertype === "Token" || !langsOf(r.p).some((l) => MY_LANGS.includes(l))) continue;
   if (!BY_SET.has(r.p.set)) BY_SET.set(r.p.set, []);
   BY_SET.get(r.p.set).push(r);
 }
@@ -18,15 +18,22 @@ const search = (q) => `./#${encodeURIComponent(`${q} show:printings`)}`;
 // collection.html#OGN, the binder's address once, opens the set on the search page
 { const s = decodeURIComponent(location.hash.slice(1)).toUpperCase(); if (BY_SET.has(s)) location.replace(search(`set:${s.toLowerCase()}`)); }
 
+// how many of its printings you have in a language, of those printed in it; it opens the ones still missing in it
+function langLink(l, list, set) {
+  const of = list.filter((r) => langsOf(r.p).includes(l)), have = of.filter((r) => COLL.n(r.p.id) && langCopies(r.p.id, l)).length, [name, short, word] = LANGS[l];
+  return of.length ? `<a href="${search(`${set} lang:${l} ${have < of.length ? "-" : ""}is:${word}${set ? "" : " ownp>=0"}`.trim())}" title="${have} of ${of.length} in ${esc(name)}: ${have < of.length ? "what's missing" : "all of them"}"><b>${short}</b> ${have}/${of.length}</a>` : "";
+}
 function totals() {
   const all = STORE.all("coll").filter((r) => r.data.n > 0);
   const copies = all.reduce((n, r) => n + r.data.n, 0);
   const cards = new Set(all.map((r) => PRINTS.get(r.id.toUpperCase())?.card.id).filter(Boolean)).size;
   $("#totals").innerHTML = `<span><b>${copies}</b> card${copies === 1 ? "" : "s"}</span><span><b>${cards}</b> different</span><span><b>${all.length}</b> printing${all.length === 1 ? "" : "s"}</span>`;
-  const tile = (name, list, q) => {
-    const have = list.filter((r) => COLL.n(r.p.id)).length, spare = list.filter((r) => COLL.n(r.p.id) > KEEP.limit(r)).length;
-    return `<div class="set-tile"><a class="main" href="${search(q ? `${q} is:owned` : "is:owned")}"><b>${esc(name)}</b><span class="n"><b>${have}</b> / ${list.length}</span><span class="bar"><i style="width:${list.length ? 100 * have / list.length : 0}%"></i></span></a>
-      <span class="more"><a href="${search(q || "is:owned or is:missing")}">All</a>${have < list.length ? `<a href="${search(`${q} is:missing`.trim())}">${list.length - have} missing</a>` : ""}${spare ? `<a href="${search(`${q} is:spare`.trim())}">${spare} with spares</a>` : ""}</span></div>`;
+  // a set, counted in printings, and so are its links: what they open is as many as they say
+  const tile = (name, list, set) => {
+    const q = `${set} ${IN_MINE}`.trim(), have = list.filter((r) => COLL.n(r.p.id)).length, spare = list.filter((r) => COLL.n(r.p.id) > KEEP.limit(r)).length;
+    return `<div class="set-tile"><a class="main" href="${search(`${q} ownp>=1`.trim())}"><b>${esc(name)}</b><span class="n"><b>${have}</b> / ${list.length}</span><span class="bar"><i style="width:${list.length ? 100 * have / list.length : 0}%"></i></span></a>
+      <span class="more"><a href="${search(set ? q : `${q} ownp>=0`.trim())}">All</a>${have < list.length ? `<a href="${search(`${q} ownp:0`.trim())}">${list.length - have} missing</a>` : ""}${spare ? `<a href="${search(`${q} sparep>=1`.trim())}">${spare} with spares</a>` : ""}</span>
+      ${MY_LANGS.length > 1 ? `<span class="more langs">${MY_LANGS.map((l) => langLink(l, list, set)).join("")}</span>` : ""}</div>`;
   };
   $("#sets").innerHTML = tile("Every set", [...BY_SET.values()].flat(), "") + SET_LIST.map((s) => tile(setName(s), BY_SET.get(s), `set:${s.toLowerCase()}`)).join("");
 }
@@ -73,7 +80,7 @@ function logged(kind, text, fn, { then = () => {}, say = text } = {}) {
 const copies = (n, what = "") => `${n} ${what}${what ? " " : ""}cop${n === 1 ? "y" : "ies"}`;
 // {zh: 2, foil: 1} -> "2 Chinese and 1 English foil"
 const verList = (counts) => Object.entries(counts).map(([v, n]) => `${n} ${VERSIONS[v]}`).join(" and ");
-const cardRow = (x, { key, small, tick = "", pressed = false }) => `<button type="button" class="list-row" data-k="${esc(key)}" aria-pressed="${pressed}">${x.p.img ? `<img src="${esc(sized(x.p.img))}" alt="" loading="lazy" draggable="false">` : ""}<span class="txt"><b>${x.n > 1 ? `${x.n}× ` : ""}${esc(x.card.name)} <small>${esc(x.id)} · ${VERSIONS[x.ver || ""]}</small></b>${small}</span>${tick ? `<span class="tick" aria-hidden="true">${tick}</span>` : ""}</button>`;
+const cardRow = (x, { key, small, tick = "", pressed = false }) => `<button type="button" class="list-row" data-k="${esc(key)}" aria-pressed="${pressed}">${langImg(x.p, langOf(x.ver)) ? `<img src="${esc(sized(langImg(x.p, langOf(x.ver))))}" alt="" loading="lazy" draggable="false">` : ""}<span class="txt"><b>${x.n > 1 ? `${x.n}× ` : ""}${esc(x.card.name)} <small>${esc(x.id)} · ${VERSIONS[x.ver || ""]}</small></b>${small}</span>${tick ? `<span class="tick" aria-hidden="true">${tick}</span>` : ""}</button>`;
 // the rows of a list, [[key, html, cls]], keeping those that stay as they are, so pictures don't flash and the list
 // doesn't jump
 function drawRows(ul, rows) {
@@ -339,7 +346,7 @@ function quickEntry() {
     ev.preventDefault();
     const e = parseEntry(inp.value, lastSet);
     if (e.error != null) { if (e.error) out.innerHTML = `<p class="err">${esc(e.error)}</p>`; return; }
-    const ver = isFoil(e.ver) ? e.ver : autoVer(e.id, e.ver ?? addAs), before = COLL.n(e.id), k = TIMELINE.record("add", `${e.n > 0 ? "+" : "−"}${Math.abs(e.n)} ${VERSIONS[ver]} · ${e.card.name}`, () => COLL.add(e.id, e.n, ver)), n = COLL.n(e.id), src = sized(langImg(e.p, langOf(ver))) || imgSrc({ p: e.p, printings: e.card.printings });
+    const ver = e.ver ?? autoVer(e.id, addAs), before = COLL.n(e.id), k = TIMELINE.record("add", `${e.n > 0 ? "+" : "−"}${Math.abs(e.n)} ${VERSIONS[ver]} · ${e.card.name}`, () => COLL.add(e.id, e.n, ver)), n = COLL.n(e.id), src = sized(langImg(e.p, langOf(ver))) || imgSrc({ p: e.p, printings: e.card.printings });
     lastSet = e.set;
     inp.value = "";
     out.innerHTML = `<div class="entered">${src ? `<img src="${esc(src)}" alt="">` : ""}<span><b>${esc(e.card.name)}</b><small>${esc(e.id)}${e.p.kind ? ` · ${esc(e.p.kind)}` : ""} · ${VERSIONS[ver]}</small><span class="now">${n - before > 0 ? "+" : ""}${n - before} · you have <b>${n}</b></span></span><button type="button" class="btn tonal">Undo</button></div>`;

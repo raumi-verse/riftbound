@@ -192,8 +192,8 @@ test("the collection: own, ownp, is:owned, is:missing, sort:own, CSV", () => {
     assert.equal(run("t:unit sort:-own").sections[0].rows[0].name, "Jinx, Demolitionist");
     assert.match(run("own>").errors[0], /needs a number/);
     const csv = exportList(run("ownp>=1 show:printings"), "csv").trim().split("\r\n");
-    assert.ok(csv[0].endsWith(",own,foil,zh,zh-foil,fr,fr-foil,ko,ko-foil,spare,aside"));
-    assert.deepEqual(csv.slice(1).map((l) => +l.split(",").at(-10)).sort(), [1, 2]);
+    assert.ok(csv[0].endsWith(",own,foil,zh,zh-foil,tc,tc-foil,fr,fr-foil,ko,ko-foil,spare,aside")); // every version
+    assert.deepEqual(csv.slice(1).map((l) => +l.split(",").at(-12)).sort(), [1, 2]);
   } finally { ctx.OWNED = undefined; }
 });
 
@@ -225,6 +225,30 @@ test("a set's search has every printing the collection counts for it, runes too"
   for (const [set, k] of Object.entries(n)) assert.equal(res(`set:${set.toLowerCase()} show:printings`).count, k, set);
   assert.equal(res("is:owned or is:missing show:printings").count, Object.values(n).reduce((a, b) => a + b), "every set");
   assert.ok(!res("fury").sections.some((s) => s.rows.some((r) => r.type === "Rune")), "otherwise no runes");
+});
+
+test("lang: printed in it; is:english … copies in it; sparep of one printing", () => {
+  const ids = (q) => [...res(`${q} show:printings`).sections.flatMap((s) => s.rows.map((r) => r.p.id))];
+  const all = Q("EXPANDED").filter((r) => r.supertype !== "Token" && r.p.set === "OGN").map((r) => r.p), langsOf = Q("langsOf");
+  assert.equal(ids("set:ogn lang:zh").length, all.filter((p) => langsOf(p).includes("zh")).length);
+  assert.deepEqual(ids("set:ogn lang:chinese"), ids("set:ogn lang=zh"));
+  assert.equal(ids("set:ogn lang:en|zh").length + ids("set:ogn -lang:en|zh").length, all.length);
+  assert.ok(ids("id:arc-001 lang:zh").includes("ARC-001-zh") && !ids("id:arc-001 lang:en").length);
+  assert.match(run("lang:klingon").errors[0], /no language/);
+  const n = ids("set:ogn").length;
+  ctx.OWNED = new Map([["OGN-001", 3], ["OGN-002", 1], ["OGN-007a", 5]]);
+  ctx.OWNED_X = new Map([["OGN-001", { zh: 2 }], ["OGN-002", { "tc-foil": 1 }]]);
+  try {
+    assert.deepEqual(ids("is:english").sort(), ["OGN-001", "OGN-007a"]); // the rune too
+    assert.deepEqual(ids("is:chinese"), ["OGN-001"]);
+    assert.deepEqual(ids("is:traditional"), ["OGN-002"]);
+    // what a set's tile says and what its links open: by printing, a rune's alt art too
+    assert.equal(ids("set:ogn ownp>=1").length, 3);
+    assert.equal(ids("set:ogn ownp:0").length, n - 3);
+    assert.equal(ids("ownp>=1").length, 3);
+    ctx.OWNED.set("OGN-001", 4);
+    assert.deepEqual(ids("set:ogn sparep>=1"), ["OGN-001"]);
+  } finally { ctx.OWNED = ctx.OWNED_X = undefined; }
 });
 
 test("a term knows where it stands, so its chip can take it out", () => {

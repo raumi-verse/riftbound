@@ -478,6 +478,7 @@ body[data-drop]::after { content: "Drop the list"; position: fixed; inset: 1rem;
 .set-tile .n { color: var(--subtext); font-variant-numeric: tabular-nums; }
 .set-tile .n b { color: var(--text); font-size: 22px; }
 .set-tile .more { display: flex; flex-wrap: wrap; gap: .2rem; padding: 0 .6rem .6rem; }
+.set-tile .more.langs { padding-top: 0; margin-top: -.3rem; font-variant-numeric: tabular-nums; }
 .set-tile .more a { padding: .35rem .5rem; border-radius: 99px; font-size: 13px; color: var(--subtext); }
 .set-tile .more a:hover { background: var(--raised2); color: var(--text); }
 .set-tile:first-child { background: var(--tonal); }

@@ -19,46 +19,41 @@ const SET_IDS = new Set([...PRINTS.keys()].map((id) => id.split("-")[0]));
 const ALIASES = (typeof DATA !== "undefined" && DATA.aliases) || {};
 for (const [old, now] of Object.entries(ALIASES)) { const hit = PRINTS.get(now.toUpperCase()); if (hit && !PRINTS.has(old.toUpperCase())) PRINTS.set(old.toUpperCase(), hit); }
 
-const LANGS = { en: ["English", "EN"], zh: ["Chinese", "中"], tc: ["Traditional Chinese", "繁"], fr: ["French", "FR"], ko: ["Korean", "한"] };
-const verOf = (lang, foil) => [lang in LANGS && lang !== "en" ? lang : "", foil ? "foil" : ""].filter(Boolean).join("-");
-const langOf = (ver) => { const l = String(ver || "").split("-")[0]; return l in LANGS ? l : "en"; };
-const isFoil = (ver) => String(ver || "").endsWith("foil");
-const VERSIONS = Object.fromEntries(Object.entries(LANGS).flatMap(([l, [n]]) => [[verOf(l), n], [verOf(l, true), `${n} foil`]]));
-const VER_SHORT = Object.fromEntries(Object.entries(LANGS).flatMap(([l, [, s]]) => [[verOf(l), s], [verOf(l, true), `${s} ✦`]]));
 // A version as the printing exists: in its language where it's only printed in one (p.lang), foil where it's only made
 // as foil, not where it never is (p.foil from sync.py)
 function autoVer(id, ver = "") {
   const p = PRINTS.get(id.toUpperCase())?.p, f = p?.foil;
   return verOf(p?.lang || langOf(ver), f === "only" || (f !== "no" && isFoil(ver)));
 }
-// the languages a printing is printed in: its own only, or English and its langs (sync.py)
-const langsOf = (p) => (p.lang ? [p.lang] : ["en", ...Object.keys(p.langs || {})]);
+// a version as it was said: of a card only one language has in that language, but "foil" counts as said
+const saidVer = (id, ver) => (ver === undefined ? undefined : isFoil(ver) ? verOf(PRINTS.get(id.toUpperCase())?.p.lang || langOf(ver), true) : autoVer(id, ver));
 // its picture in a language: that language's (an OpenRift image id, or a path with --images), else its own
 const OR_MEDIA = "https://openrift.app/media/cards/";
 function langImg(p, lang) {
   const v = lang && p?.langs?.[lang];
   return v ? (v.includes("/") ? v : `${OR_MEDIA}${v}-full.webp`) : p?.img || null;
 }
-// the language to show a printing in: the one asked for if it's printed in it, else the only one you have it in
-function showLang(id, lang) {
+// copies of a printing in a language, foil or not
+const langCopies = (id, lang) => COLL.v(id, verOf(lang)) + COLL.v(id, verOf(lang, true));
+// The language to show a printing in, on every page: the one you have it in (of several the one you're adding, or else
+// the first of yours), without copies the one you're adding if it's printed in it. What's picked on a card or for a deck
+// goes before this.
+function showLang(id, adding = "en") {
   const p = PRINTS.get(String(id).toUpperCase())?.p;
   if (!p || p.lang) return p?.lang || "en";
-  if (lang && langsOf(p).includes(lang)) return lang;
-  const have = [...new Set(Object.keys(VERSIONS).filter((k) => COLL.v(id, k)).map(langOf))];
-  return have.length === 1 ? have[0] : "en";
+  const have = COLL.n(p.id) ? ALL_LANGS.filter((l) => langCopies(p.id, l)) : [];
+  if (have.length) return have.includes(adding) ? adding : have[0];
+  return langsOf(p).includes(adding) ? adding : "en";
 }
 // copies counted as a version their printing doesn't exist in: [{id, n, from, to}]
 function wrongFoils() {
   return STORE.all("coll").flatMap(({ id }) => Object.keys(VERSIONS).map((from) => ({ id, n: COLL.v(id, from), from, to: autoVer(id, from) })).filter((x) => x.n > 0 && x.to !== x.from));
 }
 // "ogn 42 zh foil": the version words at the end, and the rest; ver undefined without any
-// "Chinese", "zh", "中文" -> zh; English for anything else
-const langCode = (s = "") => { const w = String(s).trim().toLowerCase(); return /^(tc|zh-?(tw|hk|hant)|trad|繁)/.test(w) ? "tc" : /^(zh|cn|chi|中)/.test(w) ? "zh" : /^fr/.test(w) ? "fr" : /^(ko|kr|한)/.test(w) ? "ko" : "en"; };
 function splitVersion(s) {
   let lang, foil, m;
-  while ((m = s.match(/^(.*\S)\s+(foil|zh|cn|chinese|中文|tc|traditional|繁體|繁|fr|french|ko|kr|korean|한국어|en|english)$/i))) {
-    const w = m[2].toLowerCase();
-    if (w === "foil") foil = true; else lang = /^en/.test(w) ? "en" : /^fr/.test(w) ? "fr" : /^(k|한)/.test(w) ? "ko" : /^(tc|trad|繁)/.test(w) ? "tc" : "zh";
+  while ((m = s.match(/^(.*\S)\s+(foil|zh|cn|sc|chinese|simplified|中文|简体|tc|traditional|繁體|繁|fr|french|ko|kr|korean|한국어|en|english)$/i))) {
+    if (m[2].toLowerCase() === "foil") foil = true; else if (lang !== "tc") lang = langCode(m[2]); // "traditional chinese"
     s = m[1];
   }
   return { rest: s, ver: lang || foil ? verOf(lang, foil) : undefined };
@@ -120,8 +115,8 @@ const KEEP = {
   setFoilFirst: (on) => STORE.put("keep", "foil-first", { on }),
   // the versions, the one to keep first in front
   order() {
-    const langs = [...new Set([...(S.languages || []), ...Object.keys(LANGS)])].filter((l) => l in LANGS), foil = KEEP.foilFirst();
-    return langs.flatMap((l) => [verOf(l, foil), verOf(l, !foil)]);
+    const foil = KEEP.foilFirst();
+    return ALL_LANGS.flatMap((l) => [verOf(l, foil), verOf(l, !foil)]);
   },
 };
 const noVers = () => Object.fromEntries(Object.keys(VERSIONS).map((k) => [k, 0]));
@@ -263,11 +258,17 @@ function filing(items, boxed) {
   }).sort((a, b) => a.pos - b.pos || String(a.ver || "").localeCompare(String(b.ver || "")));
 }
 
+// The printing a code means: said with a language the code's own printing isn't in, the one only that language has
+// (OGN-076b in Korean is OGN-076b-ko). A code no other printing has finds it without a language too (sync.py's aliases).
+function printIn(code, lang) {
+  const hit = PRINTS.get(code.toUpperCase());
+  return (lang && lang !== "en" && !(hit && langsOf(hit.p).includes(lang)) && PRINTS.get(`${code}-${lang}`.toUpperCase())) || hit || null;
+}
 // The printing a set, number and variant mean: OGN 42 -> OGN-042, SFD R1 -> SFD-R01, OGN 300* (or s) signed
-function findPrint(set, prefix, num, variant) {
+function findPrint(set, prefix, num, variant, lang) {
   const v = variant === "s" ? "*" : variant;
   for (const pad of [3, 2, 1]) {
-    const hit = PRINTS.get(`${set}-${prefix}${num.padStart(pad, "0")}${v}`.toUpperCase());
+    const hit = printIn(`${set}-${prefix}${num.padStart(pad, "0")}${v}`, lang);
     if (hit) return hit;
   }
   return null;
@@ -278,10 +279,10 @@ function findPrint(set, prefix, num, variant) {
 const ENTRY = /^([a-z]{2,5})?[\s-]*(r|sp|t)?(\d{1,3})\s*([ab*s]?)$/i;
 function parseEntry(line, lastSet) {
   const { rest, ver } = splitVersion(line.trim());
-  const e = parsePlain(rest, lastSet);
-  return e.error != null || ver === undefined ? e : { ...e, ver };
+  const e = parsePlain(rest, lastSet, ver === undefined ? undefined : langOf(ver));
+  return e.error != null || ver === undefined ? e : { ...e, ver: saidVer(e.id, ver) };
 }
-function parsePlain(line, lastSet) {
+function parsePlain(line, lastSet, lang) {
   let s = line.trim().replace(/\s+/g, " "), n = 1, m;
   if (!s) return { error: "" };
   const isCard = (x) => PRINTS.has(x.toUpperCase()) || (ENTRY.test(x) && !/^[a-z]{2,5}$/i.test(x)); // not a set alone
@@ -289,14 +290,14 @@ function parsePlain(line, lastSet) {
   else if ((m = s.match(/^(.+?)\s*x\s*([+-]?\d+)$/i)) && isCard(m[1])) [s, n] = [m[1], +m[2]]; // ogn 42 x3, OGN-042x3
   else if ((m = s.match(/^(.+?)\s+([+-]?\d+)$/)) && isCard(m[1])) [s, n] = [m[1], +m[2]]; // ogn 42 3, sfd r01 -1
   if (s.startsWith("-") && !/^-\d/.test(s)) { s = s.slice(1).trim(); n = -Math.abs(n); }
-  const exact = PRINTS.get(s.toUpperCase());
+  const exact = printIn(s, lang);
   if (exact) return { id: exact.p.id, n, ...exact, set: exact.p.id.split("-")[0] };
   m = s.match(ENTRY);
   if (!m) return { error: `"${line.trim()}"? e.g. ogn 42, OGN-042a x2, 3x sfd 7, 42 for the last set` };
   const set = (m[1] || lastSet || "").toUpperCase();
   if (!set) return { error: "which set? e.g. ogn 42 (after that a number alone is enough)" };
   if (!SET_IDS.has(set)) return { error: `no set ${set} (${[...SET_IDS].filter((x) => !x.includes("NN")).join(", ")})` };
-  const hit = findPrint(set, (m[2] || "").toUpperCase(), m[3], (m[4] || "").toLowerCase());
+  const hit = findPrint(set, (m[2] || "").toUpperCase(), m[3], (m[4] || "").toLowerCase(), lang);
   if (!hit) return { error: `no card ${set} ${m[2] || ""}${m[3]}${m[4] || ""}` };
   return { id: hit.p.id, n, ...hit, set };
 }
@@ -305,24 +306,30 @@ function parsePlain(line, lastSet) {
 // ("ogn 42 3"), a printing id, or "3 Name" / "Name x3" (the card's base printing; "Name (OGN-042a)" picks one).
 // OpenRift's code, finish and promo -> one of our printings: the code itself, or the code with the suffix sync.py
 // gave a promo or a metal finish ("UNL-001" + "nexus" -> UNL-001-Nexus); promoLost when only the plain one fits
-function openRiftPrinting(code = "", finish = "", promo = "") {
+function openRiftPrinting(code = "", finish = "", promo = "", lang = "en") {
   // the suffix sync.py gives a promo from where it came from (suffix_of there)
-  const slug = promo.trim().toLowerCase();
+  const marks = promo.trim().toLowerCase().split("+").filter(Boolean), slug = marks.filter((x) => x !== "promo").join("+");
   const word = !slug ? "" : slug.startsWith("nexus") ? "nexus" : slug.startsWith("worlds") ? "worlds" : /prize-wall$/.test(slug) ? "prize"
     : /best-of$/.test(slug) ? "bestof" : /-1st$/.test(slug) ? "first" : /-top8$/.test(slug) ? "top8" : /participation$/.test(slug) ? "participation" : slug.replace(/[^a-z0-9]/g, "");
   const c = code.trim().toUpperCase(), metal = /metal/i.test(finish);
-  const cands = [...new Set([PRINTS.get(c), ...CARDS.flatMap((card) => card.printings.filter((p) => p.id.toUpperCase().startsWith(c + "-")).map((p) => PRINTS.get(p.id.toUpperCase())))].filter(Boolean))];
-  if (!cands.length) return null;
+  const every = [...new Set([PRINTS.get(c), ...CARDS.flatMap((card) => card.printings.filter((p) => p.id.toUpperCase().startsWith(c + "-")).map((p) => PRINTS.get(p.id.toUpperCase())))].filter(Boolean))];
+  if (!every.length) return null;
+  const inLang = every.filter((h) => langsOf(h.p).includes(lang)), cands = inLang.length ? inLang : every;
   const suffix = (h) => h.p.id.slice(c.length).toLowerCase().replace(/[^a-z0-9]/g, "");
   const fits = (h) => h.p.promo && suffix(h).startsWith(word);
   const score = (h) => (metal === /metal/.test(suffix(h)) ? 4 : 0) + (word ? (fits(h) ? 2 : 0) : (h.p.id.toUpperCase() === c ? 2 : 0)) + (/deluxe/i.test(finish) === /deluxe/.test(suffix(h)) ? 1 : 0);
   const best = cands.reduce((a, b) => (score(b) > score(a) ? b : a));
+  if (marks.length && !word) { // only "promo": the one there is of it
+    const promos = cands.filter((h) => h.p.promo && metal === /metal/.test(suffix(h)));
+    return promos.length === 1 ? promos[0] : { ...best, promoLost: true };
+  }
   return word && !fits(best) ? { ...best, promoLost: true } : best;
 }
 
 function parseBulk(text) {
   const items = new Map(), problems = [];
-  const said = (id, ver) => (ver === undefined || isFoil(ver) ? ver : autoVer(id, ver)); // "foil" said counts as said
+  // a row's language; one the page doesn't have is said and its copies are left out, not counted as English
+  const rowLang = (cell, line) => langCode(cell) || (problems.push(`no language "${cell}" here, left out: "${line}"`), null);
   const add = (hit, n, line, ver) => {
     if (!hit) return problems.push(`not found: "${line}"`);
     const key = `${hit.p.id} ${ver ?? "any"}`;
@@ -338,9 +345,11 @@ function parseBulk(text) {
     for (const l of lines.slice(1)) {
       const cells = cellsOf(l), n = qty < 0 ? 1 : parseInt(cells[qty]) || 0;
       if (!n) continue;
-      const hit = openRiftPrinting(cells[id], cells[fin], cells[promo]);
-      if (hit?.promoLost) problems.push(`${cells[id]} ${cells[promo]}: no such promo here, counted as ${hit.p.id}`);
-      add(hit, n, l, hit && verOf(lang >= 0 ? langCode(cells[lang]) : "en", /foil/i.test(cells[fin] || "") && !/metal/i.test(cells[fin] || "")));
+      const lg = rowLang(cells[lang], l);
+      if (!lg) continue;
+      const hit = openRiftPrinting(cells[id], cells[fin], cells[promo], lg);
+      if (hit?.promoLost) problems.push(`${cells[id]} ${cells[promo]}: can't tell which promo, counted as ${hit.p.id}`);
+      add(hit, n, l, hit && saidVer(hit.p.id, verOf(lg, /foil/i.test(cells[fin] || "") && !/metal/i.test(cells[fin] || ""))));
     }
     return { items: [...items.values()], problems };
   }
@@ -355,9 +364,10 @@ function parseBulk(text) {
       const n = cnt == null ? 1 : parseInt(cells[cnt]) || 0;
       const hit = PRINTS.get((cells[id] || "").trim().toUpperCase());
       if (perRow) {
-        if (!n) continue;
-        const f = foil >= 0 ? /^(true|yes|1|foil)$/i.test(cells[foil]?.trim()) : undefined, lg = langCode(cells[lang]);
-        add(hit, n, l, hit && (f === undefined ? said(hit.p.id, verOf(lg)) : verOf(lg, f)));
+        const lg = n ? rowLang(cells[lang], l) : null;
+        if (!lg) continue;
+        const f = foil >= 0 && /^(true|yes|1|foil)$/i.test(cells[foil]?.trim()), one = printIn((cells[id] || "").trim(), lg);
+        add(one, n, l, one && (foil >= 0 && !f ? verOf(one.p.lang || lg) : saidVer(one.p.id, verOf(lg, f))));
         continue;
       }
       const x = Object.keys(VERSIONS).filter(Boolean).map((k) => [k, head.includes(k) ? parseInt(cells[head.indexOf(k)]) || 0 : 0]).filter(([, c]) => c);
@@ -380,15 +390,16 @@ function parseBulk(text) {
   for (const l of lines) {
     if (HEADER.test(l)) continue;
     const e = parseEntry(l, lastSet);
-    if (!e.error) { add(e, e.n, l, said(e.id, e.ver)); lastSet = e.set; continue; }
+    if (!e.error) { add(e, e.n, l, saidVer(e.id, e.ver)); lastSet = e.set; continue; }
     const { rest, ver } = byName.has(l.replace(/^\d+\s*x?\s+/i, "").toLowerCase()) ? { rest: l } : splitVersion(l);
     let m = rest.match(/^(\d+)\s*x?\s+(.+)$/i), n = 1, name = rest;
     if (m) [n, name] = [+m[1], m[2]];
     else if ((m = rest.match(/^(.+?)\s+x(\d+)$/i))) [name, n] = [m[1], +m[2]];
     const pid = name.match(/\(([A-Z]{2,5}-[\w*-]+)\)\s*$/i);
-    if (pid && PRINTS.has(pid[1].toUpperCase())) { add(PRINTS.get(pid[1].toUpperCase()), n, l, said(pid[1], ver)); continue; }
+    const named = pid && printIn(pid[1], ver === undefined ? undefined : langOf(ver));
+    if (named) { add(named, n, l, saidVer(named.p.id, ver)); continue; }
     const card = byName.get(name.replace(/\s*\([^)]*\)\s*$/, "").trim().toLowerCase());
-    add(card && PRINTS.get(card.id.toUpperCase()), n, l, card && said(card.id, ver));
+    add(card && PRINTS.get(card.id.toUpperCase()), n, l, card && saidVer(card.id, ver));
   }
   return { items: [...items.values()], problems };
 }
@@ -402,8 +413,10 @@ function migrateIds() {
       if (!now || now === id) continue;
       const have = STORE.get(kind, now);
       if (kind === "coll") {
-        const x = { ...(have?.x || {}) };
-        for (const [k, n] of Object.entries(data.x || {})) x[k] = (x[k] || 0) + n;
+        const x = { ...(have?.x || {}) }, p = PRINTS.get(now.toUpperCase())?.p;
+        const plain = (data.n || 0) - Object.values(data.x || {}).reduce((a, b) => a + b, 0);
+        // of a printing only one language has, copies are in that language
+        for (const [k, n] of Object.entries({ ...(data.x || {}), "": plain })) { const v = verOf(p?.lang || langOf(k), isFoil(k)); if (v && n) x[v] = (x[v] || 0) + n; }
         const n = (have?.n || 0) + (data.n || 0);
         STORE.put(kind, now, Object.keys(x).length ? { n, x } : { n });
       } else {

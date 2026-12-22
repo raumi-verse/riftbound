@@ -8,7 +8,8 @@
 let view = localStorage.getItem("rb-view") || S.view;
 let countsOn = localStorage.getItem("rb-counts") === "on";
 // − n + on the tiles: asked for, or the search is about your collection
-const counting = (q = $("#q").value) => countsOn || !!readOwn(q);
+const counting = (q = $("#q").value) => countsOn || !!readOwn(q) || OWN_LANG.test(q);
+const OWN_LANG = new RegExp(`\\bis:(${Object.values(LANGS).map(([, , word]) => word).join("|")})\\b`, "i");
 
 const COLS = [
   ["name", "Name"], ["champion", "Champion"], ["type", "Type"], ["domain", "Domains"],
@@ -106,8 +107,9 @@ const legendOptions = [...LEGENDS].sort((a, b) => cmp(a.champion + a.name, b.cha
 // the sort sheet's quick picks, then the usual orders
 const SORTS = [["energy,name", "Energy"], ["-energy,name", "Energy ↓"], ["-might,name", "Might ↓"], ["-own,name", "Copies you have ↓"], ["-spare,name", "Spares ↓"]];
 // your collection: one of these terms, the select's own
-const OWN_TERMS = [["", "any cards"], ["is:owned", "cards you have"], ["is:missing", "cards you don't have"], ["-is:playset", "short of a playset"], ["is:spare", "with spares"]];
-const ownRe = /(^|\s)(-?is:(?:owned|missing|playset|spare))(?=\s|$)/gi;
+const OWN_TERMS = [["", "any cards"], ["is:owned", "cards you have"], ["is:missing", "cards you don't have"], ["-is:playset", "short of a playset"], ["is:spare", "with spares"],
+  ["ownp>=1", "printings you have"], ["ownp:0", "printings you don't have"], ["sparep>=1", "printings with spares"]];
+const ownRe = /(^|\s)(-?is:(?:owned|missing|playset|spare)|ownp>=1|ownp:0|sparep>=1)(?=\s|$)/gi;
 const readOwn = (q) => (q.match(ownRe) || [""])[0].trim().toLowerCase();
 const writeOwn = (q, t) => `${q.replace(ownRe, "$1").replace(/\s{2,}/g, " ").trim()} ${t}`.trim();
 const GROUPINGS = [["", "no groups"], ["champion", "by champion"], ["type", "by type"], ["domain", "by domain"], ["set", "by set"], ["rarity", "by rarity"]];
@@ -316,13 +318,15 @@ function loadOwned() { window.OWNED = new Map(STORE.all("coll").filter((r) => r.
   window.ASIDE = new Map(STORE.all("aside").map((r) => [r.id, Object.keys(VERSIONS).reduce((n, v) => n + ASIDE.v(r.id, v), 0)]));
   window.KEEPALL = new Set(CARDS.filter(KEEP.all).map((c) => c.id)); }
 loadOwned();
+// a query whose result changes with the collection
+const MINE_RE = new RegExp(`\\b(ownp?|sparep|spares?|aside)[:=<>!]|is:(${IS_MINE.join("|")})|(sort|order):\\S*(own|spare|aside)`, "i");
 STORE.on((kinds) => {
   if (kinds.has("ruling") && /\bis:(ruling|noted)/i.test($("#q").value)) render();
   if (!["coll", "aside", "keep"].some((k) => kinds.has(k))) return;
   loadOwned();
   // the tiles' own counts follow by themselves (cardview.js); the list isn't sorted out again while tapping + on it
   if (BUILD.on || counting()) return;
-  if (/\b(ownp?|spares?|aside)[:=<>!]|is:(owned|missing|foil|chinese|traditional|french|korean|spare|playset|keep)|(sort|order):\S*(own|spare|aside)/i.test($("#q").value)) render();
+  if (MINE_RE.test($("#q").value)) render();
   else document.querySelectorAll("#results .card").forEach((el) => {
     const r = current.sections[el.closest("[data-s]").dataset.s].rows[el.dataset.i], b = $(".have", el), n = haveN(r);
     if (b) b.remove();

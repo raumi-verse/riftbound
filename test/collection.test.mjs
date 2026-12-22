@@ -104,4 +104,57 @@ test("languages: a printing's languages, its picture in one, and the version a l
   assert.equal(showLang(withZh.id, "zh"), "zh");
   assert.ok(PRINTS.has("FND-196-ZH"));                 // Founders, only printed in Chinese
   assert.deepEqual(["繁體", "zh-TW", "tc", "中文", "kr"].map(langCode), ["tc", "tc", "tc", "zh", "ko"]);
+  assert.deepEqual(["SC", "Chinese (Simplified)", "Simplified Chinese", "zh_CN", "简体中文", "", "en-US"].map(langCode), ["zh", "zh", "zh", "zh", "zh", "en", "en"]);
+  assert.deepEqual(["Chinese (Traditional)", "Chinese Traditional", "Traditional Chinese", "zh_TW", "zh-Hant"].map(langCode), ["tc", "tc", "tc", "tc", "tc"]);
+  assert.deepEqual(["Japanese", "German"].map(langCode), [null, null]);
+});
+
+test("the language a card is shown in: the one you have it in, else the one you add as", () => {
+  const showLang = G("showLang"), id = "OGN-010";
+  assert.deepEqual([showLang(id), showLang(id, "zh")], ["en", "zh"]);
+  COLL.add(id, 1, "zh-foil");
+  assert.deepEqual([showLang(id), showLang(id, "en"), showLang(id, "fr")], ["zh", "zh", "zh"]); // only Chinese copies
+  COLL.add(id, 1, "");
+  assert.deepEqual([showLang(id, "en"), showLang(id, "zh"), showLang(id, "fr")], ["en", "zh", "en"]);
+  COLL.set(id, 0);
+  const enOnly = [...G("PRINTS").values()].find((x) => !x.p.lang && !x.p.langs).p;
+  assert.equal(showLang(enOnly.id, "zh"), "en");
+});
+
+test("a card only another language has is found by its number, in quick entry, lists and exports", () => {
+  const say = (l) => { const e = parseEntry(l); return e.error ?? `${e.id} ${e.ver}`; };
+  // the Arcane cards are only made as foils, in Chinese
+  assert.deepEqual(["arc 1", "arc 1 zh", "arc 1 foil", "fnd 196", "ogn 7 traditional chinese"].map(say),
+    ["ARC-001-zh undefined", "ARC-001-zh zh-foil", "ARC-001-zh zh-foil", "FND-196-zh undefined", "OGN-007 tc"]);
+  const { langsOf, PRINTS } = { langsOf: G("langsOf"), PRINTS: G("PRINTS") };
+  let n = 0;
+  for (const { p } of new Set(PRINTS.values())) {
+    if (!p.lang || !/^[A-Z]+-\d+[a-z]?-[a-z]{2}$/.test(p.id)) continue;
+    const e = parseEntry(`${p.id.slice(0, -3)} ${p.lang}`), own = PRINTS.get(p.id.slice(0, -3).toUpperCase()).p;
+    assert.equal(e.id, own !== p && langsOf(own).includes(p.lang) ? own.id : p.id);
+    n++;
+  }
+  assert.ok(n > 15);
+  assert.equal(parseBulk("2x FND-196 zh").items[0].id, "FND-196-zh");
+});
+
+test("OpenRift's export as it is now: language codes, promos only marked as promo, no language counted as English", () => {
+  const head = "Card ID,Card Name,Rarity,Type,Domain,Finish,Art Variant,Overnumbered,Promo,Language,Quantity,Condition\n";
+  const r = parseBulk(`${head}OGN-007,Fury Rune,common,rune,fury,normal,normal,,,SC,2,\nOGN-007,Fury Rune,common,rune,fury,foil,normal,,,TC,1,\n`
+    + "FND-196,Teemo,rare,unit,mind,foil,normal,,,SC,1,\nOGN-001,Blazing Scorcher,common,unit,fury,foil,normal,,promo,EN,1,\nOGN-007,Fury Rune,common,rune,fury,normal,normal,,,JP,4,\n");
+  assert.deepEqual([...r.items].map((x) => `${x.id} ${x.ver} ${x.n}`), ["OGN-007 zh 2", "OGN-007 tc-foil 1", "FND-196-zh zh-foil 1", "OGN-001-Nexus foil 1"]);
+  assert.equal(r.problems.length, 1);
+  assert.match(r.problems[0], /no language "JP"/);
+});
+
+test("the CSV export brings every version back", () => {
+  const STORE = G("STORE"), w = { "": 1, foil: 2, zh: 3, "zh-foil": 1, tc: 2, "tc-foil": 1, fr: 1, "ko-foil": 1 };
+  for (const [v, n] of Object.entries(w)) COLL.add("OGN-011", n, v);
+  const was = plain(STORE.get("coll", "OGN-011"));
+  ctx.OWNED = new Map([["OGN-011", was.n]]); ctx.OWNED_X = new Map([["OGN-011", was.x]]);
+  const csv = G("exportList")(G("run")("id=OGN-011 show:printings"), "csv");
+  COLL.set("OGN-011", 0);
+  COLL.apply(parseBulk(csv).items);
+  assert.deepEqual(plain(STORE.get("coll", "OGN-011")), was);
+  COLL.set("OGN-011", 0); ctx.OWNED = ctx.OWNED_X = undefined;
 });

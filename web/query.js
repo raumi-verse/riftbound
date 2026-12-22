@@ -28,11 +28,13 @@ const FIELDS = {
   p: "power", power: "power",
   num: "num", cn: "num",
   id: "id",
+  lang: "lang", language: "lang",
   is: "is",
   for: "for", legend: "for",
   own: "own", have: "own",
   ownp: "ownp",
   spare: "spare", spares: "spare",
+  sparep: "sparep",
   aside: "aside",
 };
 const DIRECTIVES = ["sort", "group", "order", "show", "view"];
@@ -54,10 +56,40 @@ function playable(r, l) {
   return r.domains.every((d) => l.domains.includes(d));
 }
 
+// ---------- languages ----------
+// The languages cards are printed in, the only list of them: code -> [name, short, the word after is: for copies you
+// have in it]. A copy's version is its language and whether it's foil: "" is plain English, "zh-foil" a Chinese foil.
+const LANGS = { en: ["English", "EN", "english"], zh: ["Chinese", "中", "chinese"], tc: ["Traditional Chinese", "繁", "traditional"], fr: ["French", "FR", "french"], ko: ["Korean", "한", "korean"] };
+const verOf = (lang, foil) => [lang in LANGS && lang !== "en" ? lang : "", foil ? "foil" : ""].filter(Boolean).join("-");
+const langOf = (ver) => { const l = String(ver || "").split("-")[0]; return l in LANGS ? l : "en"; };
+const isFoil = (ver) => String(ver || "").endsWith("foil");
+const VERSIONS = Object.fromEntries(Object.entries(LANGS).flatMap(([l, [n]]) => [[verOf(l), n], [verOf(l, true), `${n} foil`]]));
+const VER_SHORT = Object.fromEntries(Object.entries(LANGS).flatMap(([l, [, s]]) => [[verOf(l), s], [verOf(l, true), `${s} ✦`]]));
+// the languages a printing is printed in: its own only, or English and its langs (sync.py)
+const langsOf = (p) => (p.lang ? [p.lang] : ["en", ...Object.keys(p.langs || {})]);
+// the languages you collect (settings), and all of them, yours first
+const MY_LANGS = (S.languages || ["en", "zh"]).filter((l) => l in LANGS);
+const ALL_LANGS = [...new Set([...MY_LANGS, ...Object.keys(LANGS)])];
+// A language as people and other tools' exports write it -> its code; null for one that isn't here. OpenRift writes
+// SC, TC and KR or "Chinese (Simplified)". Traditional is asked for first: "Chinese (Traditional)" is both.
+function langCode(s = "") {
+  const w = String(s ?? "").trim().toLowerCase().replace(/[\s_()-]+/g, " ").trim();
+  if (!w || /^(en|eng|english)( |$)/.test(w)) return "en";
+  if (/^(tc|ct|cht|trad\w*)( |$)|繁|^(zh|chinese) (tw|hk|mo|hant|trad\w*)( |$)/.test(w)) return "tc";
+  if (/^(zh|zho|chi|cn|sc|cs|chs|chinese|simplified)( |$)|^(中|简|簡)/.test(w)) return "zh";
+  if (/^(fr|fre|fra|french|français|francais)( |$)/.test(w)) return "fr";
+  if (/^(ko|kr|kor|korean)( |$)|^한/.test(w)) return "ko";
+  return null;
+}
+
 // The collection: window.OWNED is a Map printing id -> copies (app.js fills it from the store). own counts the card
 // in any printing (own>=3: a playset), ownp the printing itself (ownp>=1 is:alt: the alt arts you have).
 const ownedPrint = (id) => (window.OWNED && window.OWNED.get(id)) || 0;
-const ownedVer = (r, re) => r.prints.some((p) => Object.keys((window.OWNED_X && window.OWNED_X.get(p.id)) || {}).some((k) => re.test(k)));
+// copies of a printing in versions that pass: OWNED_X has those that aren't plain English
+const ownedVers = (id, ok) => {
+  const x = Object.entries(window.OWNED_X?.get(id) || {});
+  return (ok("") ? ownedPrint(id) - x.reduce((n, [, c]) => n + c, 0) : 0) + x.reduce((n, [v, c]) => n + (ok(v) ? c : 0), 0);
+};
 const ownedCard = (r) => r.printings.reduce((n, p) => n + ownedPrint(p.id), 0);
 // A playset: how many copies of a printing stay in the box (settings' playset). window.KEEPALL: the cards that keep
 // every copy, window.ASIDE: printing id -> copies put aside (app.js, from collection.js). spare: copies beyond it,
@@ -68,7 +100,9 @@ const spareCard = (r) => r.printings.reduce((n, p) => n + sparePrint(r, p.id), 0
 const asideCard = (r) => r.printings.reduce((n, p) => n + (window.ASIDE?.get(p.id) || 0), 0);
 
 const IS = {
-  foil: (r) => ownedVer(r, /foil/), chinese: (r) => ownedVer(r, /zh/), traditional: (r) => ownedVer(r, /tc/), french: (r) => ownedVer(r, /fr/), korean: (r) => ownedVer(r, /ko/), // copies you have
+  // copies you have: foils, and english, chinese, traditional, french, korean
+  foil: (r) => r.prints.some((p) => ownedVers(p.id, isFoil) > 0),
+  ...Object.fromEntries(Object.entries(LANGS).map(([l, [, , word]]) => [word, (r) => r.prints.some((p) => ownedVers(p.id, (v) => langOf(v) === l) > 0)])),
   owned: (r) => ownedCard(r) > 0,
   missing: (r) => ownedCard(r) === 0,
   spare: (r) => spareCard(r) > 0, // more than a playset of a printing
@@ -89,7 +123,9 @@ const IS = {
   ruling: (r) => !!window.RULED?.has(r.id), noted: (r) => !!window.RULED?.has(r.id), // you wrote a ruling down
   landscape: (r) => r.landscape,
 };
-const NUMERIC = new Set(["energy", "might", "power", "num", "own", "ownp", "spare", "aside"]);
+// the ones that change with your collection
+const IS_MINE = ["owned", "missing", "foil", ...Object.values(LANGS).map(([, , word]) => word), "spare", "playset", "keep"];
+const NUMERIC = new Set(["energy", "might", "power", "num", "own", "ownp", "spare", "sparep", "aside"]);
 const RANGE = /^(\d+)(?:\.\.|-)(\d+)$/; // e:2..4, e:2-4
 const ID_RANGE = /^([a-z]+)-(\d+)\.\.(?:([a-z]+)-)?(\d+)$/; // id:ogn-270..280, id:ogn-270..ogn-280
 // a number value the op can take: 3, 2.5, 7+ and ranges only with : = !=
@@ -186,6 +222,7 @@ function tokenize(q) {
         }
         // a|b|c: any of them
         if (!t.v.re && t.v.s.includes("|")) t.alts = t.v.s.split("|").filter(Boolean).map((s) => ({ s, shown: s }));
+        if (t.f === "lang" && !t.v.re) for (const x of t.alts || [t.v]) if (!langCode(x.s) || !x.s) errors.push(`no language "${x.shown}" (${Object.keys(LANGS).join(", ")})`);
         if (t.f === "for") {
           t.legends = [...new Set((t.alts || [t.v]).flatMap(legendsFor))];
           if (!t.legends.length) errors.push(`no legend matches "${t.v.shown}"`);
@@ -332,6 +369,9 @@ function test(node, r) {
   if (f === "own") return numMatch(ownedCard(r), op, v);
   if (f === "ownp") return r.prints.some((p) => numMatch(ownedPrint(p.id), op, v));
   if (f === "spare") return numMatch(spareCard(r), op, v);
+  if (f === "sparep") return r.prints.some((p) => numMatch(sparePrint(r, p.id), op, v));
+  // printed in that language, by its code or any of its names
+  if (f === "lang") return r.prints.some((p) => langsOf(p).some((l) => (v.re ? v.re.test(l) || v.re.test(LANGS[l][0]) : l === langCode(v.s)))) !== (op === "!=");
   if (f === "aside") return numMatch(asideCard(r), op, v);
   if (f === "id") return idMatch(r, op, v);
   if (f === "domain") return domainMatch(r, op, v);
@@ -423,6 +463,7 @@ function rows(expand) {
 }
 const FOLDED = rows(false), EXPANDED = rows(true), FOLDED_BY_ID = new Map(FOLDED.map((r) => [r.id, r]));
 
+const RUNES_TOO = new RegExp(`rune|basic|\\bid[:=]|\\bs(et)?[:=]|\\bis[:=](owned|missing|spare|foil|${Object.values(LANGS).map(([, , word]) => word).join("|")})|\\b(own|spare)p[:=<>!]`, "i");
 function run(q, view = S.view) {
   const { toks, dirs, errors, has } = tokenize(q.trim() || S.defaultQuery);
   const tree = parse(toks);
@@ -430,7 +471,7 @@ function run(q, view = S.view) {
   // judged per printing; folded, a card shows its first printing that matches (r:showcase shows the showcase art)
   let all = EXPANDED;
   // tokens and runes only when asked for; runes also in a set or your collection, which count them (collection.html)
-  const runes = /rune|basic|\bid[:=]|\bs(et)?[:=]|\bis[:=](owned|missing|spare)/i.test(q), tokens = /token|\bid[:=]/i.test(q);
+  const runes = RUNES_TOO.test(q), tokens = /token|\bid[:=]/i.test(q);
   if (S.hideTokensAndRunes) all = all.filter((r) => (tokens || r.supertype !== "Token") && (runes || r.type !== "Rune"));
   let list = all.filter((r) => test(tree, r));
   if (!expand) {
@@ -500,7 +541,7 @@ function stats(list) {
 // exportList(run(q), kind): the shown rows in page order. names: each name once; ids: the shown printings;
 // link: a query for exactly those printings; csv: a spreadsheet, energy and might only where the card has them.
 
-const OWN_VERSIONS = ["foil", "zh", "zh-foil", "fr", "fr-foil", "ko", "ko-foil"]; // collection.js VERSIONS
+const OWN_VERSIONS = Object.keys(VERSIONS).filter(Boolean); // all but plain English, which is own less these
 const CSV_COLS = ["name", "id", "set", "num", "rarity", "type", "supertype", "domains", "energy", "might", "power", "champion", "artist", "own", ...OWN_VERSIONS, "spare", "aside"];
 const csvCell = (x) => (x = x == null ? "" : String(x), /[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x);
 function exportList(res, kind) {
@@ -564,7 +605,7 @@ const FIELD_HINTS = [
   ["t:", "type"], ["st:", "supertype"], ["d:", "domain"], ["e:", "energy"], ["m:", "might"], ["p:", "power"],
   ["champ:", "champion"], ["for:", "playable with a legend"], ["tag:", "tag"], ["o:", "rules text"], ["kw:", "keyword"],
   ["own:", "copies you have (any printing)"], ["ownp:", "copies of this printing"],
-  ["spare:", "copies beyond a playset"], ["aside:", "copies put aside"],
+  ["spare:", "copies beyond a playset"], ["sparep:", "of this printing"], ["aside:", "copies put aside"], ["lang:", "printed in a language"],
   ["r:", "rarity"], ["set:", "set"], ["a:", "artist"], ["f:", "flavour text"], ["n:", "name"], ["num:", "collector number"], ["id:", "printing id"],
   ["is:", "card property"], ["has:", "groups with such a card"], ["sort:", "sort the cards"], ["group:", "group by"],
   ["order:", "order the groups"], ["show:", "show:printings"], ["view:", "grid or list"],
@@ -582,6 +623,7 @@ const VALUES = {
   keyword: lazy(() => uniq(CARDS.flatMap(keywords)).map((k) => [k])),
   for: lazy(() => [...uniq(LEGENDS.map((l) => l.champion)).map((c) => [c, "champion"]), ...LEGENDS.map((l) => [l.name, "legend"])]),
   is: () => Object.keys(IS).map((k) => [k]),
+  lang: () => ALL_LANGS.map((l) => [l, LANGS[l][0]]),
   artist: lazy(() => uniq(CARDS.flatMap((c) => c.printings.map((p) => p.artist))).map((a) => [a])),
   name: lazy(() => uniq(CARDS.map((c) => c.name)).map((n) => [n])),
   has: () => Object.keys(HAS_SHORT).filter((k) => !k.endsWith("s")).map((k) => [k]),
