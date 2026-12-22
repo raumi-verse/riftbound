@@ -315,20 +315,30 @@ function timelineSheet() {
 }
 $("#timeline").onclick = timelineSheet;
 
+// Changes to the collection that also go on the filing list: cards added are to be filed; copies that turn out to be
+// others (fix, from: what they were) or are gone (off) change on the list too, as far as they are still on it
+function takeIn({ add = [], fix = [], off = [] }) {
+  // what an earlier batch still has to file stays on the list
+  const f = { items: toFile().items, done: add.length ? [] : toFile().done };
+  for (const x of [...fix, ...off]) {
+    const was = x.from || x, listed = Math.min(x.n, f.items.find((i) => i.id === was.id && (i.ver || "") === was.ver && !i.guess)?.n || 0), n = x.n - listed;
+    if (listed) FILING.edit(f, { id: was.id, n: listed, ver: was.ver }, x.id, x.from ? { [x.ver]: listed } : {});
+    if (n) COLL.add(was.id, -n, was.ver);
+    if (n && x.from) COLL.add(x.id, n, x.ver);
+  }
+  COLL.apply(add);
+  for (const i of add) FILING.put(f, i);
+  FILE.set(f);
+}
 const openScan = initScan((items) => {
   const n = items.reduce((s, i) => s + i.n, 0);
-  TIMELINE.record("add", `Scanned ${n} card${n === 1 ? "" : "s"}`, () => {
-    COLL.apply(items);
-    // what an earlier batch still has to file stays on the list
-    const f = { items: toFile().items, done: [] };
-    for (const i of items) FILING.put(f, i);
-    FILE.set(f);
-  });
+  TIMELINE.record("add", `Scanned ${n} card${n === 1 ? "" : "s"}`, () => takeIn({ add: items }));
   showFile();
 }, () => toFile().items);
 let lastSet = null;
 $("#add").onclick = () => {
   const d = sheet({ title: "Add cards", cls: "add-sheet", html: `
+    ${rift ? `<a class="list-row" href="https://openrift.app/scan" target="_blank" rel="noopener"><span class="lead" aria-hidden="true">📷</span><span><b>Scan on OpenRift ↗</b><small>back here, what's new there can be added</small></span></a>` : ""}
     <button type="button" class="list-row scan"><span class="lead" aria-hidden="true">📷</span><span><b>Scan</b></span></button>
     <button type="button" class="list-row quick"><span class="lead" aria-hidden="true">⌨</span><span><b>Quick entry</b></span></button>
     <button type="button" class="list-row paste"><span class="lead" aria-hidden="true">📋</span><span><b>Paste a list</b></span></button>` });
@@ -398,38 +408,115 @@ totals();
 foilNote();
 showSpares();
 
+// ---------- new on OpenRift (rift.js) ----------
+// Asked when the page opens or is shown again, as after scanning there. The button says what's new; nothing is added
+// until it's said so on the sheet.
+
+let rift = null, riftError = "", riftAt = 0; // RIFT.check's last answer
+const totalOf = (l) => l.reduce((s, x) => s + x.n, 0);
+async function checkRift() {
+  if (document.hidden || Date.now() - riftAt < 5000) return;
+  riftAt = Date.now();
+  try { rift = await RIFT.check(); riftError = ""; } catch (e) { if (e.status === 409) riftError = e.message; } // a refused key is said; offline, the next time tells
+  showRift();
+}
+function showRift() {
+  if (rift && window.OPENRIFT) Object.assign(rift, RIFT.news(rift.counts));
+  const n = rift ? totalOf(rift.add) : 0, m = rift ? totalOf(rift.fix) + totalOf(rift.off) : 0, b = $("#rift");
+  b.hidden = !n && !m && !riftError;
+  b.className = `btn ${n ? "filled" : "tonal"}`;
+  b.textContent = riftError && !n && !m ? "⚠ OpenRift" : n ? `${n} new on OpenRift` : `${m} changed on OpenRift`;
+}
+function newsSheet() {
+  if (!rift || (!rift.add.length && !rift.fix.length && !rift.off.length)) return toast(riftError || "Nothing new");
+  const d = sheet({ title: "From OpenRift", cls: "wide rift-sheet", onClose: () => stop(), html: `<div class="news"></div>
+    <div class="row end sticky"><button type="button" class="btn text all">Compare all</button><button type="button" class="btn filled take"></button></div>` });
+  const box = $(".news", d), take = $(".take", d);
+  let rows = [];
+  const pic = (x) => { const h = PRINTS.get(x.id.toUpperCase()), src = langImg(h.p, langOf(x.ver)); return src ? `<img src="${esc(sized(src, "120w"))}" alt="" loading="lazy">` : `<span class="noimg"></span>`; };
+  const part = (kind, title, on, small = () => "") => (!rift[kind].length ? "" : `<h3>${title} <small>${totalOf(rift[kind])}</small></h3><ul class="rift-rows pics">${rift[kind].map((x) => {
+    rows.push({ ...x, kind });
+    const { card, p } = PRINTS.get(x.id.toUpperCase());
+    return `<li><label><input type="checkbox" data-i="${rows.length - 1}"${on ? " checked" : ""}>${pic(x)}<span class="nm">${esc(card.name)} <small>${esc(x.id)}${p.kind ? ` · ${esc(p.kind)}` : ""} · ${small(x) || esc(VERSIONS[x.ver])}</small></span><b class="n">${x.n}</b></label></li>`;
+  }).join("")}</ul>`);
+  const was = (x) => `${x.from.id === x.id ? "" : `${esc(x.from.id)} `}${esc(VERSIONS[x.from.ver])} → ${esc(VERSIONS[x.ver])}`;
+  function draw() {
+    rows = [];
+    box.innerHTML = `${part("add", "New", true)}${part("fix", "Changed there", true, was)}${part("off", "Taken off there: tick to take off here too", false)}
+      <p class="note skip" hidden>What isn't ticked isn't offered again. "Compare all" still has it.</p>
+      ${rift.other ? `<p class="note">${rift.other} more in printings this page doesn't know yet: they come with the next card update.</p>` : ""}`;
+    if (!rows.length) return d.close();
+    label();
+  }
+  const picked = (on = true) => rows.filter((_, i) => $(`[data-i="${i}"]`, box).checked === on);
+  const label = () => {
+    const l = picked(), n = totalOf(l.filter((x) => x.kind === "add")), m = totalOf(l) - n;
+    take.textContent = !l.length ? (rows.every((x) => x.kind === "off") ? "Keep them here" : "Skip them") : [n ? `Add ${n}` : "", m ? `${n ? "change" : "Change"} ${m}` : ""].filter(Boolean).join(", ");
+    $(".skip", box).hidden = !picked(false).some((x) => x.kind !== "off");
+  };
+  box.onchange = label;
+  const deltas = (l) => { const s = {}; for (const { delta } of l) for (const [or, n] of Object.entries(delta)) s[or] = (s[or] || 0) + n; return s; };
+  take.onclick = () => {
+    const l = picked(), rest = picked(false), by = (kind) => l.filter((x) => x.kind === kind), n = totalOf(by("add")), m = totalOf(l) - n;
+    stop();
+    d.close();
+    RIFT.saw(deltas(rest));
+    const text = [n ? `${n} card${n === 1 ? "" : "s"} added` : "", m ? `${m} changed` : ""].filter(Boolean).join(", ");
+    if (l.length) logged("add", `From OpenRift: ${text}`, () => { takeIn({ add: by("add"), fix: by("fix"), off: by("off") }); RIFT.saw(deltas(l)); }, { say: n ? `${text}, to be filed` : text });
+  };
+  $(".all", d).onclick = () => { d.close(); riftSheet(); };
+  // taken in by another tab or device meanwhile
+  const stop = STORE.on((kinds) => { if (kinds.has("rift") || kinds.has("coll")) { showRift(); draw(); } });
+  draw();
+}
+$("#rift").onclick = newsSheet;
+STORE.on((kinds) => { if (kinds.has("rift") || kinds.has("coll")) showRift(); });
+document.addEventListener("visibilitychange", checkRift);
+checkRift();
+
 // ---------- against OpenRift (rift.js): collection.html#openrift ----------
 
 async function riftSheet() {
   const d = sheet({ title: "OpenRift", cls: "wide rift-sheet", html: `<p class="note">Reading your collection on OpenRift…</p>` });
   const body = $(".sheet-body", d), say = (t) => { body.innerHTML = `<p class="note">${esc(t)}</p>`; };
   let left = []; // batches not sent yet, kept for another try
-  const row = (x, i) => {
+  // data-i: to send, data-t: to add here
+  const row = (x, i, tick) => {
     const h = PRINTS.get(x.id.toUpperCase()), text = `<span class="nm">${esc(h?.card.name || x.id)} <small>${esc(x.id)} · ${esc(VERSIONS[x.ver])}</small></span><b class="n">${x.n}</b>`;
-    return `<li>${i == null ? text : `<label><input type="checkbox" data-i="${i}" checked>${text}</label>`}</li>`;
+    return `<li>${i == null ? text : `<label><input type="checkbox" data-${tick}="${i}" checked>${text}</label>`}</li>`;
   };
-  const part = (title, note, list, { tick = false, open = false } = {}) => (list.length ? `<details${open ? " open" : ""}><summary>${title} <small>${list.reduce((s, x) => s + x.n, 0)}</small></summary>${note ? `<p class="note">${note}</p>` : ""}<ul class="rift-rows">${list.map((x, i) => row(x, tick ? i : null)).join("")}</ul></details>` : "");
+  const part = (title, note, list, { tick = "", open = false, more = "" } = {}) => (list.length ? `<details class="${tick || ""}"${open ? " open" : ""}><summary>${title} <small>${list.reduce((s, x) => s + x.n, 0)}</small></summary>${note ? `<p class="note">${note}</p>` : ""}<ul class="rift-rows">${list.map((x, i) => row(x, tick ? i : null, tick)).join("")}</ul>${more}</details>` : "");
   async function load() {
-    let c;
+    let c, counts;
     try {
       const st = await RIFT.status();
       if (!st) return say(SYNC.state().status === "local" ? "Log in first: the server keeps the OpenRift key." : "This server has no OpenRift connection yet.");
       if (!st.key) return say("No OpenRift key yet: add one in the account sheet (the button at the top right).");
       const [r] = await Promise.all([SYNC.call("GET", "/openrift/copies?fresh=1"), RIFT.ids()]);
-      c = RIFT.compare(r.counts);
+      c = RIFT.compare(counts = r.counts);
     } catch (e) { return say(e.message); }
+    // there but maybe a card here in another version: what of more isn't in take
+    const rest = c.more.map((x) => ({ ...x, n: x.n - (c.take.find((t) => t.id === x.id && t.ver === x.ver)?.n || 0) })).filter((x) => x.n);
     const equal = !["send", "unsure", "stuck", "more"].some((k) => c[k].length);
     body.innerHTML = `<p><b>${c.same}</b> cop${c.same === 1 ? "y" : "ies"} the same in both.${equal ? " Nothing differs." : ""}</p>
-      ${part("Only here", "", c.send, { tick: true, open: true })}
-      ${part("Maybe the same card", "OpenRift has as many of the card, in another version or printing. Correct it here or there; these aren't sent.", c.unsure)}
+      ${part("Only here", "", c.send, { tick: "i", open: true })}
+      ${part("Only on OpenRift", "", c.take, { tick: "t", open: true })}
+      ${part("Maybe the same card", "OpenRift has as many of the card, in another version or printing. Correct it here or there; these aren't sent.", c.unsure, { more: rest.length ? `<p class="note">There:</p><ul class="rift-rows">${rest.map((x) => row(x)).join("")}</ul>` : "" })}
       ${part("Not on OpenRift's list", "OpenRift has no such printing.", c.stuck)}
-      ${part("Only on OpenRift", "", c.more)}
       ${c.other ? `<p class="note">${c.other} more on OpenRift in printings this page doesn't have.</p>` : ""}
-      ${c.send.length ? `<div class="row end sticky"><button type="button" class="btn filled send"></button></div>` : ""}`;
-    const b = $(".send", body);
-    if (!b) return;
-    const picked = () => [...body.querySelectorAll("[data-i]:checked")].map((x) => c.send[x.dataset.i]), total = (l) => l.reduce((s, x) => s + x.n, 0);
-    const label = () => { const n = total(picked()); b.textContent = `Send ${n} to OpenRift's Inbox`; b.disabled = !n; };
+      ${c.send.length || c.take.length ? `<div class="row end sticky">${c.take.length ? `<button type="button" class="btn tonal take"></button>` : ""}${c.send.length ? `<button type="button" class="btn filled send"></button>` : ""}</div>` : ""}`;
+    const b = $(".send", body) || document.createElement("button"), t = $(".take", body), total = totalOf;
+    const picked = () => [...body.querySelectorAll("[data-i]:checked")].map((x) => c.send[x.dataset.i]), here = () => [...body.querySelectorAll("[data-t]:checked")].map((x) => c.take[x.dataset.t]);
+    const label = () => {
+      const n = total(picked());
+      b.textContent = `Send ${n} to OpenRift's Inbox`; b.disabled = !n;
+      if (t) { const k = total(here()); t.textContent = `Add ${k} here`; t.disabled = !k; }
+    };
+    if (t) t.onclick = async () => {
+      const l = here(), n = total(l);
+      logged("add", `From OpenRift: ${n} card${n === 1 ? "" : "s"} added`, () => { takeIn({ add: l }); RIFT.saw(RIFT.settled(l, counts)); }, { say: `${n} card${n === 1 ? "" : "s"} added, to be filed` });
+      await load();
+    };
     label();
     body.onchange = label;
     b.onclick = async () => {

@@ -7,7 +7,8 @@
 //   TIMELINE.toggle(key, undone?)             undoes it, or does it again; with undone true or false only if it isn't so
 //   TIMELINE.all() -> [{k, at, kind, text, d, undone}]      TIMELINE.ofTick(k): the entry a ticked card is from
 //
-// An entry keeps differences, not states: d = {coll: {id: {ver: n}}, aside: …, items: {"id ver guess": n}, done: {add, del}}.
+// An entry keeps differences, not states: d = {coll: {id: {ver: n}}, aside: …, items: {"id ver guess": n}, done: {add, del},
+// seen: {OpenRift printing id: n}} (seen: what of OpenRift was taken in, rift.js; undone, it's new again).
 
 const FILE = (() => {
   const KEY = "rb-filing";
@@ -37,6 +38,7 @@ const TIMELINE = (() => {
   const state = () => ({
     ...Object.fromEntries(["coll", "aside"].map((kind) => [kind, new Map(STORE.all(kind).map((r) => [r.id, JSON.stringify(r.data)]))])),
     file: FILE.get(),
+    seen: STORE.get("rift", "seen")?.n || null,
   });
   function diff(a, b) {
     const d = {};
@@ -52,6 +54,7 @@ const TIMELINE = (() => {
     for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) { const n = (y[k] || 0) - (x[k] || 0); if (n) (d.items ??= {})[k] = n; }
     const add = b.file.done.filter((e) => !a.file.done.some((o) => o.k === e.k)), del = a.file.done.filter((e) => !b.file.done.some((o) => o.k === e.k));
     if (add.length || del.length) d.done = { add, del };
+    if (a.seen && b.seen && a.seen !== b.seen) for (const or of new Set([...Object.keys(a.seen), ...Object.keys(b.seen)])) { const n = (b.seen[or] || 0) - (a.seen[or] || 0); if (n) (d.seen ??= {})[or] = n; }
     return Object.keys(d).length ? d : null;
   }
   // the opposite of d
@@ -61,6 +64,12 @@ const TIMELINE = (() => {
     each("aside", (id, v, n) => { if (n < 0) ASIDE.add(id, v, n); });
     each("coll", (id, v, n) => COLL.add(id, n, v));
     each("aside", (id, v, n) => { if (n > 0) ASIDE.add(id, v, n); });
+    const seen = d.seen && STORE.get("rift", "seen")?.n;
+    if (seen) {
+      const n = { ...seen };
+      for (const [or, k] of Object.entries(d.seen)) n[or] = Math.max(0, (n[or] || 0) - k);
+      STORE.put("rift", "seen", { n: Object.fromEntries(Object.entries(n).filter(([, k]) => k)) });
+    }
     if (!d.items && !d.done) return;
     const f = FILE.get();
     for (const [key, n] of Object.entries(d.items || {})) {

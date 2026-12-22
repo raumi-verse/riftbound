@@ -122,9 +122,13 @@ picked on that sheet (the deck's alone, not in the list or code), else the one y
   picture in this browser, under **Corrections**, to download and tune the scan with. `scanDebug: true` in `web/settings.js` shows what each frame gave.
 - **Quick entry**: `ogn 42`, `OGN-042a x2`, `3x sfd 7`, `sfd r01 -1`, then a number alone for the same set; `zh`, `tc`, `fr`, `ko` and `foil` at the end for those.
   A card only another language has is found by its number alone (`fnd 196`).
+- **Scan on OpenRift** (with an OpenRift key, see below): scan there, come back, and **N new on OpenRift** lists the cards for you
+  to check and add; they go on the **File** list like scanned ones. Cards corrected there are changed here too, and cards taken
+  off there are asked about. It compares with what OpenRift had the last time, so the two collections needn't be equal, and
+  what one device took in isn't new on another. What you don't tick isn't offered again; undone on the timeline, it is.
 - **Paste a list**: quick entries, printing ids, `3 Name` lines, a CSV with an `id` and an `own`/`count` column (this page's
   export) or Piltover Archive's collection export (`Variant Number`, `Quantity`, `Foil`, `Language`), or OpenRift's
-  (`Card ID`, `Finish`, `Promo`, `Language`, `Quantity`: scan there, export, drop the file here), or a deck code; rows in a language this page doesn't have are left out and said; add to
+  (`Card ID`, `Finish`, `Promo`, `Language`, `Quantity`), or a deck code; rows in a language this page doesn't have are left out and said; add to
   what you have or replace the counts, with a preview and undo. **Open a file** there, or drop a file anywhere on the page.
 
 **Spares**: the box holds a playset of each printing (`playset` in `web/settings.js`: 3, legends and battlefields 1, runes 12), the best
@@ -201,8 +205,8 @@ passkey while logged in; anyone else the provider lets in gets a new account. A 
 OpenRift's changes since the last read, adds and removes copies, and passes the decks through, at most 900 requests an
 hour per account (OpenRift allows 1000 a key). `RB_OPENRIFT` points it at another OpenRift. A refused key is a 409, never a
 401, so the page stays logged in. The key goes in on the account sheet; **Compare collections** there shows what differs from
-this page's counts and sends the copies only this page has to OpenRift's Inbox, after asking. Copies OpenRift has in another
-version or printing of the card aren't sent, so nothing counts twice.
+this page's counts, adds the copies only OpenRift has, and sends the copies only this page has to OpenRift's Inbox, after
+asking. Copies the other side has in another version or printing of the card are left out, so nothing counts twice.
 
 ## Tabletop Simulator
 
@@ -229,7 +233,7 @@ folding, hiding tokens/runes, domain order, the sync server, the points to win, 
 - `web/store.js`, `web/sync.js`: the records in the browser and their sync; `web/account.js`: the account button
 - `web/collection.js`: collection counts, quick entry, pasted lists; `web/scan.js`: scanning
 - `web/library.js`: decks, versions, games, records, the game being played (no DOM); `web/match.js`: the legend picker, the game sheet
-- `web/rift.js`: the collection here against the one on OpenRift (no DOM)
+- `web/rift.js`: the collection here against the one on OpenRift, and what's new there (no DOM)
 - `web/draft.js`: a deck being built and the rules' caps (no DOM); `web/builder.js`: deck mode on the search page
 - `web/cardtext.js`: symbols and rules text; `web/rulings.js`: errata, ruling notes
 - `web/ui.js`: sheets, steppers, chips, toasts; `web/shell.js`: the running game's bar; `web/cardview.js`: tiles, the card dialog
