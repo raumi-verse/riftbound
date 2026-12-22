@@ -340,13 +340,20 @@ function edit(id, from = null) {
   const said = (label) => (names[label] || new RegExp(`(^|\\W)${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} ((unit|gear|battlefield) )?tokens?\\b`, "i")).test(f.text.value);
   const boxes = [...f.querySelectorAll("[name=makes]")], label = (b) => b.nextElementSibling.textContent;
   const byHand = new Set(boxes.filter((b) => b.checked !== said(label(b))).map((b) => b.value));
-  async function take(file, as = how === "own" ? "own" : look.art && !look.front && file?.type === "image/png" ? "front" : "art") {
+  const reading = new Set(); // pictures still being read: saving waits for them
+  function take(file, as = how === "own" ? "own" : look.art && !look.front && file?.type === "image/png" ? "front" : "art") {
     if (!file || !/^image\//.test(file.type)) return err("That's not a picture");
+    const job = read(file, as).finally(() => reading.delete(job));
+    reading.add(job);
+  }
+  // was it one?
+  async function read(file, as) {
     try {
       if (as === "own") { img = await createImageBitmap(file); keeps = false; }
       else { look[as] = { ...(await artwork(file)), at: null }; if (as === "front") f.moves.value = "front"; }
       dirty = true; err(""); show();
-    } catch (e) { err(e.message && !/decode|source image/i.test(e.message) ? e.message : "Can't read that picture"); }
+      return true;
+    } catch (e) { err(e.message && !/decode|source image/i.test(e.message) ? e.message : "Can't read that picture"); return false; }
   }
   f.addEventListener("input", (e) => {
     if (e.target.type === "file") return;
@@ -409,7 +416,14 @@ function edit(id, from = null) {
   const savedPic = async () => createImageBitmap(await (await fetch(CUSTOM.pic(was.pic))).blob());
 
   $(".save", d).onclick = async (e) => {
-    const x = values(), key = nameKey(x.name), b = e.target;
+    const b = e.target;
+    while (reading.size) {
+      b.disabled = true;
+      const read = await Promise.all(reading);
+      b.disabled = false;
+      if (!d.open || read.includes(false)) return;
+    }
+    const x = values(), key = nameKey(x.name);
     if (!x.name) { f.name.focus(); return err("It needs a name"); }
     if (official.has(key) || CUSTOM.all().some((c) => c.id !== id && !c.gone && nameKey(c.name) === key)) { f.name.focus(); return err("There's already a card with that name"); }
     const rival = x.replaces && CUSTOM.all().find((c) => c.id !== id && !c.gone && c.replaces === x.replaces);
