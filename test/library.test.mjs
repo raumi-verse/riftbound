@@ -192,3 +192,14 @@ test("a best of 3 from the Play page: every game carries the series id", () => {
   assert.ok(m1.series && m1.series === m2.series);
   assert.equal(GAME.toMatch(GAME.start({ deck: "d" }), "win").series, undefined);
 });
+
+test("what can't be read as a deck says so and isn't half a deck", () => {
+  const readDeck = G("readDeck");
+  const bad = readDeck("ABCDEFGHIJKLMNOP"); // looks like a code
+  assert.equal(bad.main.length, 0);
+  assert.equal(bad.unread.length, 1);
+  const r = readDeck(`${base}\n2 No Such Card`);
+  assert.deepEqual(plain(r.unread), ['unknown card: "2 No Such Card"']);
+  assert.ok(r.problems.includes(r.unread[0]));
+  assert.deepEqual(plain(readDeck(base).unread), []);
+});

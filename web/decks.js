@@ -18,6 +18,8 @@ function go() {
   const from = (here.match(/^#d\/([^/]+)/) || [])[1], to = (location.hash.match(/^#d\/([^/]+)/) || [])[1];
   here = location.hash;
   if (from === to) return route();
+  // only one picture may have the name: not the tile the last way back ended on
+  main.querySelectorAll("[data-deck] .pic").forEach((x) => (x.style.viewTransitionName = ""));
   const a = !from && to && artOf(to);
   if (a) a.style.viewTransitionName = "deck-art";
   smoothly(() => { route(); scrollTo(0, 0); const b = from && !to && artOf(from); if (b) b.style.viewTransitionName = "deck-art"; });
@@ -104,13 +106,27 @@ main.addEventListener("click", async (e) => {
 // a deck's tags, each a link to the decks with it
 const tagChips = (tags = [], on = "") => tags.map((t) => `<a class="chip-btn tag" href="#tag/${encodeURIComponent(t)}" aria-pressed="${t === on}">${esc(tagText(t))}</a>`).join("");
 
+// Whether a field's text may be saved as a deck: not without a card in it (the field says why), and only when asked if
+// some of its lines are no cards here, as those would be lost
+async function readable(field) {
+  const d = readDeck(field.value), cards = [d.legend, d.champion, ...d.main, ...d.battlefields, ...d.runes, ...d.side].some(Boolean);
+  field.parentElement.querySelector(".err")?.remove();
+  if (!cards) {
+    field.insertAdjacentHTML("afterend", `<p class="err" role="alert">${esc(d.unread.slice(0, 3).join(" · ") || "no cards in it")}</p>`);
+    field.focus();
+    return false;
+  }
+  const n = d.unread.length;
+  return !n || ask(`${n === 1 ? "One line isn't" : `${n} lines aren't`} a card here and would be left out: ${d.unread.slice(0, 5).join(" · ")}${n > 5 ? " …" : ""}`, { yes: "Save without" });
+}
+
 function listView(tag = "") {
   document.title = "Riftbound decks";
   const tags = usual(LIB.decks().flatMap((x) => x.tags || []), 30);
   if (tag && !tags.includes(tag)) tag = "";
   const decks = LIB.decks().filter((d) => !tag || (d.tags || []).includes(tag)).sort((a, b) => (LIB.matches(b.id)[0]?.date || b.created || "").localeCompare(LIB.matches(a.id)[0]?.date || a.created || ""));
   const by = (s) => decks.filter((d) => d.status === s);
-  const recent = LIB.matches().slice(0, 12);
+  const recent = seriesOf(LIB.matches()).slice(0, 12);
   const building = DRAFT.all().filter((x) => x.id.startsWith("new-"));
   const draftTile = (x) => { const l = CARD_BY_ID.get(x.legend), k = DRAFT.counts(x); return `<a class="deck-tile" href="./?build=${esc(x.id)}" style="${domainStyle(l)}">${cardPic(l)}<span class="body"><b>${esc(x.name || l?.champion || "New deck")}</b><small>${esc(l?.name || "")}</small><span class="todo">${k.main}/40</span></span></a>`; };
   main.innerHTML = `
@@ -129,8 +145,9 @@ function listView(tag = "") {
       <div class="row end"><button class="btn filled big">Save deck</button></div></form>` });
     const form = $("form", d);
     $(".build", d).onclick = () => { d.close(); pickLegend("", (id) => { if (id) location.href = `./?build=new&legend=${encodeURIComponent(id)}`; }, { title: "Legend", unknown: false }); };
-    form.onsubmit = (e) => {
+    form.onsubmit = async (e) => {
       e.preventDefault();
+      if (!(await readable(form.list))) return;
       const name = form.elements.name.value.trim(), r = LIB.save(null, form.list.value, name ? { name } : {});
       d.close();
       location.hash = `#d/${r.deck}`;
@@ -204,8 +221,9 @@ main.addEventListener("click", (e) => {
 
 // ---------- matches ----------
 
-function matchTable(ms, withDeck = false) {
-  if (!ms.length) return `<p class="note">No games${withDeck ? "" : " with these filters"}.</p>`;
+// matches as seriesOf has them, so a best of 3 is always there with all its games
+function matchTable(units, withDeck = false) {
+  if (!units.length) return `<p class="note">No games${withDeck ? "" : " with these filters"}.</p>`;
   const vers = new Map();
   const vn = (id) => { if (!id) return ""; if (!vers.has(id)) vers.set(id, LIB.version(id)?.n); return vers.get(id) ? `v${vers.get(id)}` : ""; };
   const game = (m, inSeries) => {
@@ -227,7 +245,7 @@ function matchTable(ms, withDeck = false) {
       <span class="res" title="Best of 3: games won and lost"><b>${esc(s.result)}</b><small class="bo3">Bo3 · ${s.wins.me}–${s.wins.opp}</small></span></div>
       <ul class="games sub">${s.games.map((m) => game(m, true)).join("")}</ul></li>`;
   };
-  return `<ul class="games">${seriesOf(ms).map((u) => (u.series ? series(u) : game(u, false))).join("")}</ul>`;
+  return `<ul class="games">${units.map((u) => (u.series ? series(u) : game(u, false))).join("")}</ul>`;
 }
 main.addEventListener("click", (e) => {
   const tr = e.target.closest("[data-m]");
@@ -284,16 +302,17 @@ function listHtml(list, arts = listMode === "arts", artLang = {}) {
     ${ok}`;
 }
 
-const filters = { ver: "", opp: "", first: "", tag: "" };
+const filters = { deck: null, ver: "", opp: "", first: "", tag: "" }; // of the deck shown
 function deckView(id, verId) {
   const d = LIB.deck(id), versions = LIB.versions(id);
+  if (filters.deck !== id) Object.assign(filters, { deck: id, ver: "", opp: "", first: "", tag: "" });
   const cur = LIB.version(d.version), shown = (verId && LIB.version(verId)) || cur;
   const legend = CARD_BY_ID.get(d.legend), all = LIB.matches(id);
   document.title = `${d.name} · Riftbound decks`;
-  const ms = all.filter((m) => (!filters.ver || m.deckver === filters.ver) && (!filters.opp || cardIdOf(m.oppLegend) === filters.opp)
-    && (filters.first === "" || String(m.first) === filters.first) && (!filters.tag || (m.tags || []).includes(filters.tag)));
-  // a best of 3 counts once (seriesOf); going first or second is a game's
-  const matches = seriesOf(all), r = record(matches), rg = record(all), bo3 = matches.some((m) => m.series);
+  const fits = (m) => (!filters.ver || m.deckver === filters.ver) && (!filters.opp || cardIdOf(m.oppLegend) === filters.opp)
+    && (filters.first === "" || String(m.first) === filters.first) && (!filters.tag || (m.tags || []).includes(filters.tag));
+  // a best of 3 counts once (seriesOf), and is shown whole if one of its games fits; going first or second is a game's
+  const matches = seriesOf(all), ms = matches.filter((u) => (u.games || [u]).some(fits)), r = record(matches), rg = record(all), bo3 = matches.some((m) => m.series);
   const statRows = (rows, label) => rows.map((x) => `<tr><td>${label(x.key)}</td><td class="n">${recordText(x)}</td><td class="n">${pct(x.pct)}</td></tr>`).join("");
   const tags = [...new Set(all.flatMap((m) => m.tags || []))].sort();
   const opps = [...new Set(all.map((m) => cardIdOf(m.oppLegend)).filter(Boolean))];
@@ -401,7 +420,7 @@ function deckView(id, verId) {
   };
   main.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => { b.closest("details").open = false; acts[b.dataset.act](); }));
   ef.querySelector(".cancel").onclick = () => { ef.hidden = true; $("#list").hidden = false; };
-  ef.onsubmit = (e) => { e.preventDefault(); LIB.save(id, ef.list.value); route(); };
+  ef.onsubmit = async (e) => { e.preventDefault(); if (await readable(ef.list)) { LIB.save(id, ef.list.value); route(); } };
   main.querySelectorAll("[data-cmp]").forEach((b) => (b.onclick = () => compareSheet(id, b.dataset.cmp)));
   if ($("#restore")) $("#restore").onclick = () => { LIB.save(id, shown.list); location.hash = `#d/${id}`; };
 }

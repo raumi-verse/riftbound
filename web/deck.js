@@ -40,8 +40,7 @@ function deckCopies(d) {
   return { legend: withArts(d.legend ? [d.legend] : [], pool), champion: withArts(d.champion ? [d.champion] : [], pool),
     main: withArts(d.main, pool), battlefields: withArts(d.battlefields, pool), runes: withArts(d.runes, pool), side: withArts(d.side || [], side) };
 }
-// a printing's picture, or null
-// a printing's picture, in a language if it's printed in it (collection.js langImg)
+// a printing's picture or null, in a language if it's printed in it (collection.js langImg)
 const printImg = (card, printId, lang) => { const p = card?.printings.find((x) => x.id === printId); return (p && (typeof langImg === "function" ? langImg(p, lang) : p.img)) || null; };
 
 // ---------- Piltover deck codes ----------
@@ -177,7 +176,7 @@ function encodeDeckCode(d) {
 // readDeck(text): a deck code, or a list of "2 Name" / "2x Name" lines, optionally under headers
 // (Legend: Champion: MainDeck: Battlefields: Runes: Sideboard:, Piltover's text export). Without headers each card
 // goes where its type says. -> {legend, champion, main: [card…] (one entry per copy, without the chosen champion),
-// battlefields, runes, side, problems: [text…]}
+// battlefields, runes, side, problems: [text…], unread: [text…] (of those, the lines or ids that are no card here)}
 
 const HEADERS = { legend: "legend", legends: "legend", champion: "champion", "chosen champion": "champion", maindeck: "main", "main deck": "main",
   main: "main", deck: "main", battlefields: "battlefields", battlefield: "battlefields", runes: "runes", rune: "runes", "rune deck": "runes",
@@ -185,18 +184,18 @@ const HEADERS = { legend: "legend", legends: "legend", champion: "champion", "ch
 
 function readDeck(input) {
   const text = input.trim();
-  const problems = [];
+  const problems = [], unread = []; // unread: what of it is no card here, also among the problems
   const entries = []; // {card, count, section, line}
   let chosen = null;
   if (/^[A-Z2-7]{8,}=*$/i.test(text)) { // a deck code: one word of base32
     let d;
-    try { d = decodeDeckCode(text); } catch (e) { return { problems: [e.message] }; }
+    try { d = decodeDeckCode(text); } catch (e) { return { legend: null, champion: null, main: [], battlefields: [], runes: [], side: [], arts: {}, sideArts: {}, problems: [e.message], unread: [e.message] }; }
     if (d.unknownSets.length) problems.push(`unknown sets in the code (${d.unknownSets.join(", ")}): the card data may be older than the deck`);
     const add = (list, section) => {
       for (const { code, count } of list) {
         const card = cardByCode(code);
         if (card) entries.push({ card, count, section, line: code, print: printByCode(code) });
-        else problems.push(`no card with the id ${code}`);
+        else unread.push(`no card with the id ${code}`);
       }
     };
     add(d.main, null);
@@ -219,14 +218,15 @@ function readDeck(input) {
       let print = null;
       name = name.replace(/\s*\(([A-Z0-9]{2,6}-[\w*-]+)\)$|\s+#(\S+)$/i, (_, a, b) => { print = a || b; return ""; }).trim();
       const card = BY_NAME.get(name.toLowerCase()) || cardByCode(name);
-      if (!card) { problems.push(`unknown card: "${line}"`); continue; }
+      if (!card) { unread.push(`unknown card: "${line}"`); continue; }
       print = print && printByCode(print);
       entries.push({ card, count, section, line, print: print || (cardByCode(name) === card ? printByCode(name) : null) });
       if (section === "champion") chosen = card;
     }
   }
 
-  const deck = { legend: null, champion: null, main: [], battlefields: [], runes: [], side: [], arts: {}, sideArts: {}, problems };
+  problems.push(...unread);
+  const deck = { legend: null, champion: null, main: [], battlefields: [], runes: [], side: [], arts: {}, sideArts: {}, problems, unread };
   for (const { card, count, section, print } of entries) {
     if (!print || print === card.id || !card.printings.some((p) => p.id === print)) continue;
     const pool = section === "side" ? deck.sideArts : deck.arts;
