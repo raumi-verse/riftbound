@@ -134,7 +134,7 @@ function framesSheet() {
   function list() {
     $(".frames", d).innerHTML = frames().map((f) => { const n = stale(f.id).length; return `<article class="frame" data-id="${esc(f.id)}"><canvas></canvas><div class="fields"><label class="field"><span>Name</span><input name="frameName" maxlength="80" value="${esc(f.name)}"></label>
       <div class="chips">${kinds.map((t) => `<label class="chip-check"><input type="checkbox" name="types" value="${t}"${f.types?.includes(t) ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
-      <fieldset class="field"><legend>Rarities, if not for all</legend><div class="chips">${RARITY_ORDER.map((t) => `<label class="chip-check"><input type="checkbox" name="rarities" value="${esc(t)}"${f.rarities?.includes(t) ? " checked" : ""}><span>${esc(t)}</span></label>`).join("")}</div></fieldset><p class="note told"></p>
+      <fieldset class="field"><legend>Rarities, if not for all</legend><div class="chips">${RARITY_ORDER.map((t) => `<label class="chip-check" title="${esc(t)}"><input type="checkbox" name="rarities" value="${esc(t)}"${f.rarities?.includes(t) ? " checked" : ""}><span>${gem(t)}</span></label>`).join("")}</div></fieldset><p class="note told"></p>
       <div class="row">${n ? `<button type="button" class="btn filled again">Draw ${n === 1 ? "its card" : `its ${n} cards`} again</button>` : ""}<label class="btn tonal file-btn"><input type="file" accept=".svg,image/svg+xml">New version</label><button type="button" class="btn text danger-text del">Take out</button></div></div></article>`; }).join("");
     for (const f of frames()) (async () => {
       const at = $(`[data-id="${CSS.escape(f.id)}"]`, d), type = f.types?.[0] || "Unit";
@@ -211,6 +211,8 @@ function draw() {
   }).join("");
 }
 
+// a rarity by its symbol; promo cards have none
+const gem = (r) => ICONS.rarity(r) || esc(r);
 const nameKey = (s) => s.trim().replace(/\s+/g, " ").toLowerCase();
 const official = new Set(CARDS.filter((c) => !c.custom).map((c) => nameKey(c.name)));
 
@@ -250,12 +252,14 @@ function edit(id, from = null) {
       <fieldset class="field"><legend>Makes these tokens (✦ on the table)</legend><div class="chips">${tokens.map(([k, n]) => check("makes", k, v.makes?.includes(k), esc(n))).join("")}</div></fieldset>
       <div class="field"><span>Tags</span>${tagInput("tags", v.tags || [], [])}</div>
       <label class="field"><span>Flavour text</span><textarea name="flavour" rows="2" maxlength="500">${esc(v.flavour || "")}</textarea></label>
-      <label class="field"><span>Rarity</span><select name="rarity">${RARITY_ORDER.map((r) => `<option${r === (v.rarity || "Common") ? " selected" : ""}>${esc(r)}</option>`).join("")}</select></label>
+      <fieldset class="field gems"><legend>Rarity: <span class="gem-said"></span></legend><div class="chips">${RARITY_ORDER.map((r) => `<label class="chip-check" title="${esc(r)}"><input type="radio" name="rarity" value="${esc(r)}"${r === (v.rarity || "Common") ? " checked" : ""}><span>${gem(r)}</span></label>`).join("")}</div></fieldset>
       <label class="field"><span>Artist</span><input name="artist" maxlength="80" autocomplete="off" value="${esc(v.artist || "")}"></label>
     </div></form>
     <p class="err" role="alert"></p>
     <div class="row end sticky">${was ? `<button type="button" class="btn text danger-text del">Take out</button><span class="grow"></span>` : ""}<button type="button" class="btn filled save">Save</button></div>` });
   const f = $("form", d), err = (t) => { $(".err", d).textContent = t || ""; };
+  const gemSaid = () => { $(".gem-said", f).textContent = f.rarity.value; };
+  gemSaid();
   let img = from?.img || null, dirty = !!from, saved = false; // img: the finished picture given now; the saved one stays unless one is
   let keeps = !!was && !was.drawn && !img, old = null; // keeps the saved finished picture; old: the saved picture, loaded
   // what it's drawn from: {frame (read), id (of the frame), art, front: {img, at, file, or blob until it's saved}}
@@ -361,6 +365,7 @@ function edit(id, from = null) {
       return show();
     }
     dirty = true;
+    if (e.target.name === "rarity") gemSaid();
     if (e.target.name === "type") kinds(true); else if (e.target.name === "rarity") framed(true); else if (e.target.name === "supertype") fields();
     if (e.target.name === "makes") byHand.add(e.target.value);
     if (e.target.name === "text") for (const b of boxes) if (!byHand.has(b.value)) b.checked = said(label(b));
