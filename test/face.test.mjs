@@ -67,3 +67,15 @@ test("grains: the same every time, none before the edge and all after it", () =>
   assert.equal(Math.round(G("edge(0)") * 10) / 10, 0.5);
   assert.ok(G("edge(-4)") > 0.2 && G("edge(-4)") < 0.35 && G("edge(3)") > 0.6 && G("edge(3)") < 0.8, "as measured on a Legacy card");
 });
+
+test("the set line has the card's own code and number, or the frame's code and its number here", () => {
+  const line = (sample, v, n = "7") => G("setLine")(sample, v, n);
+  assert.equal(line("CUS • 001 • EN", {}), "CUS • 007 • EN");
+  assert.equal(line(undefined, {}), "CUS • 007");
+  assert.equal(line("CUS • 001 • EN", { code: "RUM", no: "10/18" }), "RUM • 10/18 • EN");
+  assert.equal(line("LGC • 214/239 • EN", { code: "RUM", no: "10/18" }), "RUM • 10/18 • EN");
+  assert.equal(line("LGC • 214/239 • EN", { no: "3" }), "LGC • 3 • EN");
+  assert.equal(line("CUS • 001 • EN", { code: "RUM" }), "RUM • 007 • EN");
+  assert.equal(line("001", { code: "RUM" }), "RUM • 007");
+  assert.equal(line("CUS • 001 • EN", { code: "S2", no: "$&1" }), "S2 • $&1 • EN", "taken as typed");
+});

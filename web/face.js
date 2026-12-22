@@ -13,7 +13,8 @@
 //                the tags in slanted boxes, on epic cards in a line with diamonds; "tagline boxes" and "tagline diamonds" are
 //                always so, and a line named line in it ends with the text. Its first box begins at the shape named box, the text at the sample's; layers above cover it.
 //                text-flipped: the text once more, upside down (battlefields). type-icon: the type's symbol.
-//                set: the sample with the card's number for its first digits ("CUS • 001"). artist: the sample with the
+//                set: the sample ("CUS • 001 • EN") with the card's own set code for its first word and its number for the first
+//                digits; a card without them has the frame's code and its number here. artist: the sample with the
 //                artist for the word "Artist"; a layer named brush in it stays in front of the text
 //   domain       drawn in one colour or greys, it takes the domain's; with two domains one fades into the other. domain 1 and
 //                domain 2: each its own
@@ -612,6 +613,12 @@ function frontAt(look) {
   return { x: (frame.W - w) / 2, y: (frame.H - h) / 2, w, h };
 }
 
+// the line with the set: code and no as the card has them ("RUM", "10/18"), else the sample's code and the number n
+function setLine(sample, { code, no }, n) {
+  const own = no ? /\d+(\s*\/\s*\d+)?/ : /\d+/, line = /\d/.test(sample || "") ? sample : "CUS • 001", word = /\p{L}{2,}/u;
+  const said = line.replace(own, (m) => (no ? "\u0001" : n.padStart(m.length, "0"))), all = !code ? said : word.test(said) ? said.replace(word, () => code) : `${code} • ${said}`;
+  return all.replace("\u0001", () => no);
+}
 // The card v as a canvas. look: {frame, art: {img, at}, front: {img, at}, full: the art goes past its window,
 // scale: so many times as large}. What isn't
 // loaded yet is left out, and its promise put in wait
@@ -776,8 +783,7 @@ function paint(v, look, wait = []) {
   }
   line("name", name, down);
   if (subtitle) line("subtitle", subtitle);
-  const number = String(Number(/\d+/.exec(v.id || "")?.[0]) || 1), sample = slots.set?.sample;
-  line("set", /\d/.test(sample || "") ? sample.replace(/\d+/, (m) => number.padStart(m.length, "0")) : `CUS • ${number.padStart(3, "0")}`);
+  line("set", setLine(slots.set?.sample, v, String(Number(/\d+/.exec(v.id || "")?.[0]) || 1)));
   line("type", [v.supertype, v.type, ...(slots.tags || slots.tagline ? [] : (v.tags || []).map((t) => `· ${t}`))].filter(Boolean).join(" "));
   line("tags", (v.tags || []).join(" · "));
   line("artist", v.artist && /\bartist\b/i.test(slots.artist?.sample || "") ? slots.artist.sample.replace(/\bartist\b/i, () => v.artist) : v.artist);

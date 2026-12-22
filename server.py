@@ -386,7 +386,7 @@ def tts_cards(db, user):
 
 # What others get to see of a deck or a collection: only what is named here
 CARD_FIELDS = ("name", "type", "supertype", "champion", "domains", "energy", "might", "power", "rarity", "tags", "text", "flavour",
-               "artist", "makes", "pic", "table", "drawn")
+               "artist", "code", "no", "makes", "pic", "table", "drawn")
 MAX_LIST, MAX_NOTE, MOST_SENT = 20000, 500, 50  # characters of a list and a note, offers waiting for one user
 
 

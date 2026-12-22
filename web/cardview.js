@@ -177,7 +177,7 @@ function showCard(r, pos) {
     <div class="rulings" data-rulings="${esc(r.id)}">${rulingsHtml(r)}</div>
     ${r.custom ? "" : `<div class="rulings" data-site="${esc(r.id)}"></div>`}
     ${sameChampion(r)}
-    ${r.custom ? `<p class="tags">${ICONS.rarity(r.rarity)} ${esc([r.rarity, r.id, r.p.artist].filter(Boolean).join(" · "))} · ${r.gone ? "taken out" : `<a href="custom.html#${esc(r.id)}">Change this card</a>`}</p>` : ""}
+    ${r.custom ? `<p class="tags">${ICONS.rarity(r.rarity)} ${esc([r.rarity, r.printed, r.id, r.p.artist].filter(Boolean).join(" · "))} · ${r.gone ? "taken out" : `<a href="custom.html#${esc(r.id)}">Change this card</a>`}</p>` : ""}
     <h3 class="prints-head"${r.custom ? " hidden" : ""}>Printings <small>your copies</small><button type="button" class="btn tonal small versions-b" title="Every art in every language">Versions ›</button></h3>
     ${r.custom ? "" : keepCheck(r)}
     <div class="prints"${r.custom ? " hidden" : ""}>${r.printings.map((p) => `<div class="prw"><button class="pr" data-id="${esc(p.id + p.kind)}">${ICONS.rarity(p.rarity)} ${esc(p.set)} ${p.num ?? ""} · ${esc(p.rarity)}${p.kind ? ` · ${esc(p.kind)}` : ""}${p.lang ? ` · ${esc(LANGS[p.lang][0])}` : ""}${p.artist ? `<small>${esc(p.artist)}</small>` : ""}</button>${versionRows(p.id)}</div>`).join("")}</div>`;

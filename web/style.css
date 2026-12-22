@@ -1004,6 +1004,7 @@ dialog.sheet.own-sheet.tall { height: min(940px, 94dvh); }
 .layers dl { display: grid; gap: .2rem; margin: 0; } .layers dt { font-weight: 600; margin-top: .5rem; } .layers dd { margin: 0; color: var(--subtext); }
 .own-form[data-drop] .face canvas { outline: 3px dashed var(--accent); outline-offset: 3px; }
 .own-form .nums { display: flex; flex-wrap: wrap; gap: 1rem; }
+.own-form .set-line .field { flex: 1 1 8rem; min-width: 0; } .own-form .set-line input { width: 100%; } .own-form .set-line [name=code] { text-transform: uppercase; } .own-form .set-line [name=code]::placeholder { text-transform: none; }
 .own-form .syms { display: flex; flex-wrap: wrap; gap: .3rem; }
 .own-form .syms button { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 .4rem; border: 0; border-radius: var(--r-s); background: var(--raised2); cursor: pointer; }
 .own-form .syms .ic { height: 20px; width: auto; }

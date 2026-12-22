@@ -229,7 +229,7 @@ class Sharing(unittest.TestCase):
                  ("deckver", "v1", {"deck": "d1", "n": 1, "list": "1 Ziggs (CUS-001)", "code": "", "ids": "CUS-001 OGN-001", "side": "CUS-003", "created": "2026-12-01"}),
                  ("match", "m1", {"deck": "d1", "result": "loss", "notes": "SECRET"}),
                  ("card", "CUS-001", {"name": "Ziggs", "type": "Legend", "makes": ["CUS-002", "Buff"], "pic": "a" * 40, "replaces": "Recruit", "created": "SECRET"}),
-                 ("card", "CUS-002", {"name": "Mine", "type": "Unit", "pic": "https://spy.test/x.png"}), ("card", "CUS-003", {"name": "Side", "type": "Spell"}),
+                 ("card", "CUS-002", {"name": "Mine", "type": "Unit", "pic": "https://spy.test/x.png"}), ("card", "CUS-003", {"name": "Side", "type": "Spell", "code": "RUM", "no": "10/18"}),
                  ("card", "CUS-004", {"name": "SECRET unreleased", "type": "Spell"}))
 
     def test_a_link_to_a_deck(self):
@@ -241,6 +241,7 @@ class Sharing(unittest.TestCase):
         self.assertEqual(self.call("POST", "/shares", {"kind": "deck", "ref": "d1"}, t)[1]["id"], i)
         s, b, _ = self.call("GET", "/shared/" + i)  # without a login
         self.assertEqual((s, b["name"], b["list"], sorted(b["cards"])), (200, "Bombs", "1 Ziggs (CUS-001)", ["CUS-001", "CUS-002", "CUS-003"]))
+        self.assertEqual((b["cards"]["CUS-003"]["code"], b["cards"]["CUS-003"]["no"]), ("RUM", "10/18"))
         self.assertNotIn("SECRET", json.dumps(b))
         self.assertNotIn("by", b)
         self.assertEqual(b["cards"]["CUS-001"]["pic"], "a" * 40)

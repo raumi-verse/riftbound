@@ -288,7 +288,7 @@ function fieldValues(r, f) {
     case "type": return [r.type];
     case "super": return [r.supertype || ""];
     case "rarity": return r.prints.map((p) => p.rarity);
-    case "set": return r.prints.map((p) => p.set);
+    case "set": return [...r.prints.map((p) => p.set), ...(r.custom && r.code ? [r.code] : [])];
     case "tag": return r.tags;
     case "champion": return [r.champion || ""];
     case "text": return [r.alltext];
@@ -467,6 +467,8 @@ const FOLDED = rows(false), EXPANDED = rows(true), FOLDED_BY_ID = new Map(FOLDED
 const RUNES_TOO = new RegExp(`rune|basic|\\bid[:=]|\\bs(et)?[:=]|\\bis[:=](owned|missing|spare|foil|${Object.values(LANGS).map(([, , word]) => word).join("|")})|\\b(own|spare)p[:=<>!]`, "i");
 // your own cards only when asked for: by the search, or custom: true (the filter bar's Custom, a deck that has some)
 const CUSTOM_TOO = /\bcustom\b|\bcus\b/i;
+// or by the code of a set of your own, unless a real one has it too: set:rum
+const ownSet = (q) => [...q.matchAll(/\bs(?:et)?[:=]"?([\p{L}\d]+)/giu)].some(([, x]) => !SETS.some((s) => s.id.toLowerCase() === x.toLowerCase()) && CARDS.some((c) => c.custom && c.code?.toLowerCase() === x.toLowerCase()));
 function run(q, view = S.view, { custom = false } = {}) {
   const { toks, dirs, errors, has } = tokenize(q.trim() || S.defaultQuery);
   const tree = parse(toks);
@@ -474,7 +476,7 @@ function run(q, view = S.view, { custom = false } = {}) {
   // judged per printing; folded, a card shows its first printing that matches (r:showcase shows the showcase art)
   let all = EXPANDED;
   // tokens and runes only when asked for; runes also in a set or your collection, which count them (collection.html)
-  const mine = CUSTOM_TOO.test(q), runes = RUNES_TOO.test(q) || mine, tokens = /token|\bid[:=]/i.test(q) || mine;
+  const mine = CUSTOM_TOO.test(q) || ownSet(q), runes = RUNES_TOO.test(q) || mine, tokens = /token|\bid[:=]/i.test(q) || mine;
   all = all.filter((r) => !r.custom || (!r.gone && (custom || mine)));
   if (S.hideTokensAndRunes) all = all.filter((r) => (tokens || r.supertype !== "Token") && (runes || r.type !== "Rune"));
   let list = all.filter((r) => test(tree, r));

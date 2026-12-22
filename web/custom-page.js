@@ -12,7 +12,7 @@ const TYPE_KINDS = { Unit: ["", "Champion", "Signature", "Token"], Spell: ["", "
 // the tokens the table has pictures of (riftbound-tts, cards.json), by the names it finds them by
 const TABLE_TOKENS = ["Buff", "Empowered", "XP Tracker", "Recruit", "Gold", "Sprite", "Mech", "Bird", "Sand Soldier", "Reflection", "Tentacle", "Bomb", "Shadow Clone", "Baron Pit", "Brush"];
 // what a drawn face shows: a card saved again with the same keeps its picture, also on a device without the fonts
-const FACE = ["name", "type", "supertype", "domains", "energy", "power", "might", "tags", "text", "flavour", "artist", "rarity", "frame", "frameFile", "art", "front", "full"];
+const FACE = ["name", "type", "supertype", "domains", "energy", "power", "might", "tags", "text", "flavour", "artist", "code", "no", "rarity", "frame", "frameFile", "art", "front", "full"];
 const flat = (x) => JSON.stringify(x && typeof x === "object" && !Array.isArray(x) ? Object.entries(x).sort() : x || null);
 // b.fonts: slot -> the font it was drawn with; another one here is a reason to draw it again, one that isn't here is none
 const sameFace = (a, b, frame) => FACE.every((k) => flat(a[k]) === flat(b[k])) && Object.entries(fontsUsed(frame)).every(([k, n]) => b.fonts?.[k] === n);
@@ -207,10 +207,12 @@ function draw() {
   $("#mine").innerHTML = mine.map((r) => {
     const c = CUSTOM.card(r.id, r), img = c.printings[0].img;
     return `<div class="own-card${c.landscape ? " land" : ""}"><button type="button" class="card${c.landscape ? " land" : ""}" data-edit="${esc(r.id)}" title="Change ${esc(c.name)}">${img ? `<img loading="lazy" src="${esc(img)}" alt="${esc(c.name)}">` : `<span class="noimg">${esc(c.name)}</span>`}</button>
-      <b>${esc(c.name)}</b><small>${esc([c.supertype, c.type].filter(Boolean).join(" "))} · ${esc(r.id)}${r.replaces ? ` · instead of ${esc(r.replaces)}` : ""}</small>${c.type === "Legend" ? `<span class="more"><a href="./?build=new&legend=${esc(r.id)}">Build a deck</a></span>` : ""}</div>`;
+      <b>${esc(c.name)}</b><small>${esc([c.supertype, c.type].filter(Boolean).join(" "))} · ${esc([c.printed, r.id].filter(Boolean).join(" · "))}${r.replaces ? ` · instead of ${esc(r.replaces)}` : ""}</small>${c.type === "Legend" ? `<span class="more"><a href="./?build=new&legend=${esc(r.id)}">Build a deck</a></span>` : ""}</div>`;
   }).join("");
 }
 
+// the set code of the card made last, for the next one
+const lastCode = () => CUSTOM.all().filter((c) => !c.gone).sort((a, b) => String(b.created).localeCompare(String(a.created)))[0]?.code;
 // a rarity by its symbol; promo cards have none
 const gem = (r) => ICONS.rarity(r) || esc(r);
 const nameKey = (s) => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -254,6 +256,7 @@ function edit(id, from = null) {
       <label class="field"><span>Flavour text</span><textarea name="flavour" rows="2" maxlength="500">${esc(v.flavour || "")}</textarea></label>
       <fieldset class="field gems"><legend>Rarity: <span class="gem-said"></span></legend><div class="chips">${RARITY_ORDER.map((r) => `<label class="chip-check" title="${esc(r)}"><input type="radio" name="rarity" value="${esc(r)}"${r === (v.rarity || "Common") ? " checked" : ""}><span>${gem(r)}</span></label>`).join("")}</div></fieldset>
       <label class="field"><span>Artist</span><input name="artist" maxlength="80" autocomplete="off" value="${esc(v.artist || "")}"></label>
+      <div class="nums set-line"><label class="field"><span>Set code</span><input name="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CUS" value="${esc((was || from ? v.code : lastCode()) || "")}"></label><label class="field"><span>Number in the set</span><input name="no" maxlength="12" autocomplete="off" spellcheck="false" placeholder="${esc(String(Number((id || CUSTOM.nextId()).split("-")[1])).padStart(3, "0"))}" value="${esc(v.no || "")}"></label></div>
     </div></form>
     <p class="err" role="alert"></p>
     <div class="row end sticky">${was ? `<button type="button" class="btn text danger-text del">Take out</button><span class="grow"></span>` : ""}<button type="button" class="btn filled save">Save</button></div>` });
@@ -269,7 +272,7 @@ function edit(id, from = null) {
   const several = (name) => [...f.querySelectorAll(`[name=${name}]:checked`)].map((x) => x.value), num = (name) => Math.max(0, Math.round(Number(f[name].value) || 0));
   const values = () => {
     const type = f.type.value, supertype = f.supertype?.value || null;
-    return { name: f.name.value.trim().replace(/\s+/g, " "), type, supertype, domains: several("domains"), makes: several("makes"), text: f.text.value.replace(/\r/g, "").trim(), tags: splitTags(f.tags.value), replaces: (supertype === "Token" && f.replaces.value) || null, artist: f.artist.value.trim() || null,
+    return { name: f.name.value.trim().replace(/\s+/g, " "), type, supertype, domains: several("domains"), makes: several("makes"), text: f.text.value.replace(/\r/g, "").trim(), tags: splitTags(f.tags.value), replaces: (supertype === "Token" && f.replaces.value) || null, artist: f.artist.value.trim() || null, code: f.code.value.trim().toUpperCase() || null, no: f.no.value.trim() || null,
       champion: (type === "Legend" || ["Champion", "Signature"].includes(supertype)) && f.champion.value.trim() ? f.champion.value.trim() : null,
       energy: costs(type) ? num("energy") : 0, power: costs(type) ? num("power") : 0, might: hasMight(type) ? num("might") : 0, rarity: f.rarity.value, flavour: f.flavour.value.replace(/\r/g, "").trim() || null };
   };

@@ -148,3 +148,14 @@ test("what somebody else's card says isn't trusted", () => {
   assert.deepEqual([r.name, r.type, r.supertype, r.domains, r.energy, r.tags, r.text, r.pic], ["A card", "Unit", null, [], 99, ["ok"], "", null]);
   assert.notEqual(G("CARD_BY_ID").get("OGN-001").name, "Fake");
 });
+
+test("a set code of one's own is found, shown and taken along", () => {
+  const G = page({ ...MINE, "CUS-003": { ...MINE["CUS-003"], code: "RUM", no: "10/18" }, "CUS-002": { ...MINE["CUS-002"], code: "OGN" } });
+  assert.deepEqual(found(G, "set:rum"), ["CUS-003"]);
+  assert.deepEqual(found(G, "s:RUM t:spell"), ["CUS-003"]);
+  assert.equal(found(G, "set:ogn").some((i) => i.startsWith("CUS")), false, "a real set stays as it is");
+  assert.deepEqual(found(G, "set:ogn is:custom"), ["CUS-002"]);
+  assert.equal(G("CARDS").find((c) => c.id === "CUS-003").printed, "RUM • 10/18");
+  const { ids } = G("CUSTOM").take({ kind: "deck", list: "1 Fuse Too (CUS-001)", origin: "o/d", cards: { "CUS-001": { name: "Fuse Too", type: "Spell", code: "RUM-TOO-LONG", no: "11/18", origin: "o/1" } } }), got = plain(G("STORE").get("card", ids[0]));
+  assert.deepEqual([got.code, got.no], ["RUM-TOO-", "11/18"]);
+});
