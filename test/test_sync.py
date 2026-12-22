@@ -53,6 +53,14 @@ class Build(unittest.TestCase):
         self.assertEqual((legend["id"], legend["name"], legend["champion"], legend["supertype"]), ("UNL-002", "Jinx, Loose Cannon", "Jinx", None))
         self.assertEqual(aliases, {"UNL-002-Old": "UNL-002-Nexus"})
 
+    def test_a_code_only_another_language_has(self):
+        """Its number finds it, also where an older alias had taken the number for something else."""
+        old = {"cards": [], "aliases": {"UNL-009": "UNL-001"}}
+        _, _, aliases = sync.build(catalog({"a": card("Kog\u2019Maw, Caustic")}, [
+            printing("a", "UNL-001"), printing("a", "UNL-001", language="SC"),
+            printing("a", "UNL-009", language="SC"), printing("a", "UNL-001", "foil", ["promo"], ["lunar-new-year"], language="SC")]), old)
+        self.assertEqual(aliases, {"UNL-009": "UNL-009-zh"})
+
     def test_openrift_links(self):
         links = {}
         cards, _, _ = sync.build(catalog({"a": card("Kog’Maw, Caustic")}, [

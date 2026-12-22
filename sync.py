@@ -306,10 +306,15 @@ def build(catalog, old=None, links=None):
 
 def aliases_for(cards, old):
     """Ids the page had that are gone now -> the printing (or card) they are now: the same card by name, the printing
-    whose id starts the same way, a promo for a promo, the same set. Older aliases stay, pointed at what exists."""
+    whose id starts the same way, a promo for a promo, the same set. Older aliases stay, pointed at what exists.
+    A code only printings of another language have ("FND-196") is the first of those ("FND-196-zh"), whatever it was."""
     new = {p["id"]: (c, p) for c in cards for p in c["printings"]}
     by_name = {c["name"]: c for c in cards}
     out = {}
+    for pid, (_, p) in new.items():
+        code = pid.removesuffix(f"-{p['lang']}") if p.get("lang") else pid
+        if code not in new and re.fullmatch(r"[A-Z0-9]+-[A-Z]*\d+[a-z*]?", code):
+            out.setdefault(code, pid)
     for oc in old.get("cards", []):
         c = by_name.get(oc["name"])
         for op in [*oc["printings"], {"id": oc["id"], "set": None, "promo": False}]:
