@@ -1005,3 +1005,5 @@ dialog.sheet.dice.landed { box-shadow: 0 20px 60px #000a, 0 0 0 2px color-mix(in
 
 /* a reminder in a card's text */
 :is(.tx, .shown, .own-shown p) .rem { font-style: italic; color: var(--subtext); }
+.own-form .fonts summary { cursor: pointer; padding: .4rem 0; color: var(--subtext); }
+.own-form .fonts[open] { display: grid; gap: .6rem; }

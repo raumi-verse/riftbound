@@ -180,7 +180,8 @@ to the deck's current version. A game played elsewhere can be logged by hand. Wh
 
 ## Custom cards
 Cards and tokens of your own, on the **Custom cards** page (Cards → ⋯). A card is its picture (chosen, dropped or pasted: the
-whole face) and its values; without a picture a plain face is drawn from the values, enough for a token. You have to be logged
+whole face) and its values; without a picture a plain face is drawn from the values, enough for a token, in fonts installed on your
+computer if you name them (they stay there, only the picture is kept). You have to be logged
 in: the sync server keeps the pictures, and **anybody with a picture's address can see it**, as everybody at a table loads it.
 
 - They're yours only, and a search leaves them out: `is:custom` finds them, **★ Custom** in the filters mixes them in.
