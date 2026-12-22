@@ -15,6 +15,9 @@ const CARD_BY_ID = new Map(CARDS.map((c) => [c.id, c]));
 const cardOf = (id) => (id && (CARD_BY_ID.get(id) || PRINTS.get(String(id).toUpperCase())?.card)) || null;
 const cardIdOf = (id) => cardOf(id)?.id ?? id ?? null;
 
+// the language a deck shows a card in: the one picked for it there, else the one you have the printing in
+const deckLang = (deck, cardId, print = cardId) => deck?.artLang?.[cardId] || showLang(print || cardId);
+
 const LIB = {
   decks: () => STORE.all("deck").map(({ id, data }) => ({ id, ...data })),
   deck: (id) => { const d = STORE.get("deck", id); return d && { id, ...d }; },

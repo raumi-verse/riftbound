@@ -41,18 +41,20 @@ function deckTile(d) {
 
 // ---------- what changed between versions ----------
 
+// a card's picture as the deck shows it: that printing, in the deck's language for the card
+const deckImg = (deck, c, print) => printImg(c, print || c.id, deckLang(deck, c.id, print)) || cardImg(c);
 const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "");
 const artOnly = (x) => !x.delta && Object.keys(x.to).length;
 // the changes as small chips: +2 Name, −1 Name, ◧ Name for another art; at most `max`, then "and n more"
-function diffChips(diff, max = Infinity) {
-  const chip = (x) => `<span class="dchip ${x.delta > 0 ? "add" : x.delta < 0 ? "rem" : "art"}" data-img="${esc(printImg(x.card, Object.keys(x.to)[0] || Object.keys(x.from)[0]) || cardImg(x.card) || "")}">${x.delta ? `<b>${signed(x.delta)}</b>` : `<b>◧</b>`}${esc(x.card.name)}${x.section === "side" ? " <small>side</small>" : ""}</span>`;
+function diffChips(deck, diff, max = Infinity) {
+  const chip = (x) => `<span class="dchip ${x.delta > 0 ? "add" : x.delta < 0 ? "rem" : "art"}" data-img="${esc(deckImg(deck, x.card, Object.keys(x.to)[0] || Object.keys(x.from)[0]) || "")}">${x.delta ? `<b>${signed(x.delta)}</b>` : `<b>◧</b>`}${esc(x.card.name)}${x.section === "side" ? " <small>side</small>" : ""}</span>`;
   return diff.slice(0, max).map(chip).join("") + (diff.length > max ? `<small>and ${diff.length - max} more</small>` : "");
 }
 const printsText = (o) => Object.entries(o).map(([p, n]) => `${n > 1 ? `${n}× ` : ""}${p}`).join(", ");
 // version b against version a (by default the one before it), as a list or as pictures
 let cmpMode = (() => { try { return localStorage.getItem("rb-diff-view") || "arts"; } catch { return "arts"; } })();
 function compareSheet(deckId, bId, aId) {
-  const versions = LIB.versions(deckId), bi = versions.findIndex((v) => v.id === bId);
+  const deck = LIB.deck(deckId), versions = LIB.versions(deckId), bi = versions.findIndex((v) => v.id === bId);
   aId ||= versions[bi - 1]?.id;
   const opts = (sel) => versions.map((v) => `<option value="${esc(v.id)}"${v.id === sel ? " selected" : ""}>v${v.n} · ${day(v.created)}</option>`).join("");
   const d = sheet({ title: "Compare versions", cls: "wide tall", html: `<form class="row cmp-pick"><select name="a" aria-label="From">${opts(aId)}</select><span>→</span><select name="b" aria-label="To">${opts(bId)}</select><span class="grow"></span>${seg("", "mode", [["list", "List"], ["arts", "Cards"]], cmpMode)}</form><div class="cmp"></div>` });
@@ -67,13 +69,13 @@ function compareSheet(deckId, bId, aId) {
     const art = (x) => {
       const p = Object.keys(x.to)[0] || Object.keys(x.from)[0], cls = x.delta > 0 ? "add" : x.delta < 0 ? "rem" : "art";
       return `<a class="art-item cmp-${cls}${x.card.landscape ? " land" : ""}" href="./#${encodeURIComponent(`id=${x.card.id}`)}" title="${esc(`${x.card.name}: ${x.before} → ${x.after}${Object.keys(x.from).length ? `\nwas ${printsText(x.from)}` : ""}${Object.keys(x.to).length ? `\nnow ${printsText(x.to)}` : ""}`)}">
-        ${cardPic(x.card, { img: printImg(x.card, p) || cardImg(x.card) })}<span class="n">${x.delta ? signed(x.delta) : "◧"}</span><span class="was">${x.before}→${x.after}</span></a>`;
+        ${cardPic(x.card, { img: deckImg(deck, x.card, p) })}<span class="n">${x.delta ? signed(x.delta) : "◧"}</span><span class="was">${x.before}→${x.after}</span></a>`;
     };
     // the printings only where an art changed, not for copies of the card's own printing coming or going
     const arts = (x) => [...Object.keys(x.from), ...Object.keys(x.to)].some((p) => p !== x.card.id);
     const row = (x) => `<li class="cmp-${x.delta > 0 ? "add" : x.delta < 0 ? "rem" : "art"}${x.after ? "" : " gone"}"><b class="d">${x.delta ? signed(x.delta) : "◧"}</b>
       ${x.card.energy != null && !["Legend", "Battlefield", "Rune"].includes(x.card.type) ? `<img class="ic" src="icons/${x.card.energy}.svg" alt="${x.card.energy}">` : `<span class="ic"></span>`}<span class="pw">${powerIcons(x.card)}</span>
-      <a href="./#${encodeURIComponent(`id=${x.card.id}`)}" data-img="${esc(printImg(x.card, Object.keys(x.to)[0]) || cardImg(x.card) || "")}">${esc(x.card.name)}</a>${x.section === "side" ? " <small>side</small>" : ""}
+      <a href="./#${encodeURIComponent(`id=${x.card.id}`)}" data-img="${esc(deckImg(deck, x.card, Object.keys(x.to)[0]) || "")}">${esc(x.card.name)}</a>${x.section === "side" ? " <small>side</small>" : ""}
       <small class="was">${x.before} → ${x.after}${arts(x) ? ` · ${[Object.keys(x.from).length ? `was ${printsText(x.from)}` : "", Object.keys(x.to).length ? `now ${printsText(x.to)}` : ""].filter(Boolean).join(", ")}` : ""}</small></li>`;
     $(".cmp", d).innerHTML = !diff.length ? `<p class="empty">The same list.</p>` : head + (cmpMode === "arts" ? `<div class="cmp-cols">` : "") + groups.map(([t, l]) => cmpMode === "arts"
       ? `<div class="dsec wide"><h3>${t} <small>${t === "Other art" ? l.length : sum(l)}</small></h3><div class="deck-arts">${l.map(art).join("")}</div></div>`
@@ -259,7 +261,7 @@ main.addEventListener("click", (e) => {
 const TYPE_ORDER_DECK = ["Unit", "Spell", "Gear"];
 // the list as text (in columns) or as the cards' pictures, each with its count
 let listMode = (() => { try { return localStorage.getItem("rb-deck-view") || "list"; } catch { return "list"; } })();
-function listHtml(list, arts = listMode === "arts", artLang = {}) {
+function listHtml(list, deck, arts = listMode === "arts") {
   const d = readDeck(list);
   // "have" only once there is a collection; against the copies of the whole deck (chosen champion and sideboard included)
   const tracking = STORE.all("coll").length > 0, need = new Map();
@@ -275,11 +277,11 @@ function listHtml(list, arts = listMode === "arts", artLang = {}) {
   const row = ([c, n, p]) => {
     const have = c.printings.reduce((s, p) => s + COLL.n(p.id), 0), want = need.get(c.id) || n;
     return `<li><span class="n">${n}</span>${c.energy != null && !["Legend", "Battlefield", "Rune"].includes(c.type) ? `<img class="ic" src="icons/${c.energy}.svg" alt="${c.energy}">` : `<span class="ic"></span>`}<span class="pw">${powerIcons(c)}</span>
-      <a href="./#${encodeURIComponent(`id=${c.id}`)}" data-img="${esc(printImg(c, p, artLang?.[c.id]) || cardImg(c) || "")}">${esc(c.name)}</a>${p !== c.id ? ` <small class="prt">${esc(p)}</small>` : ""}${domainIcons(c)}${banned(c)}${c.errata ? ` <button type="button" class="errata-b" data-card="${esc(c.id)}" title="Errata: ${esc(c.errata)}">errata</button>` : ""}${rulingsOf(c.id).length ? ` <button type="button" class="errata-b ruled" data-card="${esc(c.id)}" title="Your rulings">§ ${rulingsOf(c.id).length}</button>` : ""}${tracking && have < want ? ` <small class="miss" title="the deck needs ${want}, you have ${have}">have ${have}</small>` : ""}</li>`;
+      <a href="./#${encodeURIComponent(`id=${c.id}`)}" data-img="${esc(deckImg(deck, c, p) || "")}">${esc(c.name)}</a>${p !== c.id ? ` <small class="prt">${esc(p)}</small>` : ""}${domainIcons(c)}${banned(c)}${c.errata ? ` <button type="button" class="errata-b" data-card="${esc(c.id)}" title="Errata: ${esc(c.errata)}">errata</button>` : ""}${rulingsOf(c.id).length ? ` <button type="button" class="errata-b ruled" data-card="${esc(c.id)}" title="Your rulings">§ ${rulingsOf(c.id).length}</button>` : ""}${tracking && have < want ? ` <small class="miss" title="the deck needs ${want}, you have ${have}">have ${have}</small>` : ""}</li>`;
   };
   const art = ([c, n, p]) => {
     const have = c.printings.reduce((s, p) => s + COLL.n(p.id), 0), want = need.get(c.id) || n;
-    return `<a class="art-item${c.landscape ? " land" : ""}" href="./#${encodeURIComponent(`id=${c.id}`)}" title="${esc(`${c.name}${p !== c.id ? ` · ${p}` : ""}`)}">${cardPic(c, { img: printImg(c, p, artLang?.[c.id]) || cardImg(c) })}<span class="n">${n}</span>${c.banned ? `<span class="miss">banned</span>` : ""}${tracking && have < want ? `<span class="miss" title="you have ${have}">have ${have}</span>` : ""}</a>`;
+    return `<a class="art-item${c.landscape ? " land" : ""}" href="./#${encodeURIComponent(`id=${c.id}`)}" title="${esc(`${c.name}${p !== c.id ? ` · ${p}` : ""}`)}">${cardPic(c, { img: deckImg(deck, c, p) })}<span class="n">${n}</span>${c.banned ? `<span class="miss">banned</span>` : ""}${tracking && have < want ? `<span class="miss" title="you have ${have}">have ${have}</span>` : ""}</a>`;
   };
   const k = deckCopies(d);
   const sec = (title, cards) => {
@@ -351,7 +353,7 @@ function deckView(id, verId) {
           <form id="view-form">${seg("", "view", [["list", "List"], ["arts", "Cards"]], listMode)}</form></h2>
         <form id="edit-form" hidden><textarea name="list" rows="14" class="mono" spellcheck="false">${esc(cur?.list || "")}</textarea>
           <div class="row"><button type="button" class="btn text cancel">Cancel</button><button class="btn filled">Save as new version</button></div></form>
-        <div id="list" class="${listMode}">${shown ? listHtml(shown.list, undefined, d.artLang) : ""}</div>
+        <div id="list" class="${listMode}">${shown ? listHtml(shown.list, d) : ""}</div>
     </section>
     <div class="cols3">
       <section>
@@ -364,7 +366,7 @@ function deckView(id, verId) {
           const prev = arr[i + 1], diff = prev ? diffDecks(prev.list, v.list) : [], vr = record(matches.filter((m) => m.deckver === v.id));
           return `<li class="${v.id === shown?.id ? "on" : ""}"><div class="vhead"><a href="#d/${esc(id)}/${esc(v.id)}">v${v.n}</a> <small>${day(v.created)}${vr.n ? ` · ${recordText(vr)} ${pct(vr.pct)}` : ""}</small>
             ${prev ? `<button type="button" class="btn text small" data-cmp="${esc(v.id)}" title="v${v.n} against v${prev.n}, as a list or as pictures">Compare</button>` : ""}</div>
-            <div class="diff">${prev ? diffChips(diff, 8) || "<small>same list</small>" : "<small>first version</small>"}</div></li>`;
+            <div class="diff">${prev ? diffChips(d, diff, 8) || "<small>same list</small>" : "<small>first version</small>"}</div></li>`;
         }).join("")}</ol>
       </section>
       <section>
@@ -391,7 +393,7 @@ function deckView(id, verId) {
     listMode = e.target.value;
     try { localStorage.setItem("rb-deck-view", listMode); } catch { /* */ }
     $("#list").className = listMode;
-    $("#list").innerHTML = shown ? listHtml(shown.list, undefined, LIB.deck(id)?.artLang) : "";
+    $("#list").innerHTML = shown ? listHtml(shown.list, LIB.deck(id)) : "";
   };
   $("#name").onchange = (e) => LIB.setDeck(id, { name: e.target.value.trim() || d.name });
   let t;
@@ -443,7 +445,7 @@ function coverSheet(id) {
   const own = [...new Set([CARD_BY_ID.get(deck.legend), r?.champion, ...(r?.main || []), ...(r?.battlefields || [])].filter(Boolean))];
   const d = sheet({ title: "Cover", cls: "wide tall", html: `<input type="search" class="find" placeholder="Any card" aria-label="Find a card" autocomplete="off" spellcheck="false"><div class="cover-grid"></div>
     <div class="row end sticky"><button type="button" class="btn text legend"${deck.cover ? "" : " disabled"}>The legend</button></div>` });
-  const tile = (c, p) => `<button type="button" data-p="${esc(p.id)}" aria-pressed="${deck.cover === p.id}" title="${esc(`${c.name} · ${p.id}`)}">${cardPic(c, { img: p.img })}</button>`;
+  const tile = (c, p) => `<button type="button" data-p="${esc(p.id)}" aria-pressed="${deck.cover === p.id}" title="${esc(`${c.name} · ${p.id}`)}">${cardPic(c, { img: langImg(p, deckLang(deck, c.id, p.id)) })}</button>`;
   const draw = () => {
     const words = $(".find", d).value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const cards = words.length ? CARDS.filter((c) => c.supertype !== "Token" && words.every((w) => c.name.toLowerCase().includes(w))).slice(0, 40) : own;

@@ -94,15 +94,18 @@ collection) puts − count + on every tile, for the printing it shows, with the 
 hover a card and press `+` or `−`. Otherwise tiles show a badge on cards you have, the card dialog counts per printing
 and version, and the search knows your collection:
 `own>=3` (copies in any printing), `own:0`, `ownp>=1 is:alt` (the alt arts you have), `is:owned`, `is:missing`, `sort:-own`;
-and of the [spares](#collection): `spare>=1` (copies beyond a printing's playset, put aside or not), `aside>=1` (put aside),
+and of the [spares](#collection): `spare>=1` (copies beyond a printing's playset, put aside or not; `sparep` of this printing alone), `aside>=1` (put aside),
 `is:spare`, `is:playset` (a full playset of some printing; `-is:playset` what's short), `is:keep` (keeps every copy), `sort:-spare`.
 The filter bar has the usual ones: cards you have, don't have, short of a playset or with spares, and sorting by copies or spares.
 The CSV export has `own`, a column per version, `spare` and `aside`. Each printing is counted per language (English, Chinese, Traditional Chinese, French, Korean) and foil:
-the language and ✦ Foil next to **± Counts** say which one the tiles' + means (and the scan's, where it can't tell), the card dialog has the `languages` of `web/settings.js` (`is:foil`, `is:chinese`, `is:traditional`, `is:french`, `is:korean`).
+the language and ✦ Foil next to **± Counts** say which one the tiles' + means (and the scan's, where it can't tell), the card dialog has the `languages` of `web/settings.js` (`is:foil`, `is:english`, `is:chinese`, `is:traditional`, `is:french`, `is:korean`).
+`lang:zh` finds what is printed in a language, `lang:zh -is:chinese` what you don't have in it. A set counts the printings in your `languages`,
+and how many of them you have in each. A card is shown in the language you have it in, without copies in the one you add as; in the card dialog a tap
+on a version shows it and makes + add it, for that card alone.
 **Versions ›** in the card dialog shows every art of the card in each language it's printed in, with that language's picture,
-foil or not, and − count + for exactly that version; a tap on a picture shows it. Tiles show the language you add as
-where the printing has it, else the one you own it in (a Chinese copy shows Chinese). The same sheet chooses a deck's arts
-in the builder (its language is the deck's, not in the list or code) and corrects a scanned card. **Add cards**:
+foil or not, and − count + for exactly that version; a tap on a picture shows it. The same sheet chooses a deck's arts
+in the builder and corrects a scanned card. A deck shows each card in the language its tile had when it was added, or the one
+picked on that sheet (the deck's alone, not in the list or code), else the one you have it in. **Add cards**:
 
 - **Scan**: on a phone, hold cards into the frame one after another. The art is compared with every printing's (`web/art.js`,
   made by `art.py`), in any language and with glare left out; only when that leaves a doubt is the collector line
@@ -117,10 +120,11 @@ in the builder (its language is the deck's, not in the list or code) and correct
   Text recognition is [Tesseract.js](https://github.com/naptha/tesseract.js), loaded the first time it's needed and kept offline.
   Nothing learns from use, but a scan you correct (printing, language, taken off, or typed after it found nothing) is kept with its
   picture in this browser, under **Corrections**, to download and tune the scan with. `scanDebug: true` in `web/settings.js` shows what each frame gave.
-- **Quick entry**: `ogn 42`, `OGN-042a x2`, `3x sfd 7`, `sfd r01 -1`, then a number alone for the same set; `zh`, `fr`, `ko` and `foil` at the end for those.
+- **Quick entry**: `ogn 42`, `OGN-042a x2`, `3x sfd 7`, `sfd r01 -1`, then a number alone for the same set; `zh`, `tc`, `fr`, `ko` and `foil` at the end for those.
+  A card only another language has is found by its number alone (`fnd 196`).
 - **Paste a list**: quick entries, printing ids, `3 Name` lines, a CSV with an `id` and an `own`/`count` column (this page's
   export) or Piltover Archive's collection export (`Variant Number`, `Quantity`, `Foil`, `Language`), or OpenRift's
-  (`Card ID`, `Finish`, `Promo`, `Quantity`: scan there, export, drop the file here; it has no language, so English), or a deck code; add to
+  (`Card ID`, `Finish`, `Promo`, `Language`, `Quantity`: scan there, export, drop the file here), or a deck code; rows in a language this page doesn't have are left out and said; add to
   what you have or replace the counts, with a preview and undo. **Open a file** there, or drop a file anywhere on the page.
 
 **Spares**: the box holds a playset of each printing (`playset` in `web/settings.js`: 3, legends and battlefields 1, runes 12), the best

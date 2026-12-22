@@ -95,8 +95,8 @@ const DRAFT = {
     if (!Object.keys(mine).length) delete arts[id];
     return { ...d, [key]: arts };
   },
-  // the language of a card's pictures in the deck; English takes it off
-  setLang: (d, cardId, lang) => { const { [cardId]: _, ...rest } = d.artLang || {}; return { ...d, artLang: lang && lang !== "en" ? { ...rest, [cardId]: lang } : rest }; },
+  // the language of a card's pictures in the deck
+  setLang: (d, cardId, lang) => ({ ...d, artLang: { ...(d.artLang || {}), [cardId]: lang } }),
   // the printings worth choosing between: the card's own, then one of each other picture
   artPrints(card) {
     const own = card.printings.find((p) => p.id === card.id) || card.printings[0], seen = new Set([own?.img]);

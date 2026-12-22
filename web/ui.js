@@ -24,7 +24,7 @@ function deckCover(deck) {
   const id = (deck?.cover || own) && String(deck.cover || own).toUpperCase();
   const hit = id && (typeof PRINTS !== "undefined" ? PRINTS.get(id) : CARDS.flatMap((c) => c.printings.map((p) => ({ card: c, p }))).find((x) => x.p.id.toUpperCase() === id));
   const card = hit?.card || (deck?.legend && CARDS.find((c) => c.id === deck.legend)) || null;
-  const lang = card && deck?.artLang?.[card.id], p = hit?.p || card?.printings.find((x) => x.id === card.id);
+  const p = hit?.p || card?.printings.find((x) => x.id === card.id), lang = p && typeof deckLang === "function" && deckLang(deck, card.id, p.id);
   return { card, img: (lang && typeof langImg === "function" && p ? langImg(p, lang) : hit?.p.img) || cardImg(card) };
 }
 // small badges: a card's errata and ban, as on tiles, lists and the card dialog

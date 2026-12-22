@@ -203,3 +203,12 @@ test("what can't be read as a deck says so and isn't half a deck", () => {
   assert.ok(r.problems.includes(r.unread[0]));
   assert.deepEqual(plain(readDeck(base).unread), []);
 });
+
+test("a deck shows a card in the language picked for it, else the one you have it in", () => {
+  const deckLang = G("deckLang");
+  assert.equal(deckLang({}, "OGN-012"), "en");
+  COLL.add("OGN-012", 1, "zh");
+  assert.equal(deckLang({}, "OGN-012"), "zh");
+  assert.equal(deckLang({ artLang: { "OGN-012": "en" } }, "OGN-012"), "en"); // English picked stays English
+  COLL.set("OGN-012", 0);
+});

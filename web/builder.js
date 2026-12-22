@@ -10,7 +10,8 @@ const BUILD = (() => {
   if (id === "new") {
     const l = CARD_BY_ID.get(params.get("legend"));
     id = l?.type === "Legend" ? `new-${STORE.uid()}` : null;
-    if (id) DRAFT.put(id, DRAFT.fresh(l.id));
+    // its legend and runes in the language the tiles show them in
+    if (id) DRAFT.put(id, [l.id, ...Object.keys(DRAFT.fresh(l.id).cards)].reduce((d, c) => DRAFT.setLang(d, c, showLang(c, langOf(addAs))), DRAFT.fresh(l.id)));
   } else if (id && !DRAFT.get(id) && LIB.deck(id)) DRAFT.put(id, DRAFT.ofDeck(id));
   if (id && !DRAFT.get(id)) id = null;
   if (id && !DRAFT.get(id).side) DRAFT.put(id, DRAFT.withSide(DRAFT.get(id)));
@@ -36,10 +37,12 @@ if (BUILD.on) {
   };
   const ART_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M4 17l5-4 3 2.5 4-4.5 5 5"/></svg>`;
   const artOn = (d, c, z) => !!d && !!(c.type === "Legend" ? d.legendArt : DRAFT.altN(d, c.id, z));
-  // the button to a card's other pictures, with how many there are: on tiles and in the card dialog
+  // a card with more than one picture to choose: other arts, or another of your languages
+  const pickable = (c) => DRAFT.artPrints(c).length > 1 || cardLangs(c).filter((l) => myLangs().includes(l)).length > 1;
+  // the button to a card's other pictures, with how many arts there are: on tiles that have some, and in the card dialog
   BUILD.art = (r, fixed) => {
     const c = CARD_BY_ID.get(r.id), k = c ? DRAFT.artPrints(c).length : 0;
-    return k > 1 ? `<span role="button" tabindex="0" class="artt${artOn(draft(), c, zoneOf(c, fixed)) ? " on" : ""}" data-arts="${esc(c.id)}"${fixed ? ` data-dz="${fixed}"` : ""} title="Choose the art">${ART_ICON}${k}</span>` : "";
+    return k > 1 || (fixed && c && pickable(c)) ? `<span role="button" tabindex="0" class="artt${artOn(draft(), c, zoneOf(c, fixed)) ? " on" : ""}" data-arts="${esc(c.id)}"${fixed ? ` data-dz="${fixed}"` : ""} title="Choose the art">${ART_ICON}${k > 1 ? k : ""}</span>` : "";
   };
 
   const why = (d, c, z) => z === "side" && DRAFT.sideN(d) >= SIDE_MAX ? `${SIDE_MAX} cards in a sideboard` : DRAFT.n(d, c.id, "side") ? "3 of a card, main deck and sideboard together" : c.type === "Rune" ? "12 runes" : c.type === "Battlefield" ? (DRAFT.n(d, c.id) ? "One of each battlefield" : "3 battlefields") : "3 of a card";
@@ -52,41 +55,47 @@ if (BUILD.on) {
     next = DRAFT.add(next, c, delta, z);
     if (next === d || DRAFT.n(next, c.id, z) === DRAFT.n(d, c.id, z)) { if (delta > 0) toast(why(d, c, z)); return; }
     if (alt && delta > 0) next = DRAFT.moveArt(next, c.id, print, 1, z);
+    // a card new to the deck comes in the language its tile shows
+    if (delta > 0 && !DRAFT.n(d, c.id) && !DRAFT.n(d, c.id, "side")) next = DRAFT.setLang(next, c.id, showLang(print || c.id, langOf(addAs)));
     DRAFT.put(BUILD.id, next);
   }
-  // which printing each copy is: − n + on each picture (the legend is one of them), in the language the deck shows it in
+  // Which printing each copy is: − n + on each picture (the legend is one of them). The deck shows a card in one
+  // language: another one's pictures can be looked at, and tapping one (or its +) changes the deck to it.
   function artSheet(cardId, fixed) {
     const c = CARD_BY_ID.get(cardId), d0 = draft();
     if (!c || !d0) return;
     const z = zoneOf(c, fixed);
     const legend = c.type === "Legend", prints = DRAFT.artPrints(c);
-    const n = (d, p) => (legend ? +((d.legendArt || c.id) === p.id) : DRAFT.artN(d, c.id, p.id, z));
+    const lang0 = (d) => deckLang(d, c.id, legend ? d.legendArt : Object.keys(d[ZONES[z][1]]?.[c.id] || {})[0]);
+    const n = (d, p, lang) => (!p.lang && lang !== lang0(d) ? 0 : legend ? +((d.legendArt || c.id) === p.id) : DRAFT.artN(d, c.id, p.id, z));
     const { dialog: s } = versionSheet(c, {
-      title: z === "side" ? `${c.name} · sideboard` : c.name, lang: d0.artLang?.[c.id] || "en", only: prints,
-      on: (p) => { const d = draft(); return !!d && n(d, p) > 0; },
-      ctl: (p) => {
-        const d = draft(), k = d ? n(d, p) : 0;
+      title: z === "side" ? `${c.name} · sideboard` : c.name, lang: lang0(d0), only: prints,
+      on: (p, lang) => { const d = draft(); return !!d && n(d, p, lang) > 0; },
+      ctl: (p, lang) => {
+        const d = draft(), k = d ? n(d, p, lang) : 0;
         return legend || p.id === c.id ? `<b class="n">${legend ? (k ? "✓" : "") : k}</b>`
           : `<span class="own"><span role="button" data-pd="-1" data-pp="${esc(p.id)}">−</span><b>${k}</b><span role="button" data-pd="1" data-pp="${esc(p.id)}">+</span></span>`;
       },
-      onLang: (lang) => { const d = draft(); if (d) DRAFT.put(BUILD.id, DRAFT.setLang(d, c.id, lang)); },
-      onClick: (e, redraw) => {
-        const b = e.target.closest("[data-pp], [data-pick]"), d = draft();
-        if (!d) return s.close();
+      onClick: (e, redraw, lang) => {
+        const b = e.target.closest("[data-pp], [data-pick]"), d0 = draft();
+        if (!d0) return s.close();
         if (!b) return;
-        const p = b.dataset.pp || b.dataset.pick;
+        const p = b.dataset.pp || b.dataset.pick, less = b.dataset.pd === "-1";
+        if (less && !n(d0, prints.find((x) => x.id === p), lang)) return;
+        const d = less ? d0 : DRAFT.setLang(d0, c.id, lang);
         if (legend) DRAFT.put(BUILD.id, { ...d, legendArt: p === c.id ? null : p });
+        else if (!b.dataset.pd && lang !== lang0(d0) && DRAFT.artN(d, c.id, p, z)) DRAFT.put(BUILD.id, d); // the same art in another language
         else if (p !== c.id) {
           // the picture: all copies (that the card's own printing still has) into it; − and +: one
           // with none to move, one more copy, if the rules let it in
           let next = d;
-          if (b.dataset.pd !== "-1" && !DRAFT.artN(d, c.id, c.id, z)) {
+          if (!less && !DRAFT.artN(d, c.id, c.id, z)) {
             next = DRAFT.add(d, c, 1, z);
-            if (next === d) return toast(why(d, c, z));
+            if (next === d) { DRAFT.put(BUILD.id, d); redraw(); return toast(why(d, c, z)); }
           }
           const delta = b.dataset.pd ? Number(b.dataset.pd) : DRAFT.artN(next, c.id, c.id, z);
           for (let i = 0; i < Math.abs(delta); i++) next = DRAFT.moveArt(next, c.id, p, Math.sign(delta), z);
-          if (next !== d) DRAFT.put(BUILD.id, next);
+          DRAFT.put(BUILD.id, next);
         } else { // the card's own printing: every copy back to it
           const key = ZONES[z][1];
           DRAFT.put(BUILD.id, { ...d, [key]: Object.fromEntries(Object.entries(d[key] || {}).filter(([k]) => k !== c.id)) });
@@ -96,8 +105,8 @@ if (BUILD.on) {
     });
   }
   // the picture of a card in the deck: its first other printing, if it has copies in one
-  const imgIn = (d, c, z = "main") => printImg(c, (c.type === "Legend" ? d.legendArt : Object.keys(d[ZONES[z][1]]?.[c.id] || {})[0]) || c.id, d.artLang?.[c.id]) || cardImg(c);
-  const artB = (d, c, z = "main") => DRAFT.artPrints(c).length > 1
+  const imgIn = (d, c, z = "main") => { const p = (c.type === "Legend" ? d.legendArt : Object.keys(d[ZONES[z][1]]?.[c.id] || {})[0]) || c.id; return printImg(c, p, deckLang(d, c.id, p)) || cardImg(c); };
+  const artB = (d, c, z = "main") => pickable(c)
     ? `<button type="button" class="artb${artOn(d, c, z) ? " on" : ""}" data-arts="${esc(c.id)}" data-dz="${z}" title="Choose the art" aria-label="Choose the art">${ART_ICON}</button>` : "";
   document.addEventListener("click", (e) => {
     const art = e.target.closest(".artt");
@@ -153,7 +162,7 @@ if (BUILD.on) {
     const sp = panel.querySelector(".bbody")?.scrollTop || 0;
     panel.innerHTML = `${head}<div class="bbody">
       ${isNew ? `<input class="bname" value="${esc(d.name)}" placeholder="${esc(legend?.champion || "Name")}" aria-label="Deck name" autocomplete="off">` : ""}
-      ${legend && DRAFT.artPrints(legend).length > 1 ? `<div class="blegend"><span>${esc(legend.name)}</span>${artB(d, legend)}</div>` : ""}
+      ${legend && pickable(legend) ? `<div class="blegend"><span>${esc(legend.name)}</span>${artB(d, legend)}</div>` : ""}
       <div class="bchips">${chip("main", k.main, 40, "min")}${chip("signatures", k.signatures, 3, "max")}${chip("battlefields", k.battlefields, 3, "is")}${miss ? `<span class="bchip over" title="Copies you don't have"><b>${miss}</b> missing</span>` : ""}</div>
       <div class="curve" aria-label="Energy curve">${curve.map((n, e) => `<span><i style="height:${(100 * n) / top}%"></i><small>${n || ""}</small><b>${e === 7 ? "7+" : e}</b></span>`).join("")}</div>
       <div class="bruns">${DRAFT.runes(d).map(([r, n]) => `<span class="brun" data-img="${esc(imgIn(d, r) || "")}">${domainIcons(r)}<span class="own"><span role="button" data-shift="${esc(DRAFT.runes(d).find(([o]) => o.id !== r.id)?.[0].id || "")}" title="One less">−</span><b>${n}</b><span role="button" data-shift="${esc(r.id)}" title="One more">+</span></span>${artB(d, r)}</span>`).join("")}${chip("runes", k.runes, 12, "is")}</div>

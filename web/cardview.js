@@ -9,8 +9,7 @@ let onStep = () => {}; // ‹ › and ←/→ in the card dialog; the page sets 
 const qlink = (q, text) => `<a href="${SEARCH}#${encodeURIComponent(q)}">${esc(text)}</a>`;
 const quote = (s) => /\s/.test(s) ? `"${s}"` : s;
 
-// a tile's picture: in the language you add as if it's printed in it, else the one you have it in (a Chinese copy
-// shows Chinese); a printing only one language has is always in that one
+// a tile's picture, in the language you have it in or else the one you add as (showLang)
 function imgSrc(r) { return sized(langImg(r.p, showLang(r.p.id, langOf(addAs))) || r.printings.find((p) => p.img)?.img); }
 // − n + for one printing; the buttons are spans because they sit inside the card's button
 // which version − and + count, and scanning: one choice for both pages, remembered in the browser
@@ -18,24 +17,17 @@ let addAs = (() => { try { return localStorage.getItem("rb-add-as") || ""; } cat
 if (!(addAs in VERSIONS)) addAs = "";
 const versNote = (id) => Object.keys(VERSIONS).filter((k) => k && COLL.v(id, k)).map((k) => `${COLL.v(id, k)} ${VER_SHORT[k]}`).join(" · ");
 // the languages to offer: settings' and the one chosen now
-const myLangs = () => [...(S.languages || ["en", "zh"]), langOf(addAs)];
-// every version of a printing on its own, in the card dialog
-// every version of a printing as a pill with its count (the ones you have, and your languages as the printing exists);
-// the chosen one's pill is lit and − n + counts it. Tapping a pill chooses it, as the language and ✦ pills do.
-const versionRows = (id) => `<div class="vpills" data-id="${esc(id)}"></div>`;
+const myLangs = () => [...new Set([...MY_LANGS, langOf(addAs)])];
+// Every version of a printing in the card dialog, as a pill with its count (the ones you have, and your languages as the
+// printing exists). One is lit (data-as): − n + counts it and the dialog's picture is in its language. That's this card's
+// alone; the pills by ± Counts choose what the tiles add. It opens on the language the tile shows.
+const versionRows = (id) => `<div class="vpills" data-id="${esc(id)}" data-as="${autoVer(id, verOf(showLang(id, langOf(addAs)), isFoil(addAs)))}"></div>`;
 function fillVersions(el) {
-  const id = el.dataset.id, as = autoVer(id, addAs);
+  const { id, as } = el.dataset;
   const vers = Object.keys(VERSIONS).filter((k) => k === as || COLL.v(id, k) || (myLangs().includes(langOf(k)) && k === autoVer(id, k)));
   el.innerHTML = `${vers.map((k) => `<button type="button" class="vpill${k === as ? " on" : ""}${COLL.v(id, k) ? "" : " zero"}" data-setas="${k}" title="${VERSIONS[k]}">${VER_SHORT[k]}<b>${COLL.v(id, k)}</b></button>`).join("")}
     <span class="own" data-own="${esc(id)}" data-ver="${as}"><span role="button" data-d="-1" title="One less ${esc(VERSIONS[as])}">−</span><b>${COLL.v(id, as)}</b><span role="button" data-d="1" title="One more ${esc(VERSIONS[as])}">+</span></span>`;
 }
-document.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-setas]");
-  if (!b) return;
-  addAs = b.dataset.setas;
-  try { localStorage.setItem("rb-add-as", addAs); } catch { /* */ }
-  showAs();
-});
 const ownCtl = (id) => {
   const n = COLL.n(id);
   return `<span class="own${n ? "" : " none"}" data-own="${esc(id)}"><span role="button" tabindex="-1" data-d="-1" title="One less">−</span><b>${n}</b><span class="vers">${versNote(id)}</span><span role="button" tabindex="-1" data-d="1" title="One more (hover and press +)">+</span></span>`;
@@ -63,8 +55,10 @@ const asForm = (cls = "", label = "Language + adds") => `<form class="as ${cls}"
 for (const f of document.querySelectorAll("form.as[data-label]")) f.innerHTML = asPills(f.dataset.label);
 function showAs() {
   for (const f of document.querySelectorAll("form.as")) { f.lang.value = langOf(addAs); f.foil.checked = isFoil(addAs); }
-  document.querySelectorAll(".vpills").forEach(fillVersions);
-  // the tiles in the language now chosen
+  tilePics();
+}
+// the tiles in the language to show now: another one is chosen for adding, or the copies changed
+function tilePics() {
   document.querySelectorAll(".card[data-id] > img").forEach((img) => {
     const p = PRINTS.get(img.parentElement.dataset.id.toUpperCase())?.p, src = p && langImg(p, showLang(p.id, langOf(addAs)));
     if (src && img.getAttribute("src") !== sized(src)) img.src = sized(src);
@@ -156,10 +150,14 @@ const keepCheck = (card) => `<label class="chip-check keep"><input type="checkbo
 const ROLE_SHORT = ["Legend", "Champion", "Signature"];
 function showCard(r, pos) {
   const d = $("#detail");
-  let shown = null, shownLang = null;
-  const show = (p, lang = showLang(p.id, langOf(addAs))) => {
-    shown = p; shownLang = lang;
-    const src = langImg(p, lang), img = src ? `<img src="${esc(src)}" alt="">` : "";
+  let shown = null;
+  const rowOf = (p) => [...d.querySelectorAll(".vpills")].find((el) => el.dataset.id === p.id);
+  // a printing's picture, in the version lit in its row; ver: light that one
+  const show = (p, ver) => {
+    shown = p;
+    const row = rowOf(p);
+    if (ver != null) { row.dataset.as = ver; fillVersions(row); }
+    const src = langImg(p, langOf(row.dataset.as)), img = src ? `<img src="${esc(src)}" alt="">` : "";
     d.querySelector(".big").innerHTML = img && r.landscape ? `<span class="rot">${img}</span>` : img;
     d.querySelectorAll(".pr").forEach((b) => b.classList.toggle("on", b.dataset.id === p.id + p.kind));
   };
@@ -183,7 +181,14 @@ function showCard(r, pos) {
     <div class="prints">${r.printings.map((p) => `<div class="prw"><button class="pr" data-id="${esc(p.id + p.kind)}">${ICONS.rarity(p.rarity)} ${esc(p.set)} ${p.num ?? ""} · ${esc(p.rarity)}${p.kind ? ` · ${esc(p.kind)}` : ""}${p.lang ? ` · ${esc(LANGS[p.lang][0])}` : ""}${p.artist ? `<small>${esc(p.artist)}</small>` : ""}</button>${versionRows(p.id)}</div>`).join("")}</div>`;
   d.querySelectorAll(".vpills").forEach(fillVersions);
   d.querySelectorAll(".pr").forEach((b, i) => (b.onclick = () => show(r.printings[i])));
-  d.querySelector(".versions-b").onclick = () => versionSheet(PRINTS.get(r.id.toUpperCase()).card, { chosen: shown?.id, lang: shownLang, pick: ({ p, lang }) => show(p, lang) });
+  d.querySelector(".prints").onclick = (e) => {
+    const b = e.target.closest("[data-setas]"), p = b && r.printings.find((x) => x.id === b.closest(".vpills").dataset.id);
+    if (p) { show(p, b.dataset.setas); rowOf(p).querySelector(".vpill.on")?.focus(); }
+  };
+  d.querySelector(".versions-b").onclick = () => {
+    const { as } = rowOf(shown).dataset;
+    versionSheet(PRINTS.get(r.id.toUpperCase()).card, { chosen: shown.id, lang: langOf(as), foil: isFoil(as), pick: ({ p, ver }) => show(p, ver) });
+  };
   d.querySelectorAll(".same button").forEach((b) => (b.onclick = () => showCard(FOLDED.find((c) => c.id === b.dataset.id), "")));
   d.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => onStep(Number(b.dataset.step))));
   d.querySelector(".close").onclick = () => d.close();
@@ -227,6 +232,7 @@ document.addEventListener("click", (e) => {
 }, true);
 STORE.on((kinds) => {
   if (!kinds.has("coll")) return;
+  tilePics();
   document.querySelectorAll(".vpills").forEach(fillVersions);
   document.querySelectorAll("[data-own]").forEach((el) => {
     const { own: id, ver } = el.dataset, n = ver === undefined ? COLL.n(id) : COLL.v(id, ver);

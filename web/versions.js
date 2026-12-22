@@ -5,11 +5,10 @@
 //
 //   versionSheet(card, {lang, foil, chosen, title, pick, ctl, onClick, counts}) -> {dialog, redraw}
 //     lang, foil: what it opens on (else the version chosen for adding); chosen: the printing id to mark
-//     pick({id, p, lang, ver}): a tap on a picture, then the sheet closes; without it the tap chooses the version
-//       to add as (addAs)
+//     pick({id, p, lang, ver}): a tap on a picture, then the sheet closes
 //     ctl(p, lang, ver): html of each tile's own count instead of your copies (the builder: the deck's copies);
-//     onClick(e, redraw): clicks in the grid that aren't a pick; counts: false for no count at all
-//     only: the printings to offer (else all); on(p): whether a tile is lit (else the chosen one); onLang(lang)
+//     onClick(e, redraw, lang): clicks in the grid, instead of pick; counts: false for no count at all
+//     only: the printings to offer (else all); on(p, lang): whether a tile is lit (else the chosen one)
 
 // the same picture's printings next to each other: by the collector code their ids start with
 const artKey = (p) => (p.id.match(/^[A-Z0-9]+-[A-Z]*\d+[a-z*]?/i) || [p.id])[0].toUpperCase();
@@ -18,15 +17,13 @@ function versionOrder(card) {
   card.printings.forEach((p, i) => { const k = artKey(p); if (!first.has(k)) first.set(k, i); });
   return card.printings.map((p, i) => [p, i]).sort(([a, i], [b, j]) => first.get(artKey(a)) - first.get(artKey(b)) || i - j).map(([p]) => p);
 }
+// a printing in a language: printed in it, or you have copies counted in it all the same
+const inLang = (p, lang) => langsOf(p).includes(lang) || langCopies(p.id, lang) > 0;
 // the languages the card is printed in, yours first
-function cardLangs(card) {
-  const has = new Set(card.printings.flatMap(langsOf));
-  return [...new Set([...myLangs(), ...Object.keys(LANGS)])].filter((l) => has.has(l));
-}
+const cardLangs = (card) => [...new Set([...myLangs(), ...ALL_LANGS])].filter((l) => card.printings.some((p) => inLang(p, l)));
 // what makes a printing worth its own tile, in short
 const printBadges = (p) => [p.alt ? (p.rarity === "Showcase" ? "Showcase" : "Alt art") : "", p.overnumbered ? "Overnumbered" : "", p.signature ? "Signed" : "",
   p.promo ? p.kind.split(" · ").filter((k) => !/^(Alt Art|Overnumbered|Signed)$/.test(k)).join(" · ") || "Promo" : ""].filter(Boolean);
-const versionCopies = (id, lang) => Object.keys(VERSIONS).filter((k) => langOf(k) === lang).reduce((n, k) => n + COLL.v(id, k), 0);
 
 function versionSheet(card, opts = {}) {
   let lang = opts.lang || langOf(addAs), foil = opts.foil ?? isFoil(addAs), mine = false;
@@ -42,13 +39,14 @@ function versionSheet(card, opts = {}) {
     <div class="ver-grid"></div>` });
   const grid = $(".ver-grid", d);
   const draw = () => {
+    const at = document.activeElement, back = d.contains(at) && (at.dataset.pick ? `[data-pick="${CSS.escape(at.dataset.pick)}"]` : at.dataset.lang ? `[data-lang="${at.dataset.lang}"]` : "");
     $(".ver-langs", d).innerHTML = langs.map((l, i) => {
-      const n = card.printings.reduce((s, p) => s + versionCopies(p.id, l), 0);
+      const n = card.printings.reduce((s, p) => s + langCopies(p.id, l), 0);
       return `<button type="button" role="radio" class="pill-btn" data-lang="${l}" aria-checked="${l === lang}" title="${esc(LANGS[l][0])} (${i + 1})">${esc(LANGS[l][1])}${n ? ` <small>${n}</small>` : ""}</button>`;
     }).join("");
     $(".ver-foil", d).setAttribute("aria-pressed", foil);
     $(".ver-mine", d)?.setAttribute("aria-pressed", mine);
-    const shown = versionOrder(card).filter((p) => (!opts.only || opts.only.includes(p)) && langsOf(p).includes(lang) && (!mine || versionCopies(p.id, lang)));
+    const shown = versionOrder(card).filter((p) => (!opts.only || opts.only.includes(p)) && inLang(p, lang) && (!mine || langCopies(p.id, lang)));
     let last = null;
     grid.innerHTML = shown.map((p) => {
       const ver = autoVer(p.id, verOf(lang, foil)), img = langImg(p, lang), badges = printBadges(p), k = artKey(p);
@@ -56,13 +54,14 @@ function versionSheet(card, opts = {}) {
       const fin = p.foil === "only" ? "foil only" : p.foil === "no" ? "no foil" : "";
       const own = !counts ? "" : opts.ctl ? opts.ctl(p, lang, ver)
         : `<span class="own${COLL.v(p.id, ver) ? "" : " none"}" data-own="${esc(p.id)}" data-ver="${ver}"><span role="button" data-d="-1" title="One less ${esc(VERSIONS[ver])}">−</span><b>${COLL.v(p.id, ver)}</b><span role="button" data-d="1" title="One more ${esc(VERSIONS[ver])}">+</span></span>`;
-      return `<div class="ver-tile${(opts.on ? opts.on(p) : p.id === opts.chosen) ? " on" : ""}${head ? " first" : ""}${card.landscape ? " land" : ""}">
+      return `<div class="ver-tile${(opts.on ? opts.on(p, lang) : p.id === opts.chosen) ? " on" : ""}${head ? " first" : ""}${card.landscape ? " land" : ""}">
         <button type="button" class="ver-pic" data-pick="${esc(p.id)}" title="${esc(`${p.id} · ${VERSIONS[ver]}`)}">${img ? `<img src="${esc(sized(img))}" alt="" loading="lazy">` : `<span class="noimg">${esc(p.id)}</span>`}${img === p.img && lang !== (p.lang || "en") ? `<span class="ver-en" title="No picture in ${esc(LANGS[lang][0])} yet">EN pic</span>` : ""}</button>
         <span class="ver-cap"><b>${esc(p.set)} ${p.num ?? ""}</b> ${ICONS.rarity(p.rarity)}${fin ? ` <small class="fin">${fin}</small>` : ""}${badges.map((b) => `<small class="chip">${esc(b)}</small>`).join("")}</span>
         ${own}</div>`;
     }).join("") || `<p class="empty">${mine ? `None in ${esc(LANGS[lang][0])} yet.` : "No printing in this language."}</p>`;
+    if (back) $(back, d)?.focus({ preventScroll: true }); // the redraw took what had the focus
   };
-  const setLang = (l) => { if (langs.includes(l)) { lang = l; opts.onLang?.(l); draw(); $(`[data-lang="${l}"]`, d)?.focus(); } };
+  const setLang = (l) => { if (langs.includes(l)) { lang = l; draw(); $(`[data-lang="${l}"]`, d)?.focus(); } };
   d.addEventListener("click", (e) => {
     const l = e.target.closest("[data-lang]");
     if (l) return setLang(l.dataset.lang);
@@ -72,15 +71,8 @@ function versionSheet(card, opts = {}) {
     if (b && !e.target.closest("[data-d], [data-pd], [data-dd]")) {
       const p = PRINTS.get(b.dataset.pick.toUpperCase())?.p, ver = autoVer(p.id, verOf(lang, foil));
       if (opts.pick) { d.close(); opts.pick({ id: p.id, p, lang, ver }); return; }
-      if (!opts.onClick) { // choose what − and + count, here and on the page
-        addAs = verOf(lang, foil);
-        try { localStorage.setItem("rb-add-as", addAs); } catch { /* */ }
-        showAs?.();
-        toast(`Adding as ${VERSIONS[addAs]}`);
-        return;
-      }
     }
-    opts.onClick?.(e, draw);
+    opts.onClick?.(e, draw, lang);
   });
   // arrows between the pictures, 1–5 a language, f foil
   d.addEventListener("keydown", (e) => {
