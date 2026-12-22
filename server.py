@@ -22,9 +22,15 @@ here, or by the first passkey login of someone the OpenID provider (Pocket ID) l
     POST /sync    {since, changes:[{kind, id, data, updated, deleted}]}  -> {changes, cursor, more}
     GET  /tokens  POST /tokens {label}  DELETE /tokens/<id>              tokens for the Tabletop Simulator table
     GET  /tts/decks                                -> [{n, id, name, legend, status, version}]  pinned first, no archived
-    GET  /tts/deck/<n | id | name>                 -> {id, name, legend, version, code, ids, list}
+    GET  /tts/deck/<n | id | name>                 -> {id, name, legend, version, code, ids, list, custom?, cards?}
+    GET  /tts/cards                                -> [the user's own cards, as in custom]
     POST /tts/match {id, deck?, result, me, opp, log, …}  a game from the table (sent again: the same game)
     GET  /health
+
+Pictures of the user's own cards (the page's custom.html). Anyone with the address can see one, as everybody at the
+table loads it; the address is made from the picture itself, so it can't be guessed:
+    POST /pics {data: base64 of a JPEG}            -> {id}
+    GET  /pics/<id>.jpg                            the picture, without a login
 
 OpenRift (openrift.app) keeps the collection and the decks; the user's API key for it stays here, sealed:
     GET  /openrift                                 -> {key: bool, scopes?, added?, synced?}
@@ -61,6 +67,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
+MAX_PIC, MOST_PICS = 1 << 20, 2000  # bytes of a picture, pictures of a user
+PIC_WEEK = 7 * 86400e3  # a picture no card uses goes after this long (its card may still be on its way here)
 MAX_BODY = 8 << 20  # a full sync of years of matches stays far below this
 PAGE = 2000  # records per /sync answer; the page asks again while "more"
 KIND = re.compile(r"^[a-z]{1,16}$")
@@ -81,6 +89,8 @@ create table if not exists openrift (user integer primary key references users(i
     key text not null, scopes text not null, created integer not null, since text, synced integer not null default 0);
 create table if not exists openrift_copies (user integer not null references users(id) on delete cascade,
     id text not null, printing text not null, plain integer not null, primary key (user, id));
+create table if not exists pics (id text not null, user integer not null references users(id) on delete cascade,
+    data blob not null, created integer not null, primary key (id, user));
 """
 
 
@@ -286,8 +296,68 @@ def tts_deck(db, user, key):
     v = live(db, user, "deckver").get(deck.get("version"))
     if not v:
         raise HTTPError(404, f"{deck.get('name')} has no list")
-    return {"id": hit["id"], "name": deck.get("name", ""), "legend": deck.get("legend"), "version": deck.get("version"),
-            "n": v.get("n"), "code": v.get("code", ""), "ids": v.get("ids", ""), "list": v.get("list", "")}
+    out = {"id": hit["id"], "name": deck.get("name", ""), "legend": deck.get("legend"), "version": deck.get("version"),
+           "n": v.get("n"), "code": v.get("code", ""), "ids": v.get("ids", ""), "list": v.get("list", "")}
+    cards = live(db, user, "card")
+    if not cards:
+        return out
+    main, side = v.get("ids", "").split(), v.get("side", "").split()
+    mine = {i for i in main + side if i in cards}
+    # the user's tokens too: any card may make one
+    send = mine | {i for i, c in cards.items() if c.get("supertype") == "Token" and not c.get("gone")}
+    send |= {t for i in mine for t in cards[i].get("makes") or [] if t in cards}
+    out["custom"] = [tts_card(user, i, cards[i], cards) for i in sorted(send)]
+    if mine:  # no deck code can hold those: the deck card by card
+        at = lambda i: tts_slug(user, i) if i in cards else i  # noqa: E731
+        out["ids"] = " ".join(at(i) for i in main)
+        out["legend"] = at(out["legend"]) if out["legend"] else None
+        out["cards"] = {"main": [at(i) for i in main], "side": [at(i) for i in side], "champion": at(v["champ"]) if v.get("champ") else None}
+    return out
+
+
+# A card of the user's own as the table's cards.json has cards (riftbound-tts, build.py: its notes() says what each is for)
+RARITY = {"Common": 1, "Uncommon": 2, "Rare": 3, "Epic": 4, "Showcase": 5}
+DOMAINS = ["Fury", "Calm", "Mind", "Body", "Chaos", "Order"]
+EQUIP = re.compile(r"\[(Equip|Quick-Draw)\]|attach (this|me) to", re.I)
+
+
+def tts_slug(user, i):
+    """Its name at the table, where several players' cards meet."""
+    return f"U{user}-{i}"
+
+
+def tts_text(t):
+    t = re.sub(r":rb_energy_(\d+):", r"[\1]", t or "")
+    t = t.replace(":rb_might:", "[Might]").replace(":rb_exhaust:", "[Tap]").replace(":rb_rune_rainbow:", "[Rune]")
+    return re.sub(r":rb_rune_(\w+):", lambda m: f"[{m[1].capitalize()}]", t)
+
+
+def tts_card(user, i, c, cards):
+    kind, sup, name = c.get("type") or "Unit", c.get("supertype"), c.get("name") or i
+    typ = ("battlefield" if kind == "Battlefield" else "token" if sup == "Token" else "legend" if kind == "Legend"
+           else "champion" if sup == "Champion" and kind == "Unit" else f"signature {kind.lower()}" if sup == "Signature" else kind.lower())
+    n = {"slug": tts_slug(user, i), "type": typ, "rarity": RARITY.get(c.get("rarity"), 1), "isSignature": sup == "Signature", "set": "Custom",
+         "color_identity": ",".join(d.lower() for d in DOMAINS if d in (c.get("domains") or [])) or "grey"}
+    if kind == "Unit":
+        n["might"] = str(c.get("might") or 0)
+    if kind == "Gear":
+        n["energy"] = str(c.get("energy") or 0)
+        if c.get("might") or EQUIP.search(c.get("text") or ""):
+            n["might_delta"] = str(c.get("might") or 0)
+    if typ in ("legend", "champion"):
+        n["signature_key"] = c.get("champion") or name.split(", ")[0]
+    makes = [tts_slug(user, t) if t in cards else t for t in c.get("makes") or [] if isinstance(t, str) and t != i]
+    if makes:
+        n["spawn"] = ";".join(makes)
+    pic = c.get("table") or c.get("pic") or ""
+    instead = c.get("replaces") if sup == "Token" and not c.get("gone") and isinstance(c.get("replaces"), str) else None
+    return {"slug": n["slug"], "name": name, "description": tts_text(c.get("text")), "notes": n, **({"replaces": instead} if instead else {}),
+            "image": pic if pic.startswith("https://") else f"/pics/{pic}.jpg" if pic else None}
+
+
+def tts_cards(db, user):
+    cards = live(db, user, "card")
+    return [tts_card(user, i, c, cards) for i, c in sorted(cards.items()) if not c.get("gone")]
 
 
 def tts_match(db, user, b):
@@ -656,6 +726,11 @@ class Redirect(Exception):
     pass
 
 
+class Picture:
+    def __init__(self, data):
+        self.data = data
+
+
 def clean_change(ch, now):
     if not isinstance(ch, dict) or not isinstance(ch.get("kind"), str) or not KIND.match(ch["kind"]):
         raise HTTPError(400, "bad change: kind")
@@ -690,6 +765,9 @@ class App:
         self.route("DELETE", r"/tokens/(\d+)", self.drop_token, {"app"})
         self.route("GET", r"/tts/decks", lambda req, tok: tts_decks(self.db, tok["user"]), {"tts", "app"})
         self.route("GET", r"/tts/deck/(.+)", lambda req, tok, key: tts_deck(self.db, tok["user"], key), {"tts", "app"})
+        self.route("GET", r"/tts/cards", lambda req, tok: tts_cards(self.db, tok["user"]), {"tts", "app"})
+        self.route("POST", r"/pics", self.add_pic, {"app"})
+        self.route("GET", r"/pics/([0-9a-f]{40})\.jpg", self.pic, None)
         self.route("POST", r"/tts/match", lambda req, tok: tts_match(self.db, tok["user"], req.json()), {"tts", "app"})
         o = lambda: self.openrift or self.no_openrift()  # noqa: E731
         self.route("GET", r"/openrift", lambda req, tok: o().status(tok["user"]), {"app"})
@@ -820,6 +898,33 @@ class App:
         now = now_ms()
         return self.db.sync(tok["user"], since, [clean_change(c, now) for c in changes])
 
+    def add_pic(self, req, tok):
+        try:
+            data = base64.b64decode(req.json().get("data") or "", validate=True)
+        except (ValueError, TypeError):
+            raise HTTPError(400, "data: a JPEG in base64")
+        if not data.startswith(b"\xff\xd8\xff"):
+            raise HTTPError(400, "not a JPEG")
+        if len(data) > MAX_PIC:
+            raise HTTPError(413, "the picture is too large")
+        user, i = tok["user"], hashlib.sha256(data).hexdigest()[:40]
+        with self.db.write() as c:
+            # those no card uses any more
+            used = {c2.get(k) for c2 in live(self.db, user, "card").values() for k in ("pic", "table")}
+            old = c.execute("select id from pics where user = ? and created < ?", (user, now_ms() - PIC_WEEK)).fetchall()
+            c.executemany("delete from pics where user = ? and id = ?", [(user, r["id"]) for r in old if r["id"] not in used])
+            if c.execute("select count(*) n from pics where user = ?", (user,)).fetchone()["n"] >= MOST_PICS:
+                raise HTTPError(400, "too many pictures")
+            c.execute("insert into pics (id, user, data, created) values (?, ?, ?, ?) on conflict (id, user) do update set created = excluded.created",
+                      (i, user, data, now_ms()))
+        return {"id": i}
+
+    def pic(self, req, tok, i):
+        row = self.db.one("select data from pics where id = ? limit 1", i)
+        if not row:
+            raise HTTPError(404, "no such picture")
+        return Picture(row["data"])
+
     def tokens(self, req, tok):
         rows = self.db.all("select id, scope, label, created, used from tokens where user = ? order by created",
                            tok["user"])
@@ -903,9 +1008,23 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def reply_picture(self, data):
+        self.send_response(200)
+        self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "public, max-age=31536000, immutable")  # another picture has another address
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(data)
+
     def run(self, method):
         try:
-            self.reply(200, self.app.handle(self, method))
+            r = self.app.handle(self, method)
+            if isinstance(r, Picture):
+                self.reply_picture(r.data)
+            else:
+                self.reply(200, r)
         except Redirect as e:
             self.send_response(303)
             self.send_header("Location", str(e))

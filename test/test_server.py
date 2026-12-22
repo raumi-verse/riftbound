@@ -207,6 +207,85 @@ class Server(unittest.TestCase):
             self.assertIn("Authorization", r.headers["Access-Control-Allow-Headers"])
 
 
+JPEG = b"\xff\xd8\xff\xe0" + b"a card" * 50
+
+
+class OwnCards(unittest.TestCase):
+    """Cards made on custom.html: their pictures, and how the table gets them."""
+    setUp, tearDown, call, login, sync = Server.setUp, Server.tearDown, Server.call, Server.login, Server.sync
+
+    def pic(self, token, data=JPEG):
+        return self.call("POST", "/pics", {"data": base64.b64encode(data).decode()}, token)
+
+    def put(self, token, *recs):
+        self.sync(token, 0, [{"kind": k, "id": i, "data": d, "updated": server.now_ms(), "deleted": False} for k, i, d in recs])
+
+    def user(self, name):
+        return self.srv.RequestHandlerClass.app.db.one("select id from users where name = ?", name)["id"]
+
+    def test_pictures(self):
+        t = self.login()
+        self.assertEqual(self.call("POST", "/pics", {"data": "x"})[0], 401)
+        s, b, _ = self.pic(t)
+        self.assertEqual(s, 200, b)
+        with urllib.request.urlopen(f"{self.url}/pics/{b['id']}.jpg?format=1") as r:  # as the table asks: no login
+            self.assertEqual((r.read(), r.headers["Content-Type"]), (JPEG, "image/jpeg"))
+            self.assertIn("immutable", r.headers["Cache-Control"])
+        self.assertEqual(self.pic(t)[1], b)  # the same one again
+        self.assertEqual(self.pic(t, b"<svg onload=x>")[0], 400)
+        self.assertEqual(self.pic(t, JPEG + b"0" * server.MAX_PIC)[0], 413)
+        self.assertEqual(self.call("GET", "/pics/" + "0" * 40 + ".jpg")[0], 404)
+
+    def test_pictures_no_card_uses_go(self):
+        t, db = self.login(), self.srv.RequestHandlerClass.app.db
+        kept, gone = self.pic(t, JPEG + b"1")[1]["id"], self.pic(t, JPEG + b"2")[1]["id"]
+        self.put(t, ("card", "CUS-001", {"name": "A", "type": "Unit", "pic": kept}))
+        with db.write() as c:
+            c.execute("update pics set created = 0")
+        new = self.pic(t, JPEG + b"3")[1]["id"]
+        self.assertEqual({r["id"] for r in db.all("select id from pics")}, {kept, new})
+        self.assertNotIn(gone, {kept, new})
+
+    def test_a_card_for_the_table(self):
+        c = server.tts_card(7, "CUS-001", {
+            "name": "Ziggs, Loud", "type": "Unit", "supertype": "Champion", "champion": "Ziggs", "domains": ["Chaos", "Fury"], "energy": 3, "might": 4,
+            "text": "When I conquer, play a 1 :rb_might: Mine unit token. :rb_exhaust:, :rb_energy_1::rb_rune_chaos:: Go.", "makes": ["CUS-002", "Buff"], "pic": "ab"}, {"CUS-002": {}})
+        self.assertEqual(c["slug"], "U7-CUS-001")
+        self.assertEqual(c["description"], "When I conquer, play a 1 [Might] Mine unit token. [Tap], [1][Chaos]: Go.")
+        self.assertEqual(c["image"], "/pics/ab.jpg")
+        self.assertEqual(c["notes"], {"slug": "U7-CUS-001", "type": "champion", "rarity": 1, "isSignature": False, "set": "Custom", "color_identity": "fury,chaos",
+                                      "might": "4", "signature_key": "Ziggs", "spawn": "U7-CUS-002;Buff"})
+        kinds = lambda **d: server.tts_card(7, "CUS-001", {"name": "X", **d}, {})["notes"]  # noqa: E731
+        self.assertEqual(kinds(type="Unit", supertype="Token", might=1)["type"], "token")
+        self.assertEqual(kinds(type="Spell", supertype="Signature")["type"], "signature spell")
+        self.assertEqual(kinds(type="Legend", name="Ziggs, Bomber")["signature_key"], "Ziggs")
+        instead = lambda **d: server.tts_card(7, "CUS-001", {"name": "X", "type": "Unit", "replaces": "Recruit", **d}, {}).get("replaces")  # noqa: E731
+        self.assertEqual([instead(supertype="Token"), instead(), instead(supertype="Token", gone=True)], ["Recruit", None, None])
+        gear = kinds(type="Gear", energy=2, might=1, text="[Equip]")
+        self.assertEqual((gear["energy"], gear["might_delta"], gear["color_identity"]), ("2", "1", "grey"))
+        self.assertNotIn("might_delta", kinds(type="Gear", energy=2))
+
+    def test_decks_with_them(self):
+        t = self.login()
+        self.assertEqual(self.call("GET", "/tts/cards", token=t)[1], [])
+        self.put(t, ("deck", "d1", {"name": "Plain", "version": "v1", "legend": "OGN-251"}), ("deckver", "v1", {"deck": "d1", "n": 1, "code": "ABC", "ids": "OGN-251 OGN-001"}),
+                 ("deck", "d2", {"name": "Mine", "version": "v2", "legend": "CUS-001"}),
+                 ("deckver", "v2", {"deck": "d2", "n": 1, "code": "", "ids": "CUS-001 OGN-202 OGN-001", "side": "CUS-003 OGN-002", "champ": "OGN-202"}))
+        self.assertNotIn("custom", self.call("GET", "/tts/deck/Plain", token=t)[1])
+        self.put(t, ("card", "CUS-001", {"name": "Ziggs, Bomber", "type": "Legend"}), ("card", "CUS-002", {"name": "Mine", "type": "Unit", "supertype": "Token"}),
+                 ("card", "CUS-003", {"name": "Fuse", "type": "Spell"}), ("card", "CUS-004", {"name": "Other", "type": "Spell"}),
+                 ("card", "CUS-005", {"name": "Old", "type": "Unit", "supertype": "Token", "gone": True}))
+        u = f"U{self.user('ann')}-"
+        d = self.call("GET", "/tts/deck/Plain", token=t)[1]
+        self.assertEqual(([c["slug"] for c in d["custom"]], d["code"], "cards" in d), ([u + "CUS-002"], "ABC", False))
+        d = self.call("GET", "/tts/deck/Mine", token=t)[1]
+        self.assertEqual([c["slug"] for c in d["custom"]], [u + "CUS-001", u + "CUS-002", u + "CUS-003"])
+        self.assertEqual(d["cards"], {"main": [u + "CUS-001", "OGN-202", "OGN-001"], "side": [u + "CUS-003", "OGN-002"], "champion": "OGN-202"})
+        self.assertEqual(d["legend"], u + "CUS-001")
+        self.assertEqual([c["name"] for c in self.call("GET", "/tts/cards", token=t)[1]], ["Ziggs, Bomber", "Mine", "Fuse", "Other"])
+        self.assertEqual(self.call("GET", "/tts/cards", token=self.login("bob"))[1], [])  # each their own
+
+
 class FakeOpenRift(BaseHTTPRequestHandler):
     """OpenRift's copies and decks as the Developer API serves them: keys with scopes, pages of PAGE, changes since a
     watermark (xid), and a full read instead when that watermark is older than what it still keeps (pruned)."""
