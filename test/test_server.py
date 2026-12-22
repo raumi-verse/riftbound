@@ -95,6 +95,7 @@ class Server(unittest.TestCase):
         self.assertEqual(self.sync(t)["changes"][0]["data"], {"n": 2})
         far = server.now_ms() + 10**9  # a clock far ahead is capped, so a normal edit later still wins
         self.sync(t, 0, [{"kind": "coll", "id": "x", "data": {"n": 5}, "updated": far}])
+        time.sleep(0.002)  # both are capped to a minute from now: not in the same millisecond
         self.sync(t, 0, [{"kind": "coll", "id": "x", "data": {"n": 6}, "updated": server.now_ms() + 120_000}])
         self.assertEqual(self.sync(t)["changes"][0]["data"], {"n": 6})
 
