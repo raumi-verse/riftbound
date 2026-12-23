@@ -418,6 +418,8 @@ def shared_card(user, i, c):
     for k in ("pic", "table"):  # only pictures kept here: another server would learn who looks at the card
         if not re.fullmatch(r"[0-9a-f]{40}", str(out.get(k) or "")):
             out.pop(k, None)
+    if c.get("supertype") == "Token" and isinstance(c.get("replaces"), str):
+        out["replaces"] = c["replaces"][:80]
     if tongues(c):
         out["tr"] = {l: {k: v for k, v in t.items() if k not in ("pic", "table") or re.fullmatch(r"[0-9a-f]{40}", str(v or ""))}
                      for l, t in c["tr"].items() if isinstance(t, dict)}
@@ -435,6 +437,9 @@ def shared_deck(db, user, i):
         raise HTTPError(404, "that deck isn't there any more")
     cards = live(db, user, "card")
     send = {c for c in f"{v.get('ids') or ''} {v.get('side') or ''}".split() if c in cards}
+    # the user's tokens that come instead of the table's this deck makes (the page notes which); of the others nobody is told
+    made = v.get("tokens") if isinstance(v.get("tokens"), list) else []
+    send |= {i for i, c in cards.items() if c.get("supertype") == "Token" and not c.get("gone") and c.get("replaces") and c["replaces"] in made}
     send |= {t for c in send for t in cards[c].get("makes") or [] if t in cards}
     return {"kind": "deck", "name": str(deck.get("name") or "")[:200], "list": v["list"], "code": v.get("code") or "", "n": v.get("n"),
             "date": v.get("created"), "origin": tts_slug(user, i),

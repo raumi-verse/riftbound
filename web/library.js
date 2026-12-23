@@ -4,7 +4,8 @@
 //
 //   deck    {name, status: "pinned"|"active"|"archived", notes, tags: [], legend: card id, version: deckver id, created}
 //   deckver {deck, n, list (deckText), code (Piltover deck code or ""), ids (printing ids, one per copy: legend, champion,
-//            main deck, battlefields, runes), side (the sideboard's), champ (the chosen champion's id), created}
+//            main deck, battlefields, runes), side (the sideboard's), champ (the chosen champion's id), tokens (the
+//            table's its cards make, by name: a shared deck brings your own that come instead of those), created}
 //           never changed; a deck's list changes by a new version
 //   match   {deck, deckver, date, source: "app"|"tts", result: "win"|"loss"|"draw", first: true|false|null,
 //            me: {conquer, hold, extra}, opp: {…}, log: [{turn, who: "me"|"opp", kind, delta}], oppLegend: card id,
@@ -15,6 +16,16 @@ const CARD_BY_ID = new Map(CARDS.map((c) => [c.id, c]));
 // a card from its id or any printing's id (the table sends the printing it has, e.g. OGN-251a); its card id
 const cardOf = (id) => (id && (CARD_BY_ID.get(id) || PRINTS.get(String(id).toUpperCase())?.card)) || null;
 const cardIdOf = (id) => cardOf(id)?.id ?? id ?? null;
+
+// the tokens the table has pictures of (riftbound-tts, cards.json), by the names it finds them by
+const TABLE_TOKENS = ["Buff", "Empowered", "XP Tracker", "Recruit", "Gold", "Sprite", "Mech", "Bird", "Sand Soldier", "Reflection", "Tentacle", "Bomb", "Shadow Clone", "Baron Pit", "Brush"];
+// how a card's text names one: most are "a Recruit unit token", three are never called that
+const NAMES_TOKEN = TABLE_TOKENS.map((t) => [t, { Buff: /\bbuff/i, Empowered: /\bempower/i, "XP Tracker": /\bXP\b/ }[t] || new RegExp(`\\b${t}s?\\b[^.]*\\btokens?\\b`, "i")]);
+// those the cards of a deck (readDeck's result) make
+function tokensMade(d) {
+  const cards = new Set([d.legend, d.champion, ...d.main, ...d.battlefields, ...d.side].filter(Boolean));
+  return NAMES_TOKEN.filter(([t, re]) => [...cards].some((c) => re.test(c.alltext || c.text || "") || (c.custom && STORE.get("card", c.id)?.makes?.includes(t)))).map(([t]) => t);
+}
 
 // the language a deck shows a card in: the one picked for it there, else the one you have the printing in
 const deckLang = (deck, cardId, print = cardId) => deck?.artLang?.[cardId] || showLang(print || cardId);
@@ -50,9 +61,14 @@ const LIB = {
     }
     const n = Math.max(0, ...LIB.versions(deckId).map((v) => v.n)) + 1;
     const vid = STORE.uid();
-    STORE.put("deckver", vid, { deck: deckId, n, list, code, ids, side, champ, created: now });
+    STORE.put("deckver", vid, { deck: deckId, n, list, code, ids, side, champ, tokens: tokensMade(parsed), created: now });
     STORE.put("deck", deckId, { ...strip(deck), ...fields, legend: parsed.legend?.id ?? deck.legend ?? null, version: vid });
     return { deck: deckId, version: vid, created: true, parsed };
+  },
+  // a version from before they noted their tokens does so now
+  noteTokens(id) {
+    const v = LIB.version(LIB.deck(id)?.version);
+    if (v && !v.tokens) STORE.put("deckver", v.id, { ...strip(v), tokens: tokensMade(readDeck(v.list)) });
   },
   setDeck(id, fields) { const d = LIB.deck(id); if (d) STORE.put("deck", id, { ...strip(d), ...fields }); },
   // a deck goes with its versions; its matches stay (they show as "deleted deck")

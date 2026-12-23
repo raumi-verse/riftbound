@@ -231,12 +231,14 @@ in: the sync server keeps the pictures, and **anybody with a picture's address c
 A deck (⋯ → **Share…**) or the collection (**Share**), logged in:
 
 - **A link**: anybody who has it sees the deck or the collection as it is when they open it, without an account, until you stop
-  it. Of a deck that's its name, list and custom cards, never your notes, tags or games; of the collection every count, or only the copies
+  it. Of a deck that's its name, list, custom cards and the tokens of yours it uses, never your notes, tags or games; of the collection every count, or only the copies
   you put aside as spares. Your account name is shown to people who are logged in.
 - **To a friend**, by their account name: it waits on their Decks or Collection page until they add, dismiss or block. A deck
   they add is their own copy; sent again, it can become the next version of that copy.
 - A deck's custom cards go along and become theirs, with new numbers. Taken again they're brought up to date, unless they
   changed them.
+- So do your tokens that come instead of one of the table's, if a card of the deck makes that one. They do the same for your
+  friend, with every deck, unless a token of theirs does already; the page says so before they add the deck.
 - A shared collection can be searched like the cards, narrowed to spares or to what you have less than a playset of, and copied as a list.
 
 Whoever runs the server can read everybody's records in its database (only the OpenRift keys are sealed); there is no page for that.

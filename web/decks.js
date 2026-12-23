@@ -328,6 +328,7 @@ async function sharedView(how, key) {
   const list = CUSTOM.look(data), r = readDeck(list), legend = r.legend, from = offer?.from || data.by, name = String(data.name || "A deck"), code = typeof data.code === "string" ? data.code : "";
   const had = data.origin && LIB.decks().find((d) => d.origin === data.origin), mine = data.mine && LIB.deck(data.mine);
   const customs = [...new Set([r.legend, r.champion, ...r.main, ...r.battlefields, ...r.side].filter((c) => c?.guest))];
+  const swaps = mine ? [] : CUSTOM.swaps(data);
   document.title = `${name} · Riftbound decks`;
   main.innerHTML = `
     <div class="toolbar" data-shared="${esc(key)}">${back}<span class="grow"></span>
@@ -339,7 +340,8 @@ async function sharedView(how, key) {
     <div class="deck-head"><span class="cover-b">${cardPic(legend, { cls: "legend" })}</span>
       <div class="grow"><h2 class="title">${esc(name)}</h2>
         <p class="sub">${esc(legend?.name || "no legend")}${data.date ? ` · ${SHARE.date(data.date)}` : ""}${from ? ` · from ${esc(from)}` : ""}</p>
-        ${offer?.note ? `<p><q>${esc(offer.note)}</q></p>` : ""}${mine ? `<p class="note">As others see it.</p>` : ""}</div></div>
+        ${offer?.note ? `<p><q>${esc(offer.note)}</q></p>` : ""}${mine ? `<p class="note">As others see it.</p>` : ""}
+        ${swaps.length ? `<p class="note">On your Tabletop Simulator table, ${swaps.map(([n, t]) => `<b>${esc(n)}</b> will come instead of ${esc(t)}`).join(", ")}, with every deck you play. You can change that under Custom cards.</p>` : ""}</div></div>
     <section class="deck-list"><h2>List<span class="grow"></span><form id="view-form">${seg("", "view", [["list", "List"], ["arts", "Cards"]], listMode)}</form></h2>
       <div id="list" class="${listMode}">${listHtml(list, null)}</div></section>
     ${customs.length ? `<section><h2>Custom cards</h2><div class="own-shown">${customs.map((c) => `<figure>${cardPic(c)}<figcaption><b>${esc(c.name)}</b><small>${esc([c.supertype, c.type].filter(Boolean).join(" "))}</small><p>${richText(c.text, null)}</p></figcaption></figure>`).join("")}</div></section>` : ""}`;

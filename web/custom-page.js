@@ -9,8 +9,6 @@
 // Needs face.js and library.js first.
 
 const TYPE_KINDS = { Unit: ["", "Champion", "Signature", "Token"], Spell: ["", "Signature"], Gear: ["", "Signature", "Token"], Legend: [""], Battlefield: ["", "Token"], Rune: [""] };
-// the tokens the table has pictures of (riftbound-tts, cards.json), by the names it finds them by
-const TABLE_TOKENS = ["Buff", "Empowered", "XP Tracker", "Recruit", "Gold", "Sprite", "Mech", "Bird", "Sand Soldier", "Reflection", "Tentacle", "Bomb", "Shadow Clone", "Baron Pit", "Brush"];
 // what a drawn face shows: a card saved again with the same keeps its picture, also on a device without the fonts
 const FACE = ["name", "type", "supertype", "domains", "energy", "power", "might", "tags", "text", "flavour", "artist", "copyright", "code", "no", "rarity", "remind", "frame", "frameFile", "art", "front", "full"];
 const flat = (x) => JSON.stringify(x && typeof x === "object" && !Array.isArray(x) ? Object.entries(x).sort() : x || null);

@@ -68,12 +68,12 @@ const CUSTOM = (() => {
   function clean(d) {
     const num = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v)) || 0));
     const list = (v, max) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, max).map((x) => x.slice(0, 80)) : []);
-    const known = (k, or) => (KNOWN[k].includes(d[k]) ? d[k] : or), ref = (v) => (/^[0-9a-f]{40}$/.test(v) ? v : null);
+    const known = (k, or) => (KNOWN[k].includes(d[k]) ? d[k] : or), instead = d.supertype === "Token" && TABLE_TOKENS.includes(d.replaces), ref = (v) => (/^[0-9a-f]{40}$/.test(v) ? v : null);
     return { name: str(d.name, 80).trim() || "A card", type: known("type", "Unit"), supertype: known("supertype", null), champion: str(d.champion, 80) || null,
       domains: list(d.domains, 6).filter((x) => KNOWN.domains.includes(x)), energy: num(d.energy, 99), might: num(d.might, 99), power: num(d.power, 9), rarity: known("rarity", "Common"),
-      tags: list(d.tags, 20), text: str(d.text, 3000), flavour: str(d.flavour, 500) || null, artist: str(d.artist, 80) || null, copyright: str(d.copyright, 60) || null, code: str(d.code, 8) || null, no: str(d.no, 12) || null, makes: list(d.makes, 20), pic: ref(d.pic), table: ref(d.table), drawn: !!d.drawn, ...(d.remind ? { remind: true } : {}), ...tongues(d.tr) };
+      tags: list(d.tags, 20), text: str(d.text, 3000), flavour: str(d.flavour, 500) || null, artist: str(d.artist, 80) || null, copyright: str(d.copyright, 60) || null, code: str(d.code, 8) || null, no: str(d.no, 12) || null, makes: list(d.makes, 20), pic: ref(d.pic), table: ref(d.table), drawn: !!d.drawn, ...(instead ? { replaces: d.replaces } : {}), ...(d.remind ? { remind: true } : {}), ...tongues(d.tr) };
   }
-  // what a card says and looks like, but not the tokens it makes, whose ids differ: is it still as it was taken?
+  // what a card says and looks like, but not the tokens it makes, whose ids differ, or what it comes instead of: is it still as it was taken?
   const mark = (d) => { let h = 5381; for (const ch of JSON.stringify([d.name, d.type, d.supertype, d.champion, d.domains, d.energy, d.might, d.power, d.rarity, d.tags, d.text, d.flavour, d.artist, d.pic, d.table, ...(d.code || d.no ? [d.code, d.no] : []), ...(d.copyright ? ["©", d.copyright] : []), ...(d.tr ? ["tr", JSON.stringify(d.tr)] : [])].map((x) => x ?? null))) h = (h * 33 + ch.codePointAt(0)) % 9007199254740881; return h.toString(36); };
   // into the page's lookups (deck.js, collection.js, library.js, rulings.js: those it has)
   function enter(id, d, guest) {
@@ -98,6 +98,9 @@ const CUSTOM = (() => {
     }
     return renumber(list, ids);
   }
+  const instead = (token, but) => all().find((c) => c.replaces === token && !c.gone && c.id !== but); // yours that comes instead of it
+  // the tokens of a shared deck that would come instead of the table's for you: [their name, the table's]
+  const swaps = ({ cards }) => theirs(cards).filter(([, origin, d]) => d.replaces && !all().some((c) => c.origin === origin && "replaces" in c) && !instead(d.replaces)).map(([, , d]) => [d.name, d.replaces]);
   // to keep it: its cards become yours. One you took before is brought up to date, unless you changed it since.
   // -> {list, ids: those that were written}
   function take({ list, cards }) {
@@ -115,7 +118,9 @@ const CUSTOM = (() => {
         const taken = new Set(all().filter((c) => c.id !== at && !c.gone).map((c) => c.name.toLowerCase()));
         let name = d.name;
         for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${d.name} (${i})`;
-        const rec = { ...d, name, makes: d.makes.map((t) => (IS_ID.test(t) ? ids[t.toUpperCase()] : t)).filter(Boolean), origin, created: was?.created || new Date().toISOString() };
+        // instead of the table's token, unless one of yours does that, or you set this one otherwise
+        const { replaces, ...says } = d, swap = was && "replaces" in was ? was.replaces : replaces, rival = swap && instead(swap, at);
+        const rec = { ...says, name, ...(swap === undefined || rival ? {} : { replaces: swap }), makes: d.makes.map((t) => (IS_ID.test(t) ? ids[t.toUpperCase()] : t)).filter(Boolean), origin, created: was?.created || new Date().toISOString() };
         STORE.put("card", at, { ...rec, mark: mark(rec) });
         enter(at, rec, false);
         written.push(at);
@@ -124,5 +129,5 @@ const CUSTOM = (() => {
     return { list: renumber(list, ids), ids: written };
   }
   let taking = false;
-  return { SET, IS_ID, card, all, pic, nextId, used, look, take, any: mine.some((c) => !c.gone), changed: () => !taking && stamp() !== loaded };
+  return { SET, IS_ID, card, all, pic, nextId, used, look, take, swaps, any: mine.some((c) => !c.gone), changed: () => !taking && stamp() !== loaded };
 })();

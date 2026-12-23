@@ -326,6 +326,25 @@ class Sharing(unittest.TestCase):
         self.put(t, ("deck", "d1", None))
         self.assertEqual(self.call("GET", "/shared/" + i)[0], 404)
 
+    def test_a_deck_brings_the_tokens_that_come_instead(self):
+        t = self.login()
+        self.deck(t)
+        token = {"type": "Unit", "supertype": "Token"}
+        self.put(t, ("card", "CUS-005", {**token, "name": "Snow Poro", "replaces": "Recruit", "makes": ["CUS-006"]}), ("card", "CUS-006", {**token, "name": "Crumb"}),
+                 ("card", "CUS-007", {**token, "name": "SECRET coin", "replaces": "Gold"}), ("card", "CUS-008", {**token, "name": "SECRET old", "replaces": "Recruit", "gone": True}),
+                 ("card", "CUS-009", {**token, "name": "SECRET odd", "replaces": ["Recruit"]}))
+        i = self.call("POST", "/shares", {"kind": "deck", "ref": "d1"}, t)[1]["id"]
+        got = lambda: self.call("GET", "/shared/" + i)[1]["cards"]  # noqa: E731
+        self.assertEqual(sorted(got()), ["CUS-001", "CUS-002", "CUS-003"])  # a version from before they're noted
+        v = self.records(t, "deckver")["v1"]
+        self.put(t, ("deckver", "v1", {**v, "tokens": ["Buff", "Recruit"]}))
+        self.assertEqual(sorted(got()), ["CUS-001", "CUS-002", "CUS-003", "CUS-005", "CUS-006"])
+        self.assertEqual(got()["CUS-005"]["replaces"], "Recruit")
+        self.assertNotIn("SECRET", json.dumps(got()))
+        for odd in ("Recruit", 5, {"Recruit": 1}):
+            self.put(t, ("deckver", "v1", {**v, "tokens": odd}))
+            self.assertEqual(sorted(got()), ["CUS-001", "CUS-002", "CUS-003"], odd)
+
     def test_links_are_the_users_own(self):
         t, cyd = self.login(), self.other()
         self.deck(t)

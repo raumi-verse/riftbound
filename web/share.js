@@ -1,7 +1,8 @@
 "use strict";
 // Sharing a deck or the collection: the sheet with its link and "send to a friend", and what friends sent (records of the
 // kind "sent", which the server writes: {what: "deck"|"coll", from, note, created, deck | share, scope}). decks.js and
-// collection-page.js show what's shared, at #s/<link id> and #o/<sent record's id>. Needs ui.js, store.js, sync.js, custom.js.
+// collection-page.js show what's shared, at #s/<link id> and #o/<sent record's id>. Needs ui.js, store.js, sync.js, custom.js,
+// for a deck library.js.
 
 const SHARE = (() => {
   const PAGE = { deck: "decks", coll: "collection" };
@@ -28,6 +29,7 @@ const SHARE = (() => {
   // kind "deck": ref its id; kind "coll": the sheet asks whether everything or the spares
   async function open(kind, { ref = "all", name = "" } = {}) {
     if (!loggedIn()) return toast("Log in first (top right): the server keeps what you share");
+    if (kind === "deck") LIB.noteTokens(ref);
     const spares = kind === "coll" ? STORE.all("aside").reduce((n, r) => n + Object.values(r.data).reduce((a, b) => a + b, 0), 0) : 0;
     const d = sheet({ title: kind === "deck" ? `Share ${name}` : "Share your collection", cls: "share", html: `<div class="stack">
       ${kind === "coll" ? `<form class="scope">${seg("What they see", "scope", [["all", "Everything"], ["spares", `Only the spares (${spares})`]], ref)}</form>` : ""}
@@ -40,7 +42,7 @@ const SHARE = (() => {
         <div class="row end"><button class="btn filled">Send</button></div></form></section></div>` });
     const box = $(".link", d), f = $("form.fields", d);
     let links = null;
-    const says = () => (kind === "deck" ? "Anybody with the link sees the list and its custom cards, also after you change them. Not your notes, tags or games."
+    const says = () => (kind === "deck" ? "Anybody with the link sees the list, its custom cards and your own tokens it uses, also after you change them. Not your notes, tags or games."
       : ref === "all" ? "Anybody with the link sees every card you have and how many, as it is that day. Not your decks or games." : "Anybody with the link sees the copies you put aside as spares, nothing else.");
     function draw() {
       const l = links.find((x) => x.kind === kind && x.ref === ref), url = l && address(kind, l.id);
