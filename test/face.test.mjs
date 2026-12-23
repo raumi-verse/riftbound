@@ -62,6 +62,11 @@ test("quotes as they're printed", () => {
   assert.equal(G("curly")(null), "");
 });
 
+test("single quotes, with an apostrophe between them", () => {
+  assert.equal(G(`curly("Mother always said: 'Don't lose!'")`), "Mother always said: ‘Don’t lose!’");
+  assert.equal(G(`curly("the players' turn, don't")`), "the players’ turn, don’t");
+});
+
 test("a hyphen before a name is a long dash in the flavour text", () => {
   const f = (t) => G(`flavourPieces(${JSON.stringify(t)})`).map((p) => (p.br ? "/" : p.text)).join("");
   assert.equal(f("“A-ha!” -Heimerdinger"), "“A-ha!” —Heimerdinger");

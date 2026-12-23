@@ -314,7 +314,7 @@ function layText(g, pieces, px, wide, st, wait) {
     else if (p.target) add(target(p));
     else if (p.sym) add({ ...symbol(p.sym, p), out: p.sym === "exhaust" });
     else if (p.kw) add({ ...keyword(p, pieces[i + 1]), out: true }, p.joined || open);
-    else if (pieces[i + 1]?.sym === "might" && /\d\s+$/.test(p.text)) { // "+1" and its might stay together
+    else if (pieces[i + 1]?.sym === "might" && /\d\s*$/.test(p.text)) { // "+1" and its might stay together, a space between
       text(p.text.trimEnd(), p);
       g.font = fontOf(st, px);
       add({ w: g.measureText(" ").width, draw() {} }, true);
@@ -698,7 +698,7 @@ const ownFrame = (land) => (plain[land] ??= FRAME.read(plainFrame(land)));
 // ---------- drawing ----------
 
 // quotes and apostrophes as they're printed
-const curly = (t) => String(t || "").replace(/(^|[\s(\[“])"/g, "$1“").replace(/"/g, "”").replace(/(^|[\s(\[“])'(?=\S[^']*'(\W|$))/g, "$1‘").replace(/'/g, "’");
+const curly = (t) => String(t || "").replace(/(^|[\s(\[“])"/g, "$1“").replace(/"/g, "”").replace(/(^|[\s(\[“])'(?=\S(?:[^']|'(?=\p{L}))*'(?!\p{L}))/gu, "$1‘").replace(/'/g, "’");
 // flavour text: its lines are lines, not paragraphs, and "- Jinx" names who said it, it's no list
 const flavourPieces = (t) => textPieces((t || "").replace(/(^|\n|["”’'] ?)[-–]{1,2} ?(?=\p{L})/gu, "$1—"), false).map((p) => (p.br ? { ...p, soft: true } : p));
 const faceText = (v, flavour) => [...textPieces(v.text || ""), ...(flavour && v.flavour ? [...(v.text ? [{ br: true }] : []), ...flavourPieces(v.flavour).map((p) => ({ ...p, note: true }))] : [])];
