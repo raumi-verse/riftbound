@@ -138,8 +138,8 @@ async function exported(what, picks, paper, step) {
     return { blob: EXPORT.pdf({ paper: PAPERS[paper], images, marks, pages: pages.map((p, i) => p.map((x, k) => ({ ...x, image: order[i * 9 + k] }))) }), name: `cards ${day}.pdf`, said };
   }
   if (what === "source") {
-    const mine = frames().filter((f) => picks.some(({ rec }) => rec.frame === f.id));
-    for (const f of mine) files.push({ name: `frames/${EXPORT.fileName(f.name)}.svg`, bytes: new Uint8Array(await getFile(f.file)) });
+    const mine = allFrames().filter((f) => picks.some(({ rec }) => rec.frame === f.id));
+    for (const f of mine) files.push({ name: `frames/${EXPORT.fileName(f.name)}.svg`, bytes: new Uint8Array(await frameBytes(f)) });
     files.unshift({ name: "cards.json", bytes: new TextEncoder().encode(JSON.stringify({ cards: picks.map((p) => p.rec), frames: mine }, null, 1)) });
   }
   if (!files.length) throw new Error("none of these cards has a picture yet");

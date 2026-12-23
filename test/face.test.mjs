@@ -1,7 +1,8 @@
 // What a frame's layers are named, and where pictures lie: node --test test/   (reading and drawing one needs a browser)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const root = new URL("../", import.meta.url), ctx = vm.createContext({ console, URL });
@@ -78,4 +79,16 @@ test("the set line has the card's own code and number, or the frame's code and i
   assert.equal(line("CUS • 001 • EN", { code: "RUM" }), "RUM • 007 • EN");
   assert.equal(line("001", { code: "RUM" }), "RUM • 007");
   assert.equal(line("CUS • 001 • EN", { code: "S2", no: "$&1" }), "S2 • $&1 • EN", "taken as typed");
+});
+
+test("rb's own frames: all there, as named, one for every type and rarity", () => {
+  const list = plain(G("RB_FRAMES")), at = (f) => new URL(`web/${f.file.split("?")[0]}`, root);
+  for (const f of list) {
+    const svg = readFileSync(at(f));
+    assert.equal(f.file.split("?")[1], createHash("sha1").update(svg).digest("hex").slice(0, 8), `${f.file}: changed, so put its new sum in RB_FRAMES`);
+    assert.doesNotMatch(String(svg), /<script|\bon\w+=|(href|src)="(?!#|data:image\/)|@import|url\((?!#)/i, `${f.file} loads something`);
+  }
+  assert.deepEqual(readdirSync(new URL("web/frames/", root)).sort(), list.map((f) => f.file.slice(7).split("?")[0]).sort());
+  for (const type of ["Unit", "Spell", "Gear", "Legend", "Battlefield"]) for (const r of ["Common", "Uncommon", "Rare", "Epic", "Showcase", "Promo"]) assert.equal(list.filter((f) => !f.token && f.types.includes(type) && (!f.rarities.length || f.rarities.includes(r))).length, 1, `${type} ${r}`);
+  assert.deepEqual(list.filter((f) => f.token).map((f) => f.types[0]), ["Unit", "Gear"]);
 });

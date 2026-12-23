@@ -180,16 +180,17 @@ to the deck's current version. A game played elsewhere can be logged by hand. Wh
 
 ## Custom cards
 Cards and tokens of your own, on the **Custom cards** page (Cards → ⋯). A card is its picture (chosen, dropped or pasted: the
-whole face) and its values; without a picture a plain face is drawn from the values, enough for a token, in fonts installed on your
-computer if you name them (they stay there, only the picture is kept). You have to be logged
+whole face) and its values; without a picture rb draws one from the values, enough for a token, in fonts installed on your
+computer (they stay there, only the picture is kept). You have to be logged
 in: the sync server keeps the pictures, and **anybody with a picture's address can see it**, as everybody at a table loads it.
 
 - **Drawn here** puts a card together from the values, your artwork and a frame. The artwork is moved by dragging and sized with
   the slider; **Art past its window** lets it run under the frame to the card's edge, and a **cut-out in front** (a picture with a
   transparent background, the same size as the artwork to lie exactly on it) reaches over the frame. Artwork and frames are kept
   on the sync server for you alone; only the finished picture has an address.
-- **Frames** are SVGs drawn elsewhere, whose layers' names say what goes where; the page lists the names, and gives its own plain
-  frame as an example. In Affinity: name the layers, put a sample text in each text layer, and export as SVG with the text kept
+- **Frames** like the game's come with rb (`web/frames/`): one for every type and rarity, and for unit and gear tokens, picked by
+  themselves. A changed file needs its new sum in `RB_FRAMES` (face.js; the tests say which). Frames of your own go before them:
+  SVGs drawn elsewhere, whose layers' names say what goes where; the page lists the names, and gives a plain frame as an example. In Affinity: name the layers, put a sample text in each text layer, and export as SVG with the text kept
   as text. A frame can be for some rarities only; type and rarities are
   taken from its file's name (`Unit common uncommon.svg`), and several can be added at once. A new version of a frame can draw all its cards again.
 - **Export** saves the cards you choose, in as many copies as you say or as a deck has: **Sheets** is a PDF with nine to a page

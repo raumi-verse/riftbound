@@ -78,23 +78,35 @@ function demoGone(v, frame) {
 const loadArt = async (r) => (r?.file ? { file: r.file, at: r.at || null, img: await createImageBitmap(new Blob([await getFile(r.file)])) } : null);
 
 const frames = () => STORE.all("frame").map(({ id, data }) => ({ id, ...data })).sort((a, b) => a.name.localeCompare(b.name));
+// yours, then rb's (face.js); opened as a file, the page can't read those
+const allFrames = () => [...frames(), ...(location.protocol === "file:" ? [] : RB_FRAMES)];
+const frameOf = (id) => (id ? RB_FRAMES.find((f) => f.id === id) || STORE.get("frame", id) : null);
+async function frameBytes(f) {
+  if (!f.rb) return getFile(f.file);
+  const r = await fetch(f.file);
+  if (!r.ok) throw new Error(`${f.file.split("?")[0]} isn't there`);
+  return r.arrayBuffer();
+}
 const read = new Map(); // file id -> the frame read
 async function loadFrame(id, type) {
-  const f = id && STORE.get("frame", id);
+  const f = frameOf(id);
   if (!f) return ownFrame(type === "Battlefield");
-  if (!read.has(f.file)) read.set(f.file, FRAME.read(new TextDecoder().decode(await getFile(f.file))));
+  if (!read.has(f.file)) read.set(f.file, Object.assign(FRAME.read(new TextDecoder().decode(await frameBytes(f))), { backdrop: !!f.rb }));
   return read.get(f.file);
 }
-const framesFor = (type) => frames().filter((f) => f.types?.includes(type));
-const fits = (f, type, rarity) => !!f?.types?.includes(type) && (!f.rarities?.length || f.rarities.includes(rarity));
-// the frame for such a card: one for its rarity before one for all
-const bestFrame = (type, rarity) => frames().filter((f) => fits(f, type, rarity)).sort((a, b) => !a.rarities?.length - !b.rarities?.length)[0] || null;
+const framesFor = (type) => allFrames().filter((f) => f.types?.includes(type));
+// rb has its own for unit and gear tokens; yours are for any kind
+const fits = (f, type, rarity, kind) => !!f?.types?.includes(type) && (!f.rarities?.length || f.rarities.includes(rarity)) && (!f.rb || !!f.token === (kind === "Token" && ["Unit", "Gear"].includes(type)));
+// the frame for such a card: yours before rb's, and one for its rarity before one for all
+const bestFrame = (type, rarity, kind) => allFrames().filter((f) => fits(f, type, rarity, kind)).sort((a, b) => !!a.rb - !!b.rb || !a.rarities?.length - !b.rarities?.length)[0] || null;
 // everything a saved card is drawn from
 async function lookOf(rec) {
   const [frame, art, front] = await Promise.all([loadFrame(rec.frame, rec.type), loadArt(rec.art), loadArt(rec.front)]);
   return { frame, art, front, full: !!rec.full };
 }
-const stale = (id) => CUSTOM.all().filter((c) => c.frame === id && !c.gone && c.drawn && c.frameFile !== STORE.get("frame", id)?.file);
+const stale = (id) => CUSTOM.all().filter((c) => c.frame === id && !c.gone && c.drawn && c.frameFile !== frameOf(id)?.file);
+// fonts to ask about before drawing: with rb's frames only those the card had, as not everybody has the game's
+const fontsAsked = (frame, id, before) => (frameOf(id)?.rb ? [...new Set(Object.entries(before || {}).filter(([k]) => !fontsUsed(frame)[k]).map(([, n]) => n))] : fontsMissing(frame, before));
 const fontsOk = async (missing) => !missing.length || ask(`${missing.join(" and ")} ${missing.length > 1 ? "aren't" : "isn't"} on this device, so the text would be drawn in another font.`, { yes: "Draw it anyway" });
 
 function save(blob, name) {
@@ -105,9 +117,10 @@ function save(blob, name) {
 
 function framesSheet() {
   const kinds = Object.keys(TYPE_KINDS);
-  const d = sheet({ title: "Frames", cls: "wide tall", html: `<p>A frame is an SVG you draw elsewhere, in Affinity for example. The names of its layers say where a card's artwork, name, numbers and text go.</p>
+  const d = sheet({ title: "Frames", cls: "wide tall", html: `<p>rb has frames like the game's for every type and rarity, and picks the right one. Yours go before them: a frame is an SVG you draw elsewhere, in Affinity for example. The names of its layers say where a card's artwork, name, numbers and text go.</p>
     <div class="row"><label class="btn filled file-btn"><input type="file" accept=".svg,image/svg+xml" multiple>Add frames</label><button type="button" class="btn tonal" data-example="">Example, upright</button><button type="button" class="btn tonal" data-example="1">Example, lying</button></div>
-    <p class="err" role="alert"></p><div class="frames"></div>
+    <p class="err" role="alert"></p><div class="frames mine"></div>
+    <details class="layers rb-frames"><summary>rb's frames</summary><div class="frames"></div></details>
     <details class="layers"><summary>The layers' names</summary><dl>
       <dt>art</dt><dd>The artwork's window, in any shape. It's filled where it lies among the layers.</dd>
       <dt>art-front</dt><dd>Where a cut-out goes that reaches over the frame: layers above this one cover it. Any small shape; it isn't drawn.</dd>
@@ -132,21 +145,30 @@ function framesSheet() {
     return f;
   }
   function list() {
-    $(".frames", d).innerHTML = frames().map((f) => { const n = stale(f.id).length; return `<article class="frame" data-id="${esc(f.id)}"><canvas></canvas><div class="fields"><label class="field"><span>Name</span><input name="frameName" maxlength="80" value="${esc(f.name)}"></label>
+    const again = (n) => (n ? `<button type="button" class="btn filled again">Draw ${n === 1 ? "its card" : `its ${n} cards`} again</button>` : "");
+    $(".rb-frames .frames", d).innerHTML = RB_FRAMES.map((f) => `<article class="frame" data-id="${esc(f.id)}"><canvas></canvas><div class="fields"><b>${esc(f.name)}</b><p>${f.rarities.length ? f.rarities.map(gem).join(" ") : f.token ? "Tokens" : "Every rarity"}</p><div class="row">${again(stale(f.id).length)}<button type="button" class="btn tonal keep">Save as SVG</button></div></div></article>`).join("");
+    $(".frames.mine", d).innerHTML = frames().map((f) => { const n = stale(f.id).length; return `<article class="frame" data-id="${esc(f.id)}"><canvas></canvas><div class="fields"><label class="field"><span>Name</span><input name="frameName" maxlength="80" value="${esc(f.name)}"></label>
       <div class="chips">${kinds.map((t) => `<label class="chip-check"><input type="checkbox" name="types" value="${t}"${f.types?.includes(t) ? " checked" : ""}><span>${t}</span></label>`).join("")}</div>
       <fieldset class="field"><legend>Rarities, if not for all</legend><div class="chips">${RARITY_ORDER.map((t) => `<label class="chip-check" title="${esc(t)}"><input type="checkbox" name="rarities" value="${esc(t)}"${f.rarities?.includes(t) ? " checked" : ""}><span>${gem(t)}</span></label>`).join("")}</div></fieldset><p class="note told"></p>
-      <div class="row">${n ? `<button type="button" class="btn filled again">Draw ${n === 1 ? "its card" : `its ${n} cards`} again</button>` : ""}<label class="btn tonal file-btn"><input type="file" accept=".svg,image/svg+xml">New version</label><button type="button" class="btn text danger-text del">Take out</button></div></div></article>`; }).join("");
-    for (const f of frames()) (async () => {
+      <div class="row">${again(n)}<label class="btn tonal file-btn"><input type="file" accept=".svg,image/svg+xml">New version</label><button type="button" class="btn text danger-text del">Take out</button></div></div></article>`; }).join("");
+    const rbs = $(".rb-frames", d);
+    if (RB_FRAMES.some((f) => stale(f.id).length)) rbs.open = true;
+    show(frames());
+    if (rbs.open) show(RB_FRAMES);
+  }
+  function show(list) {
+    for (const f of list) (async () => {
       const at = $(`[data-id="${CSS.escape(f.id)}"]`, d), type = f.types?.[0] || "Unit";
       try {
-        const frame = await loadFrame(f.id, type), face = await painted(sample(type, f.rarities?.[0]), { frame }), c = $("canvas", at);
+        const frame = await loadFrame(f.id, type), face = await painted({ ...sample(type, f.rarities?.[0]), ...(f.token ? { supertype: "Token", domains: [], rarity: "Common" } : {}) }, { frame }), c = $("canvas", at);
         c.width = face.width; c.height = face.height;
         c.getContext("2d").drawImage(face, 0, 0);
         const missing = fontsMissing(frame);
-        $(".told", at).textContent = [`Found: ${frame.found.join(", ")}.`, ...frame.notes.map((x) => `${x}.`), ...(missing.length ? [`Not on this device: ${missing.join(", ")}.`] : [])].join(" ");
-      } catch (e) { if (at) $(".told", at).textContent = `Can't be shown: ${e.message}`; }
+        if (!f.rb) $(".told", at).textContent = [`Found: ${frame.found.join(", ")}.`, ...frame.notes.map((x) => `${x}.`), ...(missing.length ? [`Not on this device: ${missing.join(", ")}.`] : [])].join(" ");
+      } catch (e) { if (at) (f.rb ? $("p", at) : $(".told", at)).textContent = `Can't be shown: ${e.message}`; }
     })();
   }
+  $(".rb-frames", d).addEventListener("toggle", (e) => { if (e.target.open) show(RB_FRAMES); });
   const change = (id, x) => STORE.put("frame", id, { ...STORE.get("frame", id), ...x });
   d.addEventListener("change", async (e) => {
     const at = e.target.closest(".frame"), id = at?.dataset.id;
@@ -168,23 +190,24 @@ function framesSheet() {
   d.addEventListener("click", async (e) => {
     const b = e.target.closest("button"), id = b?.closest(".frame")?.dataset.id;
     if (b?.dataset.example !== undefined) return save(new Blob([plainFrame(!!b.dataset.example)], { type: "image/svg+xml" }), `rb-frame-${b.dataset.example ? "lying" : "upright"}.svg`);
+    if (b?.matches(".keep")) { const f = frameOf(id); return frameBytes(f).then((x) => save(new Blob([x], { type: "image/svg+xml" }), `${EXPORT.fileName(f.name)}.svg`)).catch((e2) => err(e2.message)); }
     if (b?.matches(".del")) {
       const f = STORE.get("frame", id), n = CUSTOM.all().filter((c) => c.frame === id && !c.gone).length;
-      if (!(await ask(n ? `${n === 1 ? "A card is" : `${n} cards are`} drawn with ${f.name}. They keep their pictures, but are drawn plain once you change them.` : `Take ${f.name} out?`, { yes: "Take out", danger: true }))) return;
+      if (!(await ask(n ? `${n === 1 ? "A card is" : `${n} cards are`} drawn with ${f.name}. They keep their pictures, but are drawn with another frame once you change them.` : `Take ${f.name} out?`, { yes: "Take out", danger: true }))) return;
       STORE.del("frame", id);
       list();
       toast(`${f.name} taken out`, { undo: () => { STORE.put("frame", id, f); if (d.open) list(); } });
     }
     if (b?.matches(".again")) {
       const cards = stale(id), frame = await loadFrame(id);
-      if (!(await fontsOk(fontsMissing(frame, cards.find((c) => c.fonts)?.fonts)))) return;
+      if (!(await fontsOk(fontsAsked(frame, id, cards.find((c) => c.fonts)?.fonts)))) return;
       b.disabled = true;
       let n = 0;
       try {
         for (const c of cards) {
           b.textContent = `Drawing ${++n} of ${cards.length}…`;
           const pics = await kept(await painted(c, await lookOf(c)), c.type), rec = STORE.get("card", c.id);
-          STORE.put("card", c.id, { ...rec, ...pics, frameFile: STORE.get("frame", id).file, fonts: fontsUsed(frame) });
+          STORE.put("card", c.id, { ...rec, ...pics, frameFile: frameOf(id).file, fonts: fontsUsed(frame) });
         }
         toast(`${cards.length === 1 ? "1 card" : `${cards.length} cards`} drawn again`);
       } catch (e2) { err(e2.message); }
@@ -266,8 +289,8 @@ function edit(id, from = null) {
   let img = from?.img || null, dirty = !!from, saved = false; // img: the finished picture given now; the saved one stays unless one is
   let keeps = !!was && !was.drawn && !img, old = null; // keeps the saved finished picture; old: the saved picture, loaded
   // what it's drawn from: {frame (read), id (of the frame), art, front: {img, at, file, or blob until it's saved}}
-  let look = from?.look || { frame: null, id: v.frame || (was ? null : bestFrame(v.type || "Unit", v.rarity || "Common")?.id) || null, art: null, front: null };
-  const best = () => bestFrame(f.type.value, f.rarity.value)?.id || null;
+  let look = from?.look || { frame: null, id: v.frame || (was ? null : bestFrame(v.type || "Unit", v.rarity || "Common", v.supertype)?.id) || null, art: null, front: null };
+  const best = () => bestFrame(f.type.value, f.rarity.value, f.supertype?.value)?.id || null;
   let auto = false; // the frame is the one for this type and rarity, and follows them; one chosen by hand stays while it fits
   const several = (name) => [...f.querySelectorAll(`[name=${name}]:checked`)].map((x) => x.value), num = (name) => Math.max(0, Math.round(Number(f[name].value) || 0));
   const values = () => {
@@ -313,16 +336,23 @@ function edit(id, from = null) {
     dirty = true;
     soon();
   }
+  const reading = new Set(); // pictures and frames still being read: saving waits for them
   // the frame chosen, or one for the type; what was read last counts
   let asked = 0;
-  async function framed(changed = false) {
+  function framed(changed) {
+    const job = frameIt(changed).finally(() => reading.delete(job));
+    reading.add(job);
+  }
+  // did it load?
+  async function frameIt(changed = false) {
     const type = f.type.value, list = framesFor(type), n = ++asked, now = list.find((x) => x.id === look.id);
     // another type or rarity: the frame for it, unless this one is for it too
-    if (changed ? auto || (look.id && !fits(now, type, f.rarity.value)) : look.id && !now) look.id = best();
+    if (changed ? auto || (look.id && !fits(now, type, f.rarity.value, f.supertype?.value)) : look.id && !now) look.id = best();
     auto = look.id === best();
-    f.frame.innerHTML = `<option value="">Plain</option>${list.map((x) => `<option value="${esc(x.id)}"${x.id === look.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}`;
-    try { const got = await loadFrame(look.id, type); if (n === asked && d.open) { look.frame = got; show(); } }
-    catch (e) { if (n === asked && d.open) { err(`That frame can't be loaded: ${e.message}`); look.id = null; look.frame = ownFrame(type === "Battlefield"); f.frame.value = ""; show(); } }
+    const opts = (l) => l.map((x) => `<option value="${esc(x.id)}"${x.id === look.id ? " selected" : ""}>${esc(x.name)}</option>`).join(""), [own, rbs] = [list.filter((x) => !x.rb), list.filter((x) => x.rb)];
+    f.frame.innerHTML = `<option value="">Plain</option>${own.length ? `<optgroup label="Yours">${opts(own)}</optgroup><optgroup label="rb's">${opts(rbs)}</optgroup>` : opts(rbs)}`;
+    try { const got = await loadFrame(look.id, type); if (n === asked && d.open) { look.frame = got; show(); } return true; }
+    catch (e) { if (n === asked && d.open) { err(`That frame can't be loaded: ${e.message}`); look.id = null; look.frame = ownFrame(type === "Battlefield"); f.frame.value = ""; show(); } return n !== asked; }
   }
   function kinds(changed = false) {
     const type = f.type.value, now = f.supertype ? f.supertype.value : v.supertype || "", list = TYPE_KINDS[type];
@@ -343,7 +373,6 @@ function edit(id, from = null) {
   const said = (label) => (names[label] || new RegExp(`(^|\\W)${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} ((unit|gear|battlefield) )?tokens?\\b`, "i")).test(f.text.value);
   const boxes = [...f.querySelectorAll("[name=makes]")], label = (b) => b.nextElementSibling.textContent;
   const byHand = new Set(boxes.filter((b) => b.checked !== said(label(b))).map((b) => b.value));
-  const reading = new Set(); // pictures still being read: saving waits for them
   function take(file, as = how === "own" ? "own" : look.art && !look.front && file?.type === "image/png" ? "front" : "art") {
     if (!file || !/^image\//.test(file.type)) return err("That's not a picture");
     const job = read(file, as).finally(() => reading.delete(job));
@@ -376,7 +405,7 @@ function edit(id, from = null) {
     }
     dirty = true;
     if (e.target.name === "rarity") gemSaid();
-    if (e.target.name === "type") kinds(true); else if (e.target.name === "rarity") framed(true); else if (e.target.name === "supertype") fields();
+    if (e.target.name === "type") kinds(true); else if (e.target.name === "rarity") framed(true); else if (e.target.name === "supertype") { fields(); framed(true); }
     if (e.target.name === "makes") byHand.add(e.target.value);
     if (e.target.name === "text") for (const b of boxes) if (!byHand.has(b.value)) b.checked = said(label(b));
     show();
@@ -441,12 +470,12 @@ function edit(id, from = null) {
       const battle = (t) => t === "Battlefield";
       if (rec.drawn) {
         for (const k of ["art", "front"]) if (look[k]) { look[k].file ||= await putFile(look[k].blob); rec[k] = { file: look[k].file, at: look[k].at }; }
-        Object.assign(rec, { frame: look.id, frameFile: look.id ? STORE.get("frame", look.id)?.file || null : null, full: !!rec.art && f.full.checked });
+        Object.assign(rec, { frame: look.id, frameFile: frameOf(look.id)?.file || null, full: !!rec.art && f.full.checked });
       } else if (!img && !old && !was?.pic) throw new Error("Choose a picture first, or have it drawn here");
       const same = was?.pic && battle(was.type) === battle(x.type) && (rec.drawn ? was.drawn && sameFace(rec, was, look.frame) : keeps);
       if (same) Object.assign(rec, was.fonts ? { fonts: was.fonts } : {}, { pic: was.pic, table: was.table || null });
       else {
-        if (rec.drawn && !(await fontsOk(fontsMissing(look.frame, was?.fonts)))) { b.disabled = false; b.textContent = "Save"; return; }
+        if (rec.drawn && !(await fontsOk(fontsAsked(look.frame, look.id, was?.fonts)))) { b.disabled = false; b.textContent = "Save"; return; }
         Object.assign(rec, await kept(rec.drawn ? await painted({ ...x, id: at }, drawnLook()) : faceOf(img || old || (await savedPic()), x.type), x.type));
         if (rec.drawn) rec.fonts = fontsUsed(look.frame);
       }

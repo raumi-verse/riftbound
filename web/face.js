@@ -588,6 +588,23 @@ ${badge("might", w - 122, "#e6c229", "4")}
 }
 const KNOWN_TYPES = /^(Unit|Spell|Gear|Legend|Battlefield|Rune)$/;
 const plain = {};
+// The frames rb has, in frames/, as records like those of your own: one for every type and rarity but runes, and for tokens. The last is the
+// start of the file's SHA-1, so a changed one is loaded anew and its cards can be drawn again (test/face.test.mjs checks it).
+const RB_FRAMES = [
+  ["unit", "Unit", "Unit", ["Common", "Uncommon", "Promo"], "f42f1cad"],
+  ["unit-rare", "Unit, rare", "Unit", ["Rare"], "122ebd01"],
+  ["unit-epic", "Unit, epic", "Unit", ["Epic", "Showcase"], "83d10640"],
+  ["spell", "Spell", "Spell", ["Common", "Uncommon", "Promo"], "7758de85"],
+  ["spell-rare", "Spell, rare", "Spell", ["Rare"], "0e8d958f"],
+  ["spell-epic", "Spell, epic", "Spell", ["Epic", "Showcase"], "6ff11b93"],
+  ["gear", "Gear", "Gear", ["Common", "Uncommon", "Promo"], "2443af97"],
+  ["gear-rare", "Gear, rare", "Gear", ["Rare"], "454814c2"],
+  ["gear-epic", "Gear, epic", "Gear", ["Epic", "Showcase"], "fc147c46"],
+  ["unit-token", "Unit, token", "Unit", [], "e60d5be6"],
+  ["gear-token", "Gear, token", "Gear", [], "615ed71a"],
+  ["legend", "Legend", "Legend", [], "5cb73b14"],
+  ["battlefield", "Battlefield", "Battlefield", [], "9de1f444"],
+].map(([id, name, type, rarities, sum]) => ({ id: `rb/${id}`, name, types: [type], rarities, file: `frames/${id}.svg?${sum}`, rb: true, token: id.endsWith("-token") }));
 const ownFrame = (land) => (plain[land] ??= FRAME.read(plainFrame(land)));
 
 // ---------- drawing ----------
@@ -633,11 +650,12 @@ function paint(v, look, wait = []) {
   const has = { name: true, subtitle: !!subtitle, tagline: true, set: true, type: true, typeicon: true, tags: v.tags?.length, text: v.text || (v.flavour && !slots.flavour), flipped: v.text, flavour: v.flavour, energy: costs(v.type) && v.supertype !== "Token", power: costs(v.type) && v.supertype !== "Token" && v.power > 0,
     might: v.type === "Unit" || (v.type === "Gear" && v.might), artist: v.artist, icon: v.domains?.length, emblems: v.domains?.length, rarity: true };
   const domains = (v.domains || []).map((d) => d.toLowerCase());
-  const shows = new Set([...FRAME.SLOTS.filter((k) => has[k]).map((k) => `+${k}`), (v.supertype || "").toLowerCase(), (v.rarity || "Common").toLowerCase(), full ? "full" : "framed", ...(["Epic", "Showcase"].includes(v.rarity) ? ["stamp"] : [])]);
+  const shows = new Set([...FRAME.SLOTS.filter((k) => has[k]).map((k) => `+${k}`), (v.supertype || "").toLowerCase(), (v.rarity || "Common").toLowerCase(), ...(v.rarity === "Promo" && !frame.found.includes("promo") ? ["common"] : []), full ? "full" : "framed", ...(["Epic", "Showcase"].includes(v.rarity) ? ["stamp"] : [])]);
   const lay = (which) => { const p = piece(which); if (p) g.drawImage(p, 0, 0, W, H); };
   g.fillStyle = "#000";
   g.fillRect(0, 0, W, H);
   lay(0);
+  if (!art && frame.backdrop) backdrop();
   if (art) {
     const r = picAt(art.img, art.at, frame, full);
     if (full || !frame.art) g.drawImage(art.img, r.x, r.y, r.w, r.h);
@@ -653,6 +671,17 @@ function paint(v, look, wait = []) {
   tagline([[v.supertype, v.type].filter(Boolean).join(" "), ...(v.tags || [])]);
   lay(3);
 
+  // no artwork: the domains' colours, dark towards the text
+  function backdrop() {
+    const mask = piece("art"), x = canvasOf(W * k, H * k), m = x.getContext("2d"), of = domains.map((n) => CARD_DARK[n]).filter(Boolean), across = m.createLinearGradient(0, 0, W, H * 0.6), down = m.createLinearGradient(0, 0, 0, H);
+    if (!mask) return;
+    (of.length > 1 ? of : [of[0] || "#4a4f5a", of[0] || "#4a4f5a"]).forEach((c, i, all) => across.addColorStop(0.25 + (0.5 * i) / (all.length - 1), c));
+    down.addColorStop(0, "rgba(255,255,255,.22)"); down.addColorStop(0.3, "rgba(255,255,255,.06)"); down.addColorStop(0.62, "rgba(0,0,0,.4)"); down.addColorStop(1, "rgba(0,0,0,.6)");
+    m.scale(k, k);
+    for (const fill of [across, down]) { m.fillStyle = fill; m.fillRect(0, 0, W, H); }
+    m.globalCompositeOperation = "destination-in"; m.drawImage(mask, 0, 0, W, H);
+    g.drawImage(x, 0, 0, W, H);
+  }
   // one line, smaller until it fits. down: moved by so much
   function line(k, t, down = 0) {
     const s = slots[k];
@@ -692,7 +721,7 @@ function paint(v, look, wait = []) {
       });
       return;
     }
-    const first = v.type === "Legend" ? "#d0a63c" : FRAME.colorOf(frame, domains[0]), light = isLight(first);
+    const first = v.type === "Legend" ? "#d0a63c" : v.supertype === "Token" && !domains.length ? "#d4d2d1" : FRAME.colorOf(frame, domains[0]), light = isLight(first);
     const SLANT = 0.27, PAD = 0.34, GAP = 0.15, left = s.align === "left", lead = left && s.boxed && s.from !== undefined ? s.from - s.box.x : null;
     let px = s.px || STYLES.tagline.pt * PT, high = s.boxed ? s.box.h : px * 1.24, runs, wide;
     for (;;) {
