@@ -255,6 +255,10 @@ the client (authorization code, PKCE): `RB_OIDC_ISSUER`, `RB_OIDC_CLIENT_ID`, `R
 because it comes straight from the token endpoint: reach that over HTTPS or a private network only. An existing account adds its
 passkey while logged in; anyone else the provider lets in gets a new account. A page opened from disk has only the password.
 
+**Fonts for a group**: files named `<family>-<weight>[i].otf` (`Arpona-700.otf`, `i` for italic; also `.ttf`, `.woff2`) in `RB_FONTS`
+(default: `fonts` beside the database) go to accounts whose passkey login says they are in the provider's group `RB_FONT_GROUP`
+(default: `fonts`), at `GET /fonts`. Groups are read at each passkey login, so a change counts from the next one; `revoke` ends it at once.
+
 **OpenRift**: each account can keep an [OpenRift](https://openrift.app) API key here (`/openrift/…`), sealed with
 `RB_SECRET` (32 characters or more; without it there are no OpenRift routes). The server mirrors the collection's copies by
 OpenRift's changes since the last read, adds and removes copies, and passes the decks through, at most 900 requests an

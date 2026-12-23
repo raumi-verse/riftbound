@@ -1,6 +1,8 @@
 """The sync server over real HTTP on a free port with a fresh database: python3 -m unittest discover test"""
 import base64
 import json
+import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -685,6 +687,29 @@ class Passkeys(Server):
         self.assertEqual(self.call("POST", "/login", {"name": "cleo", "password": ""})[0], 401)  # no password, not an empty one
         s, b = self.passkey(preferred_username="renamed")  # the same person, whatever the name is now
         self.assertEqual((s, b["name"]), (200, "cleo"))
+
+    def test_fonts_are_for_one_group(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        for n in ("Arpona-700.otf", "Lorimer No 2-300i.otf", "notes.txt", ".Arpona-700.otf.part"):
+            with open(os.path.join(folder, n), "wb") as f:
+                f.write(b"font " + n.encode())
+        self.app.fonts = server.Fonts(self.app.db, folder, "fonts")
+        self.assertIn("groups", self.start()[1]["scope"].split())
+        fonts = lambda t: self.call("GET", "/fonts", token=t)  # noqa: E731
+        _, member = self.passkey(groups=["friends", "fonts"])
+        got = fonts(member["token"])[1]["fonts"]
+        self.assertEqual([(f["family"], f["weight"], f["italic"]) for f in got], [("Arpona", 700, False), ("Lorimer No 2", 300, True)])
+        self.assertEqual(base64.b64decode(got[0]["data"]), b"font Arpona-700.otf")
+        _, other = self.passkey(sub="sub-2", preferred_username="dan", groups=["friends"])
+        self.assertEqual(fonts(other["token"])[1], {"fonts": []})
+        for i, odd in enumerate((None, "fonts", {"fonts": 1}, [["fonts"]])):  # only a list of names counts
+            _, b = self.passkey(sub=f"odd-{i}", preferred_username=f"odd{i}", groups=odd)
+            self.assertEqual(fonts(b["token"])[1], {"fonts": []}, odd)
+        self.assertEqual(fonts(None)[0], 401)
+        self.assertEqual(self.call("GET", "/fonts", token=self.call("POST", "/login", {"name": "ann", "password": "secret-ann"})[1].get("token"))[1], {"fonts": []})
+        self.passkey(groups=[])  # taken out of the group: from the next login on, on every device
+        self.assertEqual(fonts(member["token"])[1], {"fonts": []})
 
     def test_codes_and_states_work_once(self):
         _, q = self.start()

@@ -50,6 +50,7 @@ of the kind "block" (id: a name in small letters) keep senders out, who aren't t
     POST /send {to: name, kind, ref, note?}        -> {ok}
 
 OpenRift (openrift.app) keeps the collection and the decks; the user's API key for it stays here, sealed:
+    GET  /fonts                                    -> {fonts: [{family, weight, italic, data}]}, none unless in the group
     GET  /openrift                                 -> {key: bool, scopes?, added?, synced?}
     POST /openrift/key {key}   DELETE /openrift/key        checked against OpenRift before it's kept
     GET  /openrift/copies[?fresh=1]                -> {counts: {OpenRift printing id: n}, synced}  (refreshed by changes)
@@ -61,6 +62,7 @@ Tokens go in "Authorization: Bearer …". A table token ("tts") only opens /tts/
 --proxy trusts the client address in CF-Connecting-IP / X-Forwarded-For (behind Caddy or a Cloudflare Tunnel).
 Passkeys: RB_OIDC_ISSUER, RB_OIDC_CLIENT_ID, RB_OIDC_CLIENT_SECRET, RB_PUBLIC_URL (this server's address), and
 RB_OIDC_INTERNAL (the provider's address from here, if not the issuer's). Without them there are only passwords.
+Fonts for a group: files in RB_FONTS (else "fonts" beside the database), for the provider's group RB_FONT_GROUP ("fonts").
 OpenRift keys: RB_SECRET (32+ characters, seals the keys; without it there are no OpenRift routes), RB_OPENRIFT (its
 address, default https://openrift.app).
 Allowed page origins: RB_ORIGINS (comma separated, default https://rb.raumi.dev), plus localhost and file:// pages.
@@ -102,6 +104,8 @@ create table if not exists records (user integer not null references users(id) o
     seq integer not null, primary key (user, kind, id));
 create table if not exists identities (issuer text not null, sub text not null,
     user integer not null references users(id) on delete cascade, created integer not null, primary key (issuer, sub));
+create table if not exists memberships (user integer primary key references users(id) on delete cascade,
+    groups text not null, seen integer not null);
 create index if not exists records_seq on records (user, seq);
 create table if not exists openrift (user integer primary key references users(id) on delete cascade,
     key text not null, scopes text not null, created integer not null, since text, synced integer not null default 0);
@@ -206,6 +210,7 @@ class DB:
                 return False
             c.execute("delete from tokens where user = ?", (u["id"],))
             c.execute("delete from identities where user = ?", (u["id"],))
+            c.execute("delete from memberships where user = ?", (u["id"],))
             c.execute("update users set pw = '' where id = ?", (u["id"],))
             return True
 
@@ -233,6 +238,15 @@ class DB:
                 uid = c.execute("insert into users (name, pw, created) values (?, '', ?)", (name, now_ms())).lastrowid
             c.execute("insert into identities (issuer, sub, user, created) values (?, ?, ?, ?)", (issuer, sub, uid, now_ms()))
             return uid, name
+
+    # the provider's groups somebody was in at their last passkey login
+    def set_groups(self, user, groups):
+        with self.write() as c:
+            c.execute("insert or replace into memberships (user, groups, seen) values (?, ?, ?)", (user, json.dumps(groups), now_ms()))
+
+    def in_group(self, user, group):
+        row = self.one("select groups from memberships where user = ?", user)
+        return row is not None and group in json.loads(row["groups"])
 
     # tokens
     def new_token(self, user, scope, label):
@@ -531,7 +545,7 @@ class OIDC:
         nonce, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(48)
         state = self.states.put({"challenge": challenge, "return": ret, "link": link, "nonce": nonce, "verifier": verifier})
         return f"{self.issuer}/authorize?" + urlencode({
-            "response_type": "code", "client_id": self.client_id, "redirect_uri": self.callback, "scope": "openid profile",
+            "response_type": "code", "client_id": self.client_id, "redirect_uri": self.callback, "scope": "openid profile groups",
             "state": state, "nonce": nonce, "code_challenge": s256(verifier), "code_challenge_method": "S256"})
 
     def claims(self, code, st):
@@ -796,6 +810,32 @@ class OpenRift:
 
 # --- HTTP -------------------------------------------------------------------------------------------------------
 
+# --- fonts: for the members of one group -------------------------------------------------------------------------
+
+class Fonts:
+    """Fonts that aren't for everyone: the files in a folder, <family>-<weight>[i].otf (i: italic), for accounts whose
+    passkey login said they are in the group. A change of groups counts from somebody's next passkey login."""
+    NAME = re.compile(r"(.{1,60})-([1-9]00)(i?)\.(?:otf|ttf|woff2)")
+
+    def __init__(self, db, folder, group):
+        self.db, self.folder, self.group = db, folder, group
+
+    @classmethod
+    def from_env(cls, db, env=os.environ):
+        folder = env.get("RB_FONTS", "").strip() or os.path.join(os.path.dirname(os.path.abspath(db.path)), "fonts")
+        return cls(db, folder, env.get("RB_FONT_GROUP", "").strip() or "fonts")
+
+    def all(self, user):
+        out = []
+        if self.db.in_group(user, self.group) and os.path.isdir(self.folder):
+            for n in sorted(os.listdir(self.folder)):
+                m = self.NAME.fullmatch(n)
+                if m:
+                    with open(os.path.join(self.folder, n), "rb") as f:
+                        out.append({"family": m[1], "weight": int(m[2]), "italic": bool(m[3]), "data": base64.b64encode(f.read()).decode()})
+        return {"fonts": out}
+
+
 class HTTPError(Exception):
     def __init__(self, status, msg):
         super().__init__(msg)
@@ -829,6 +869,7 @@ def clean_change(ch, now):
 class App:
     def __init__(self, db, origins=("https://rb.raumi.dev",), proxy=False, oidc=None, openrift=None):
         self.db, self.origins, self.proxy, self.oidc, self.openrift = db, set(origins), proxy, oidc, openrift
+        self.fonts = Fonts.from_env(db)
         self.fails, self.fails_lock = {}, threading.Lock()
         self.routes = []  # (method, regex, handler, scopes)
         self.route("GET", r"/health", self.health, None)
@@ -850,6 +891,7 @@ class App:
         self.route("GET", r"/pics/([0-9a-f]{40})\.jpg", self.pic, None)
         self.route("POST", r"/files", self.add_file, {"app"})
         self.route("GET", r"/files/([0-9a-f]{40})", self.file, {"app"})
+        self.route("GET", r"/fonts", lambda req, tok: self.fonts.all(tok["user"]), {"app"})
         self.route("GET", r"/shares", self.shares, {"app"})
         self.route("POST", r"/shares", self.add_share, {"app"})
         self.route("DELETE", r"/shares/([\w-]{1,64})", self.drop_share, {"app"})
@@ -931,6 +973,7 @@ class App:
                 raise HTTPError(401, "the login wasn't valid, try again")
             c = self.oidc.claims(q["code"], st)
             code = self.oidc.codes.put({"sub": c["sub"], "name": str(c.get("preferred_username") or c.get("name") or ""),
+                                        "groups": [g for g in c.get("groups") or [] if isinstance(g, str)] if isinstance(c.get("groups"), list) else [],
                                         "challenge": st["challenge"], "link": st["link"]})
             frag = {"code": code}
         except HTTPError as e:
@@ -948,6 +991,7 @@ class App:
             if not me or me["user"] != got["link"]:
                 raise HTTPError(401, "log in again, then add the passkey")
         uid, name = self.db.identity(self.oidc.issuer, got["sub"], got["name"], got["link"])
+        self.db.set_groups(uid, got["groups"])
         if got["link"]:
             return {"name": name, "linked": True}
         t, _ = self.db.new_token(uid, "app", str(b.get("label") or req.headers.get("User-Agent", ""))[:80])
