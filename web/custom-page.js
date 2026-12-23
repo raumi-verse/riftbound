@@ -281,9 +281,10 @@ function edit(id, from = null) {
       <datalist id="champs">${[...new Set(LEGENDS.map((l) => l.champion))].sort().map((c) => `<option>${esc(c)}</option>`).join("")}</datalist>
       <fieldset class="field"><legend>Domains</legend><div class="chips">${S.domainOrder.map((x) => check("domains", cap(x), v.domains?.includes(cap(x)), `${ICONS.domain(x)}&nbsp;${esc(cap(x))}`)).join("")}</div></fieldset>
       <div class="nums"><span class="field c"><span>Energy</span>${stepper("energy", v.energy || 0, { max: 20, label: "Energy" })}</span><span class="field c"><span>Power</span>${stepper("power", v.power || 0, { max: 9, label: "Power" })}</span><span class="field m"><span></span>${stepper("might", v.might || 0, { max: 30, label: "Might" })}</span></div>
-      <label class="field"><span>Text</span><textarea name="text" rows="4" maxlength="1500" placeholder="[Tank] When I conquer, draw 1.">${esc(v.text || "")}</textarea></label>
-      <div class="syms" role="group" aria-label="Put a symbol in the text">${[":rb_might:", ":rb_exhaust:", ":rb_energy_1:", ":rb_energy_2:", ":rb_rune_rainbow:", ...S.domainOrder.map((x) => `:rb_rune_${x.toLowerCase()}:`)].map((x) => `<button type="button" data-sym="${x}">${richText(x, null)}</button>`).join("")}<button type="button" data-sym="→" title="Between when it happens and what happens">→</button><button type="button" data-sym="{}" title="The marked word is a target"><span class="target">unit</span></button></div>
-      <details class="layers"><summary>Writing the text</summary><dl><dt>[Tank], [Equip :rb_energy_1:]</dt><dd>A keyword's banner, with its cost.</dd><dt>[Reaction][&gt;]</dt><dd>A pointed banner, before what it does. A second one fits into it: [Empowered][&gt;][&gt;&gt;][Deathknell][&gt;].</dd>
+      <label class="field"><span>Text</span><textarea name="text" rows="4" maxlength="1500" placeholder="[Tank] When I conquer, draw 1.">${esc(shortText(v.text || ""))}</textarea></label>
+      <ul class="typing" aria-label="What fits here" hidden></ul>
+      <div class="syms" role="group" aria-label="Put a symbol in the text">${[":might:", ":exhaust:", ":1:", ":2:", ":rainbow:", ...S.domainOrder.map((x) => `:${x.toLowerCase()}:`)].map((x) => `<button type="button" data-sym="${x}" title="${x}">${richText(longText(x), null)}</button>`).join("")}<button type="button" data-sym="→" title="Between when it happens and what happens">→</button><button type="button" data-sym="{}" title="The marked word is a target"><span class="target">unit</span></button></div>
+      <details class="layers"><summary>Writing the text</summary><dl><dt>:1:, :might:, :exhaust:, :rainbow:, :fury:</dt><dd>Symbols. A colon shows what there is; Tab takes the first.</dd><dt>[Tank], [Equip :1:]</dt><dd>A keyword's banner, with its cost.</dd><dt>[Reaction][&gt;]</dt><dd>A pointed banner, before what it does. A second one fits into it: [Empowered][&gt;][&gt;&gt;][Deathknell][&gt;].</dd>
         <dt>-&gt; and {gear}</dt><dd>The arrow and the grey box for a target, as on cards since Legacy.</dd><dt>Enter, Shift + Enter</dt><dd>A new paragraph, or only a new line (it shows as ↵ here).</dd><dt>- at the start of a line</dt><dd>A list. An empty line before it leaves a gap.</dd></dl></details>
       <p class="shown"></p>
       <fieldset class="field"><legend>Makes these tokens (✦ on the table)</legend><div class="chips">${tokens.map(([k, n]) => check("makes", k, v.makes?.includes(k), esc(n))).join("")}</div></fieldset>
@@ -307,7 +308,7 @@ function edit(id, from = null) {
   const several = (name) => [...f.querySelectorAll(`[name=${name}]:checked`)].map((x) => x.value), num = (name) => Math.max(0, Math.round(Number(f[name].value) || 0));
   const values = () => {
     const type = f.type.value, supertype = f.supertype?.value || null;
-    return { name: f.name.value.trim().replace(/\s+/g, " "), type, supertype, domains: several("domains"), makes: several("makes"), text: f.text.value.replace(/\r/g, "").trim(), tags: splitTags(f.tags.value), replaces: (supertype === "Token" && f.replaces.value) || null, artist: f.artist.value.trim() || null, code: f.code.value.trim().toUpperCase() || null, no: f.no.value.trim() || null,
+    return { name: f.name.value.trim().replace(/\s+/g, " "), type, supertype, domains: several("domains"), makes: several("makes"), text: longText(f.text.value.replace(/\r/g, "").trim()), tags: splitTags(f.tags.value), replaces: (supertype === "Token" && f.replaces.value) || null, artist: f.artist.value.trim() || null, code: f.code.value.trim().toUpperCase() || null, no: f.no.value.trim() || null,
       champion: (type === "Legend" || ["Champion", "Signature"].includes(supertype)) && f.champion.value.trim() ? f.champion.value.trim() : null,
       energy: costs(type) ? num("energy") : 0, power: costs(type) ? num("power") : 0, might: hasMight(type) ? num("might") : 0, rarity: f.rarity.value, flavour: f.flavour.value.replace(/\r/g, "").trim() || null };
   };
@@ -443,7 +444,30 @@ function edit(id, from = null) {
   canvas.addEventListener("wheel", (e) => { if (moving() && (document.activeElement === canvas || e.ctrlKey)) { e.preventDefault(); move(0, 0, 2 ** (-e.deltaY / 600)); } }, { passive: false });
   canvas.onkeydown = (e) => { const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], n = e.shiftKey ? 40 : 5; if (by && moving()) { e.preventDefault(); move(by[0] * n, by[1] * n); } };
   // Shift and Enter: a new line in the same paragraph
-  f.text.onkeydown = (e) => { if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); f.text.setRangeText("↵\n", f.text.selectionStart, f.text.selectionEnd, "end"); f.text.dispatchEvent(new Event("input", { bubbles: true })); } };
+  const typed = $(".typing", f), hints = { at: null, sel: -1 };
+  const hint = () => {
+    const t = f.text, x = t.selectionStart === t.selectionEnd && document.activeElement === t ? typing(t.value.slice(0, t.selectionStart)) : null;
+    Object.assign(hints, { at: x, sel: -1 });
+    typed.hidden = !x;
+    if (x) typed.innerHTML = x.items.map((i, n) => `<li data-n="${n}">${i.show}${i.say ? ` ${esc(i.say)}` : ""}</li>`).join("");
+  };
+  const take1 = (n) => {
+    const t = f.text, { from, items } = hints.at, { put, number } = items[n], end = from + put.length;
+    t.setRangeText(put, from, t.selectionStart + (t.value[t.selectionStart] === put.at(-1) ? 1 : 0), "end");
+    if (number) t.setSelectionRange(end - 2, end - 1);
+    t.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  for (const k of ["input", "click", "blur"]) f.text.addEventListener(k, hint);
+  typed.onmousedown = (e) => { const li = e.target.closest("li"); if (li) { e.preventDefault(); take1(Number(li.dataset.n)); } }; // mousedown keeps the focus in the text
+  f.text.onkeydown = (e) => {
+    if (hints.at) {
+      const n = hints.at.items.length, by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (by) { e.preventDefault(); hints.sel = (hints.sel + by + (hints.sel < 0 && by < 0 ? 1 : 0) + n) % n; typed.querySelectorAll("li").forEach((li, i) => li.classList.toggle("on", i === hints.sel)); return; }
+      if ((e.key === "Tab" && !e.shiftKey) || (e.key === "Enter" && hints.sel >= 0)) { e.preventDefault(); take1(Math.max(hints.sel, 0)); return; }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); hints.at = null; typed.hidden = true; return; }
+    }
+    if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); f.text.setRangeText("↵\n", f.text.selectionStart, f.text.selectionEnd, "end"); f.text.dispatchEvent(new Event("input", { bubbles: true })); }
+  };
   $(".syms", d).onclick = (e) => {
     const b = e.target.closest("[data-sym]"), t = f.text;
     if (!b) return;

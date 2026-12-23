@@ -63,7 +63,7 @@ const CUSTOM = (() => {
     const known = (k, or) => (KNOWN[k].includes(d[k]) ? d[k] : or), ref = (v) => (/^[0-9a-f]{40}$/.test(v) ? v : null);
     return { name: str(d.name, 80).trim() || "A card", type: known("type", "Unit"), supertype: known("supertype", null), champion: str(d.champion, 80) || null,
       domains: list(d.domains, 6).filter((x) => KNOWN.domains.includes(x)), energy: num(d.energy, 99), might: num(d.might, 99), power: num(d.power, 9), rarity: known("rarity", "Common"),
-      tags: list(d.tags, 20), text: str(d.text, 1500), flavour: str(d.flavour, 500) || null, artist: str(d.artist, 80) || null, code: str(d.code, 8) || null, no: str(d.no, 12) || null, makes: list(d.makes, 20), pic: ref(d.pic), table: ref(d.table), drawn: !!d.drawn };
+      tags: list(d.tags, 20), text: str(d.text, 3000), flavour: str(d.flavour, 500) || null, artist: str(d.artist, 80) || null, code: str(d.code, 8) || null, no: str(d.no, 12) || null, makes: list(d.makes, 20), pic: ref(d.pic), table: ref(d.table), drawn: !!d.drawn };
   }
   // what a card says and looks like, but not the tokens it makes, whose ids differ: is it still as it was taken?
   const mark = (d) => { let h = 5381; for (const ch of JSON.stringify([d.name, d.type, d.supertype, d.champion, d.domains, d.energy, d.might, d.power, d.rarity, d.tags, d.text, d.flavour, d.artist, d.pic, d.table, ...(d.code || d.no ? [d.code, d.no] : [])].map((x) => x ?? null))) h = (h * 33 + ch.codePointAt(0)) % 9007199254740881; return h.toString(36); };

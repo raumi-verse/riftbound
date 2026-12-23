@@ -49,3 +49,23 @@ test("targets, the arrow, paragraphs, lines and lists", () => {
   assert.equal(html("a -> {<b>}"), 'a → <span class="target">&lt;b&gt;</span>');
   assert.equal(words("1 - 2"), "1 - 2");
 });
+
+test("symbols by short names: there and back on every card, and only those there are", () => {
+  const long = G("longText"), short = G("shortText");
+  for (const c of G("CARDS")) { assert.equal(long(short(c.text || "")), c.text || "", c.name); assert.doesNotMatch(short(c.text || ""), /:rb_/, c.name); }
+  assert.equal(short(":rb_exhaust:: [Add] :rb_rune_rainbow:. [Equip :rb_energy_1:]"), ":exhaust:: [Add] :rainbow:. [Equip :1:]");
+  assert.equal(long(":Tap:, :1::any:: draw :2:"), ":rb_exhaust:, :rb_energy_1::rb_rune_rainbow:: draw :rb_energy_2:");
+  assert.equal(long("Choose one: draw :nope: or :constructor:"), "Choose one: draw :nope: or :constructor:");
+});
+
+test("what fits what's being typed", () => {
+  const typing = G("typing"), put = (t) => plain(typing(t)?.items.map((i) => i.put) ?? null);
+  assert.deepEqual(put("Pay :ra"), [":rainbow:"]);
+  assert.deepEqual(put(":1::ch"), [":chaos:"]);
+  assert.deepEqual(put("[Equip :12"), [":12:"]);
+  assert.deepEqual(put("[Tan"), ["[Tank]"]);
+  assert.deepEqual(put("[assau"), ["[Assault 1]"]);
+  assert.equal(typing("Pay :ra").from, 4);
+  assert.ok(put("[").length > 5 && put(":").length > 5);
+  for (const t of ["When you win:", ":exhaust::", "[Tank]", "draw 1", "Choose one: dr", "[Assault 2"]) assert.equal(put(t), null, t);
+});

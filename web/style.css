@@ -1006,6 +1006,10 @@ dialog.sheet.own-sheet.tall { height: min(940px, 94dvh); }
 .own-form[data-drop] .face canvas { outline: 3px dashed var(--accent); outline-offset: 3px; }
 .own-form .nums { display: flex; flex-wrap: wrap; gap: 1rem; }
 .own-form .set-line .field { flex: 1 1 8rem; min-width: 0; } .own-form .set-line input { width: 100%; } .own-form .set-line [name=code] { text-transform: uppercase; } .own-form .set-line [name=code]::placeholder { text-transform: none; }
+.own-form .typing { display: flex; flex-wrap: wrap; gap: .25rem; margin: .4rem 0 0; padding: .35rem; list-style: none; border-radius: var(--r-m); background: var(--raised2); }
+.own-form .typing[hidden] { display: none; }
+.own-form .typing li { display: inline-flex; align-items: center; gap: .35rem; min-height: 36px; padding: 0 .6rem; border-radius: var(--r-s); cursor: pointer; }
+.own-form .typing li.on, .own-form .typing li:first-child:not(:has(~ .on)), .own-form .typing li:hover { background: var(--surface0); }
 .own-form .syms { display: flex; flex-wrap: wrap; gap: .3rem; }
 .own-form .syms button { display: grid; place-items: center; min-width: 40px; height: 40px; padding: 0 .4rem; border: 0; border-radius: var(--r-s); background: var(--raised2); cursor: pointer; }
 .own-form .syms .ic { height: 20px; width: auto; }

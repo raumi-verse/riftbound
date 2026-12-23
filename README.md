@@ -199,7 +199,9 @@ in: the sync server keeps the pictures, and **anybody with a picture's address c
   (A4 or Letter) and cutting marks, to print at 100%; **Print shop** a PNG each with 3 mm of bleed, at 830 dpi if the card is
   drawn here and its fonts are on this device; **Pictures** a PNG each with round, transparent corners; **Source** the values, artwork, frames
   and pictures in a ZIP.
-- **The text** is set like the game's: `[Tank]` is a banner, `[Equip :rb_energy_1:]` one with its cost, `[Reaction][>]` one that
+- **The text** is set like the game's. Symbols go by short names, `:1:`, `:might:`, `:exhaust:`, `:rainbow:`, `:fury:`: typing `:` or `[`
+  shows what there is, and Tab takes the first. They're kept as the game's data writes them (`:rb_rune_rainbow:`), as search and the
+  table know them. `[Tank]` is a banner, `[Equip :1:]` one with its cost, `[Reaction][>]` one that
   points at what it does. `->` is the arrow and `{gear}` the grey box for a target that cards have since Legacy. Enter starts a
   paragraph, Shift + Enter (`↵`) only a new line, and lines that begin with `- ` are a list.
 - Text is set like on the game's cards (fonts, sizes in points, slanted boxes) if the fonts are installed on your computer:

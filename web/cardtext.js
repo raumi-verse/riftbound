@@ -80,6 +80,22 @@ const symIcon = (s) => {
   const [kind, what] = s.split("_");
   return kind === "energy" ? ICONS.energy(what) : kind === "might" ? ICONS.might() : kind === "exhaust" ? ICONS.exhaust() : what === "rainbow" ? ICONS.rune() : ICONS.domain(what);
 };
+// The symbols as one types them: :1:, :might:, :exhaust:, :rainbow:, :fury:, … A text keeps the game data's long names
+// (:rb_rune_rainbow:), which search, the table and older cards know.
+const SYM_NAMES = { might: "might", exhaust: "exhaust", tap: "exhaust", rainbow: "rune_rainbow", any: "rune_rainbow", ...Object.fromEntries(["fury", "calm", "mind", "body", "chaos", "order"].map((d) => [d, `rune_${d}`])) };
+const longText = (t) => t.replace(/:([a-z]+|\d{1,2}):/gi, (m, w) => { const s = /\d/.test(w) ? `energy_${Number(w)}` : Object.hasOwn(SYM_NAMES, w.toLowerCase()) && SYM_NAMES[w.toLowerCase()]; return s ? `:rb_${s}:` : m; });
+const shortText = (t) => t.replace(/:rb_(?:energy_|rune_)?(\w+?):/g, (m, w) => (longText(`:${w}:`) === m ? `:${w}:` : m));
+// What fits what's being typed at the end of t: ":" begins a symbol, "[" a keyword.
+// -> {from, items: [{put, show (HTML), say, number: the keyword comes with one, put's last but one character}]}, or null
+const KEYWORDS = Object.keys(KW_ICONS).filter((k) => !/\d/.test(k)).sort();
+function typing(t) {
+  const m = /(?:^|[^\p{L}\d]):([a-z]*|\d{1,2})$|\[(\p{L}[\p{L} -]*)?$/iu.exec(t.replace(/:(?:[a-z]+|\d{1,2}|rb_\w+?):/gi, (x) => "\0".repeat(x.length)));
+  if (!m || m[0] === "\0:") return null; // a colon after a symbol: "Exhaust: …"
+  const word = (m[1] ?? m[2] ?? "").toLowerCase(), from = t.length - word.length - 1;
+  const items = m[1] !== undefined ? [...(/^\d*$/.test(word) ? (word ? [word] : ["1", "2", "3"]) : []), ...Object.keys(SYM_NAMES).filter((k) => !["tap", "any"].includes(k) || (word && k.startsWith(word)))].filter((k) => k.startsWith(word)).map((k) => ({ put: `:${k}:`, show: richText(longText(`:${k}:`), null), say: k }))
+    : KEYWORDS.filter((k) => k.startsWith(word) || k.includes(` ${word}`)).map((k) => { const n = k.replace(/(^|[ -])\p{L}/gu, (x) => x.toUpperCase()); const number = Object.keys(REMINDERS).some((x) => x.startsWith(`${k} `) && /^\d+$/.test(x.slice(k.length + 1))); return { put: number ? `[${n} 1]` : `[${n}]`, show: keywordBadge(n, null), say: "", number }; });
+  return items.length ? { from, items: items.slice(0, 12) } : null;
+}
 function richText(t, r) {
   let html = "", note = false;
   for (const p of textPieces(String(t ?? ""))) {
