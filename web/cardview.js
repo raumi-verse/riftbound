@@ -177,6 +177,7 @@ function showCard(r, pos) {
     <div class="rulings" data-rulings="${esc(r.id)}">${rulingsHtml(r)}</div>
     ${r.custom ? "" : `<div class="rulings" data-site="${esc(r.id)}"></div>`}
     ${sameChampion(r)}
+    ${r.custom && r.tr ? `<p class="pills own-tongues" role="group" aria-label="Language">${["en", ...Object.keys(r.tr)].filter((l) => l in LANGS).map((l) => `<button type="button" class="pill-btn" data-tongue="${l}" aria-pressed="${l === "en"}">${esc(LANGS[l][0])}</button>`).join("")}</p>` : ""}
     ${r.custom ? `<p class="tags">${ICONS.rarity(r.rarity)} ${esc([r.rarity, r.printed, r.id, r.p.artist].filter(Boolean).join(" · "))} · ${r.gone ? "taken out" : `<a href="custom.html#${esc(r.id)}">Change this card</a>`}</p>` : ""}
     <h3 class="prints-head"${r.custom ? " hidden" : ""}>Printings <small>your copies</small><button type="button" class="btn tonal small versions-b" title="Every art in every language">Versions ›</button></h3>
     ${r.custom ? "" : keepCheck(r)}
@@ -187,6 +188,17 @@ function showCard(r, pos) {
     const b = e.target.closest("[data-setas]"), p = b && r.printings.find((x) => x.id === b.closest(".vpills").dataset.id);
     if (p) { show(p, b.dataset.setas); rowOf(p).querySelector(".vpill.on")?.focus(); }
   };
+  // a card of your own in another language: its picture there, and what it says
+  d.querySelector(".own-tongues")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tongue]"), l = b?.dataset.tongue, t = b && (l === "en" ? {} : r.tr[l]);
+    if (!b) return;
+    d.querySelectorAll("[data-tongue]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    const img = d.querySelector(".big img");
+    if (img) img.src = (l !== "en" && langImg(r.p, l)) || r.p.img;
+    d.querySelector("h2").textContent = t.name || r.name;
+    d.querySelector(".tx").innerHTML = richText(t.text || r.text, r);
+    if (d.querySelector(".flav")) d.querySelector(".flav").textContent = t.flavour || r.flavour;
+  });
   d.querySelector(".versions-b").onclick = () => {
     const { as } = rowOf(shown).dataset;
     versionSheet(PRINTS.get(r.id.toUpperCase()).card, { chosen: shown.id, lang: langOf(as), foil: isFoil(as), pick: ({ p, ver }) => show(p, ver) });

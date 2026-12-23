@@ -12,7 +12,7 @@ const TYPE_KINDS = { Unit: ["", "Champion", "Signature", "Token"], Spell: ["", "
 // the tokens the table has pictures of (riftbound-tts, cards.json), by the names it finds them by
 const TABLE_TOKENS = ["Buff", "Empowered", "XP Tracker", "Recruit", "Gold", "Sprite", "Mech", "Bird", "Sand Soldier", "Reflection", "Tentacle", "Bomb", "Shadow Clone", "Baron Pit", "Brush"];
 // what a drawn face shows: a card saved again with the same keeps its picture, also on a device without the fonts
-const FACE = ["name", "type", "supertype", "domains", "energy", "power", "might", "tags", "text", "flavour", "artist", "copyright", "code", "no", "rarity", "frame", "frameFile", "art", "front", "full"];
+const FACE = ["name", "type", "supertype", "domains", "energy", "power", "might", "tags", "text", "flavour", "artist", "copyright", "code", "no", "rarity", "remind", "frame", "frameFile", "art", "front", "full"];
 const flat = (x) => JSON.stringify(x && typeof x === "object" && !Array.isArray(x) ? Object.entries(x).sort() : x || null);
 // b.fonts: slot -> the font it was drawn with; another one here is a reason to draw it again, one that isn't here is none
 const sameFace = (a, b, frame) => FACE.every((k) => flat(a[k]) === flat(b[k])) && Object.entries(fontsUsed(frame)).every(([k, n]) => b.fonts?.[k] === n);
@@ -219,8 +219,9 @@ function framesSheet() {
       try {
         for (const c of cards) {
           b.textContent = `Drawing ${++n} of ${cards.length}…`;
-          const pics = await kept(await painted(c, await lookOf(c)), c.type), rec = STORE.get("card", c.id);
-          STORE.put("card", c.id, { ...rec, ...pics, frameFile: frameOf(id).file, fonts: fontsUsed(frame) });
+          const look = await lookOf(c), pics = await kept(await painted(c, look), c.type), rec = STORE.get("card", c.id), tr = {};
+          for (const [l, t] of Object.entries(c.tr || {})) tr[l] = { ...t, ...(await kept(await painted(translated(c, l), look), c.type)) };
+          STORE.put("card", c.id, { ...rec, ...pics, ...(c.tr ? { tr } : {}), frameFile: frameOf(id).file, fonts: fontsUsed(frame) });
         }
         toast(`${cards.length === 1 ? "1 card" : `${cards.length} cards`} drawn again`);
       } catch (e2) { err(e2.message); }
@@ -277,7 +278,8 @@ function edit(id, from = null) {
       </div>
       <button type="button" class="btn text download">Download the picture</button></div>
     <div class="fields">
-      <label class="field"><span>Name</span><input name="name" maxlength="80" autocomplete="off" required value="${esc(v.name || "")}"></label>
+      <div class="tongues tr"></div>
+      <label class="field tr"><span>Name</span><input name="name" maxlength="80" autocomplete="off" required value="${esc(v.name || "")}"></label>
       <label class="field"><span>Type</span><select name="type">${Object.keys(TYPE_KINDS).map((t) => `<option${t === (v.type || "Unit") ? " selected" : ""}>${t}</option>`).join("")}</select></label>
       <div class="kinds"></div>
       <label class="field instead"><span>On the table, instead of</span><select name="replaces"><option value="">nothing: a token of its own</option>${TABLE_TOKENS.map((t) => `<option${t === v.replaces ? " selected" : ""}>${t}</option>`).join("")}</select></label>
@@ -285,16 +287,18 @@ function edit(id, from = null) {
       <datalist id="champs">${[...new Set(LEGENDS.map((l) => l.champion))].sort().map((c) => `<option>${esc(c)}</option>`).join("")}</datalist>
       <fieldset class="field"><legend>Domains</legend><div class="chips">${S.domainOrder.map((x) => check("domains", cap(x), v.domains?.includes(cap(x)), `${ICONS.domain(x)}&nbsp;${esc(cap(x))}`)).join("")}</div></fieldset>
       <div class="nums"><span class="field c"><span>Energy</span>${stepper("energy", v.energy || 0, { max: 20, label: "Energy" })}</span><span class="field c"><span>Power</span>${stepper("power", v.power || 0, { max: 9, label: "Power" })}</span><span class="field m"><span></span>${stepper("might", v.might || 0, { max: 30, label: "Might" })}</span></div>
-      <label class="field"><span>Text</span><textarea name="text" rows="4" maxlength="1500" placeholder="[Tank] When I conquer, draw 1.">${esc(shortText(v.text || ""))}</textarea></label>
-      <ul class="typing" aria-label="What fits here" hidden></ul>
-      <div class="syms" role="group" aria-label="Put a symbol in the text">${[":might:", ":exhaust:", ":1:", ":2:", ":rainbow:", ...S.domainOrder.map((x) => `:${x.toLowerCase()}:`)].map((x) => `<button type="button" data-sym="${x}" title="${x}">${richText(longText(x), null)}</button>`).join("")}<button type="button" data-sym="→" title="Between when it happens and what happens">→</button><button type="button" data-sym="{}" title="The marked word is a target"><span class="target">unit</span></button>${signs("—", "•")}</div>
-      <details class="layers"><summary>Writing the text</summary><dl><dt>:1:, :might:, :exhaust:, :rainbow:, :fury:</dt><dd>Symbols. A colon shows what there is; Tab takes the first.</dd><dt>[Tank], [Equip :1:]</dt><dd>A keyword's banner, with its cost.</dd><dt>[Reaction][&gt;]</dt><dd>A pointed banner, before what it does. A second one fits into it: [Empowered][&gt;][&gt;&gt;][Deathknell][&gt;].</dd>
-        <dt>-&gt; and {gear}</dt><dd>The arrow and the grey box for a target, as on cards since Legacy.</dd><dt>Enter, Shift + Enter</dt><dd>A new paragraph, or only a new line (it shows as ↵ here).</dd><dt>- or •</dt><dd>At the start of a line: a list item. Enter begins the next one, and once more ends the list. An empty line before an item leaves a gap.</dd><dt>--, &quot;</dt><dd>A long dash —, and quotes: they turn into “ ” on the card.</dd><dt>- at the start of a line</dt><dd>A list. An empty line before it leaves a gap.</dd></dl></details>
-      <p class="shown"></p>
+      <label class="field tr"><span>Text</span><textarea name="text" rows="4" maxlength="1500" placeholder="[Tank] When I conquer, draw 1.">${esc(shortText(v.text || ""))}</textarea></label>
+      <div class="terms tr" hidden></div>
+      <ul class="typing tr" aria-label="What fits here" hidden></ul>
+      <div class="syms tr" role="group" aria-label="Put a symbol in the text">${[":might:", ":exhaust:", ":1:", ":2:", ":rainbow:", ...S.domainOrder.map((x) => `:${x.toLowerCase()}:`)].map((x) => `<button type="button" data-sym="${x}" title="${x}">${richText(longText(x), null)}</button>`).join("")}<button type="button" data-sym="→" title="Between when it happens and what happens">→</button><button type="button" data-sym="{}" title="The marked word is a target"><span class="target">unit</span></button>${signs("—", "•")}</div>
+      <div class="explains tr"><label class="chip-check"><input type="checkbox" name="remind"${v.remind ? " checked" : ""}><span>Explain the keywords</span></label><button type="button" class="btn text write-out" title="To change them, or keep only some">Write the reminders into the text</button></div>
+      <details class="layers tr"><summary>Writing the text</summary><dl><dt>:1:, :might:, :exhaust:, :rainbow:, :fury:</dt><dd>Symbols. A colon shows what there is; Tab takes the first.</dd><dt>[Tank], [Equip :1:]</dt><dd>A keyword's banner, with its cost.</dd><dt>[Reaction][&gt;]</dt><dd>A pointed banner, before what it does. A second one fits into it: [Empowered][&gt;][&gt;&gt;][Deathknell][&gt;].</dd>
+        <dt>-&gt; and {gear}</dt><dd>The arrow and the grey box for a target, as on cards since Legacy.</dd><dt>Enter, Shift + Enter</dt><dd>A new paragraph, or only a new line (it shows as ↵ here).</dd><dt>- or •</dt><dd>At the start of a line: a list item. Enter begins the next one, and once more ends the list. An empty line before an item leaves a gap.</dd><dt>--, &quot;</dt><dd>A long dash —, and quotes: they turn into “ ” on the card.</dd><dt>Explain the keywords</dt><dd>Puts the game's reminder texts on the card, for keywords that have none in your text. Your text stays as it is; the button beside it writes them in, to change them.</dd></dl></details>
+      <p class="shown tr"></p>
       <fieldset class="field"><legend>Makes these tokens (✦ on the table)</legend><div class="chips">${tokens.map(([k, n]) => check("makes", k, v.makes?.includes(k), esc(n))).join("")}</div></fieldset>
-      <div class="field"><span>Tags</span>${tagInput("tags", v.tags || [], [])}</div>
-      <label class="field"><span>Flavour text</span><textarea name="flavour" rows="2" maxlength="500" placeholder="&quot;Quote&quot;, then --Name on its own line">${esc(v.flavour || "")}</textarea></label>
-      <div class="syms" data-into="flavour" role="group" aria-label="Put a character in the flavour text">${signs("“”", "—", "•")}</div>
+      <div class="field tr tags-field"><span>Tags</span>${tagInput("tags", v.tags || [], [])}</div>
+      <label class="field tr"><span>Flavour text</span><textarea name="flavour" rows="2" maxlength="500" placeholder="&quot;Quote&quot;, then --Name on its own line">${esc(v.flavour || "")}</textarea></label>
+      <div class="syms tr" data-into="flavour" role="group" aria-label="Put a character in the flavour text">${signs("“”", "—", "•")}</div>
       <fieldset class="field gems"><legend>Rarity: <span class="gem-said"></span></legend><div class="chips">${RARITY_ORDER.map((r) => `<label class="chip-check" title="${esc(r)}"><input type="radio" name="rarity" value="${esc(r)}"${r === (v.rarity || "Common") ? " checked" : ""}><span>${gem(r)}</span></label>`).join("")}</div></fieldset>
       <label class="field"><span>Artist</span><input name="artist" maxlength="80" autocomplete="off" value="${esc(v.artist || "")}"></label>
       <label class="field"><span>Copyright, under the artist</span><input name="copyright" maxlength="60" autocomplete="off" placeholder="(c)2026 Your name: (c) becomes ©" value="${esc((was || from ? v.copyright : last("copyright")) || "")}"></label>
@@ -312,22 +316,28 @@ function edit(id, from = null) {
   const best = () => bestFrame(f.type.value, f.rarity.value, f.supertype?.value)?.id || null;
   let auto = false; // the frame is the one for this type and rarity, and follows them; one chosen by hand stays while it fits
   const several = (name) => [...f.querySelectorAll(`[name=${name}]:checked`)].map((x) => x.value), num = (name) => Math.max(0, Math.round(Number(f[name].value) || 0));
+  // what it says in each language; the fields hold the one that's shown
+  let tongueNow = "en";
+  const says = { en: null, ...Object.fromEntries(Object.entries(v.tr || {}).map(([l, t]) => [l, { name: t.name || "", text: t.text || "", flavour: t.flavour || "", tags: t.tags || [] }])) }, pics = {}; // pics: finished pictures in other languages
+  const keep = () => { says[tongueNow] = { name: f.name.value.trim().replace(/\s+/g, " "), text: longText(f.text.value.replace(/\r/g, "").trim()), flavour: f.flavour.value.replace(/\r/g, "").trim(), tags: splitTags(f.tags.value) }; };
   const values = () => {
-    const type = f.type.value, supertype = f.supertype?.value || null;
-    return { name: f.name.value.trim().replace(/\s+/g, " "), type, supertype, domains: several("domains"), makes: several("makes"), text: longText(f.text.value.replace(/\r/g, "").trim()), tags: splitTags(f.tags.value), replaces: (supertype === "Token" && f.replaces.value) || null, artist: f.artist.value.trim() || null, copyright: f.copyright.value.trim() || null, code: f.code.value.trim().toUpperCase() || null, no: f.no.value.trim() || null,
+    keep();
+    const type = f.type.value, supertype = f.supertype?.value || null, { en, ...others } = says;
+    return { name: en.name, type, supertype, domains: several("domains"), makes: several("makes"), text: en.text, tags: en.tags, remind: f.remind.checked, ...(Object.keys(others).length ? { tr: others } : {}), replaces: (supertype === "Token" && f.replaces.value) || null, artist: f.artist.value.trim() || null, copyright: f.copyright.value.trim() || null, code: f.code.value.trim().toUpperCase() || null, no: f.no.value.trim() || null,
       champion: (type === "Legend" || ["Champion", "Signature"].includes(supertype)) && f.champion.value.trim() ? f.champion.value.trim() : null,
-      energy: costs(type) ? num("energy") : 0, power: costs(type) ? num("power") : 0, might: hasMight(type) ? num("might") : 0, rarity: f.rarity.value, flavour: f.flavour.value.replace(/\r/g, "").trim() || null };
+      energy: costs(type) ? num("energy") : 0, power: costs(type) ? num("power") : 0, might: hasMight(type) ? num("might") : 0, rarity: f.rarity.value, flavour: en.flavour || null };
   };
   let pending = null, frame = 0;
   const number = id || CUSTOM.nextId();
   const put = (face) => shown($("canvas", d), face);
   const drawnLook = () => ({ ...look, full: f.full.checked });
   function show() {
-    const x = values(), own = how === "own", moves = f.moves.value === "front" && look.front ? "front" : "art", at = look[moves];
-    $(".shown", d).innerHTML = x.text ? richText(x.text, null) : "";
+    const all = values(), x = translated(all, tongueNow), own = how === "own", moves = f.moves.value === "front" && look.front ? "front" : "art", at = look[moves];
+    $(".shown", d).innerHTML = x.text ? richText(x.remind ? explain(x.text, { lang: tongueNow, domains: x.domains }) : x.text, null) : "";
+    $(".write-out", d).disabled = explain(x.text, { lang: tongueNow, domains: x.domains }) === x.text;
     $(".pic-own", d).hidden = !own;
     $(".pic-drawn", d).hidden = own;
-    if (own) { const of = img || old; put(of ? faceOf(of, x.type) : canvasOf(x.type === "Battlefield" ? TALL : BIG, x.type === "Battlefield" ? BIG : TALL)); $(".download", d).hidden = !of; return; }
+    if (own) { const of = tongueNow === "en" ? img || old : pics[tongueNow]; put(of ? faceOf(of, x.type) : canvasOf(x.type === "Battlefield" ? TALL : BIG, x.type === "Battlefield" ? BIG : TALL)); $(".download", d).hidden = !of; return; }
     $(".download", d).hidden = !look.frame;
     if (!look.frame) return;
     for (const k of ["art", "front"]) $(`[data-off=${k}]`, d).hidden = !look[k];
@@ -342,6 +352,47 @@ function edit(id, from = null) {
     if (!wait.length || !$("canvas", d).dataset.drawn) { put(face); $("canvas", d).dataset.drawn = "1"; }
     if (wait.length && !pending) pending = Promise.all(wait).then(() => { pending = null; if (d.open) show(); });
   }
+  // the languages: English, the ones it has, and another. In one the English stands above each field
+  const LINES = [["name", "Name"], ["text", "Text"], ["flavour", "Flavour text"]];
+  function tongues() {
+    const have = Object.keys(says), more = Object.keys(CARD_LANGS).filter((l) => !have.includes(l)), box = $(".tongues", d), en = says.en, other = tongueNow !== "en";
+    box.innerHTML = `<div class="pills" role="group" aria-label="Language">${have.map((l) => `<button type="button" class="pill-btn" data-tongue="${l}" aria-pressed="${l === tongueNow}">${CARD_LANGS[l]?.name || l}</button>`).join("")}</div>${more.length ? `<label class="field add-tongue"><span class="sr">Another language</span><select name="tongue"><option value="">+ Language</option>${more.map((l) => `<option value="${l}">${CARD_LANGS[l].name}</option>`).join("")}</select></label>` : ""}${other ? `<label class="chip-check"><input type="checkbox" name="blind"${localStorage.getItem("rb-card-blind") ? " checked" : ""}><span>Hide the English</span></label><button type="button" class="btn text danger-text drop-tongue">Take ${esc(CARD_LANGS[tongueNow]?.name || tongueNow)} out</button>` : ""}`;
+    f.classList.toggle("in-tongue", other);
+    f.classList.toggle("blind", other && !!localStorage.getItem("rb-card-blind"));
+    f.querySelectorAll(".orig").forEach((o) => o.remove());
+    if (other) for (const [k] of LINES) if (en[k]) f[k].closest(".field").insertAdjacentHTML("beforebegin", `<p class="orig tr" tabindex="0" lang="en">${k === "name" ? esc(en[k]) : richText(en[k], null)}</p>`);
+    for (const [k] of LINES) f[k].lang = tongueNow === "zh" ? "zh-Hans" : tongueNow === "tc" ? "zh-Hant" : tongueNow;
+    // words to build the text from, those the English has
+    const terms = other && TERMS[tongueNow] && en.text ? TERMS[tongueNow].filter(([e], i, all) => new RegExp(`\\b${e}s?\\b`, "i").test(all.slice(0, i).reduce((t, [x]) => t.replace(new RegExp(`\\b${x}s?\\b`, "gi"), "·"), en.text))) : [];
+    const kws = other ? [...new Map([...en.text.matchAll(/\[(\p{L}[\p{L} -]*?)(?: ?\d+)?(?: ?:rb_\w+?:)*\]/gu)].map((m) => [m[1].toLowerCase(), m])).values()].map((m) => [m[0], `${kwIn(m[1], tongueNow)}`]) : [];
+    $(".terms", d).hidden = !terms.length && !kws.length;
+    $(".terms", d).innerHTML = [...kws.map(([put, say]) => `<button type="button" data-put="${esc(put)}"><b>${esc(say)}</b> <small>${esc(put.replace(/ ?:rb_\w+:/g, ""))}</small></button>`), ...terms.map(([e, w]) => `<button type="button" data-put="${esc(w.replace(/^…|…$/g, "").replace(/…/g, ""))}"><b>${esc(w)}</b> <small>${esc(e)}</small></button>`)].join("");
+  }
+  function speak(l) {
+    if (l === tongueNow) return;
+    keep();
+    tongueNow = l;
+    const t = (says[l] ||= { name: "", text: "", flavour: "", tags: [] });
+    f.name.value = t.name; f.text.value = shortText(t.text); f.flavour.value = t.flavour;
+    const auto = l === "en" ? [] : (says.en.tags || []).map((x) => tagIn(x, l));
+    $(".tags-field", d).innerHTML = `<span>Tags</span>${tagInput("tags", t.tags, [])}${auto.length ? `<p class="note">Without any: ${esc(auto.join(", "))}</p>` : ""}`;
+    f.name.placeholder = l === "en" ? "" : says.en.name;
+    if (how === "own" && l !== "en" && !pics[l] && was?.tr?.[l]?.pic) fetch(CUSTOM.pic(was.tr[l].pic)).then((r) => r.blob()).then(createImageBitmap).then((x) => { pics[l] ||= x; if (d.open && tongueNow === l) show(); }).catch(() => err("Its picture in this language can't be loaded now; it stays as it is"));
+    hints.at = null; typed.hidden = true;
+    tongues();
+    show();
+  }
+  f.addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (b?.dataset.tongue) return speak(b.dataset.tongue);
+    if (b?.dataset.put) { const at = f.text.selectionStart; f.text.setRangeText(b.dataset.put, at, f.text.selectionEnd, "end"); f.text.focus(); f.text.dispatchEvent(new Event("input", { bubbles: true })); return; }
+    if (b?.matches(".write-out")) { const x = translated(values(), tongueNow), lang = tongueNow; f.text.value = shortText(explain(says[lang].text || x.text, { lang, domains: x.domains })); f.remind.checked = false; f.text.dispatchEvent(new Event("input", { bubbles: true })); return; }
+    if (b?.matches(".drop-tongue")) {
+      const l = tongueNow, t = (keep(), says[l]);
+      if ((t.name || t.text || t.flavour) && !(await ask(`Take what it says in ${CARD_LANGS[l]?.name || l} out?`, { yes: "Take out", danger: true }))) return;
+      speak("en"); delete says[l]; delete pics[l]; dirty = true; tongues(); show();
+    }
+  });
   const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => d.open && show()); };
   const rect = (k) => (k === "front" ? frontAt(drawnLook()) : picAt(look.art.img, look.art.at, look.frame, f.full.checked));
   const fitted = (k) => (k === "front" ? frontAt({ ...drawnLook(), front: { ...look.front, at: null } }) : picAt(look.art.img, null, look.frame, f.full.checked));
@@ -400,7 +451,8 @@ function edit(id, from = null) {
   // was it one?
   async function read(file, as) {
     try {
-      if (as === "own") { img = await createImageBitmap(file); keeps = false; }
+      if (as === "own" && tongueNow !== "en") pics[tongueNow] = await createImageBitmap(file);
+      else if (as === "own") { img = await createImageBitmap(file); keeps = false; }
       else { look[as] = { ...(await artwork(file)), at: null }; if (as === "front") f.moves.value = "front"; }
       dirty = true; err(""); show();
       return true;
@@ -409,6 +461,8 @@ function edit(id, from = null) {
   f.addEventListener("input", (e) => {
     if (e.target.type === "file") return;
     if (e.target.name === "moves") return show();
+    if (e.target.name === "tongue") { const l = f.tongue.value; dirty = true; if (l) speak(l); return f.name.focus(); }
+    if (e.target.name === "blind") { try { if (f.blind.checked) localStorage.setItem("rb-card-blind", "1"); else localStorage.removeItem("rb-card-blind"); } catch { /* */ } return f.classList.toggle("blind", f.blind.checked); }
     if (e.target.name === "zoom") { const k = moving(); return k && move(0, 0, (fitted(k).w * 2 ** Number(f.zoom.value)) / rect(k).w); }
     if (e.target.name === "how") {
       how = f.how.value;
@@ -426,7 +480,7 @@ function edit(id, from = null) {
     if (e.target.name === "rarity") gemSaid();
     if (e.target.name === "type") kinds(true); else if (e.target.name === "rarity") framed(true); else if (e.target.name === "supertype") { fields(); framed(true); }
     if (e.target.name === "makes") byHand.add(e.target.value);
-    if (e.target.name === "text") for (const b of boxes) if (!byHand.has(b.value)) b.checked = said(label(b));
+    if (e.target.name === "text" && tongueNow === "en") for (const b of boxes) if (!byHand.has(b.value)) b.checked = said(label(b));
     show();
   });
   f.addEventListener("change", (e) => { if (e.target.name === "tags" || e.target.type === "number") { dirty = true; show(); } }); // the − and + of a number say only "change"
@@ -434,7 +488,7 @@ function edit(id, from = null) {
   for (const b of d.querySelectorAll("[data-off]")) b.onclick = () => { look[b.dataset.off] = null; dirty = true; show(); };
   $(".reset", d).onclick = () => { const k = moving(); if (k) { look[k] = { ...look[k], at: null }; dirty = true; show(); } };
   $(".download", d).onclick = async () => {
-    try { const x = values(), of = how === "own" ? faceOf(img || old, x.type) : await painted({ ...x, id: number }, drawnLook()); cut(of).toBlob((b) => save(b, `${x.name || "card"}.png`)); } catch (e) { err(e.message); }
+    try { const x = translated(values(), tongueNow), of = how === "own" ? faceOf(tongueNow === "en" ? img || old : pics[tongueNow], x.type) : await painted({ ...x, id: number }, drawnLook()); cut(of).toBlob((b) => save(b, `${x.name || "card"}.png`)); } catch (e) { err(e.message); }
   };
   // the artwork moves with the pointer, the arrow keys and the wheel
   const canvas = $("canvas", d);
@@ -515,6 +569,7 @@ function edit(id, from = null) {
       if (!d.open || read.includes(false)) return;
     }
     const x = values(), key = nameKey(x.name);
+    if (!x.name || official.has(key)) speak("en");
     if (!x.name) { f.name.focus(); return err("It needs a name"); }
     if (official.has(key) || CUSTOM.all().some((c) => c.id !== id && !c.gone && nameKey(c.name) === key)) { f.name.focus(); return err("There's already a card with that name"); }
     const rival = x.replaces && CUSTOM.all().find((c) => c.id !== id && !c.gone && c.replaces === x.replaces);
@@ -538,6 +593,12 @@ function edit(id, from = null) {
         Object.assign(rec, await kept(rec.drawn ? await painted({ ...x, id: at }, drawnLook()) : faceOf(img || old || (await savedPic()), x.type), x.type));
         if (rec.drawn) rec.fonts = fontsUsed(look.frame);
       }
+      // the same in its other languages: drawn anew if something on it changed
+      if (x.tr) rec.tr = {};
+      for (const [l, t] of Object.entries(x.tr || {})) {
+        const before = was?.tr?.[l], texts = (q) => flat([q?.name, q?.text, q?.flavour, q?.tags].map((y) => y || "")), stays = before?.pic && battle(was.type) === battle(x.type) && (rec.drawn ? was.drawn && same && texts(before) === texts(t) : !pics[l]);
+        rec.tr[l] = { ...t, ...(stays ? { pic: before.pic, table: before.table || null } : rec.drawn ? await kept(await painted({ ...translated(x, l), id: at }, drawnLook()), x.type) : pics[l] ? await kept(faceOf(pics[l], x.type), x.type) : {}) };
+      }
       STORE.put("card", at, rec);
       saved = true;
       d.close();
@@ -554,6 +615,8 @@ function edit(id, from = null) {
     toast(`${was.name} taken out`, { undo: () => { const { id: _, ...rec } = was; STORE.put("card", id, rec); } });
   };
   $(".save", d).disabled = !!was?.drawn && !from && !!(was.art || was.front); // until it's there, or it would be saved without its artwork
+  keep();
+  tongues();
   kinds();
   show();
   if (was?.drawn && !from) Promise.all([loadArt(was.art), loadArt(was.front)]).then(([art, front]) => { look.art ||= art; look.front ||= front; $(".save", d).disabled = false; if (d.open) show(); }).catch((e) => err(`Its artwork can't be loaded now: ${e.message}`));

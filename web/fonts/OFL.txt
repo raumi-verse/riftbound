@@ -1,15 +1,17 @@
 The fonts in this folder are modified versions of free fonts, under other names (rb Names, rb Text, rb Keywords, rb Small):
-latin letters only, with their weight, width, slant and spacing fitted to the cards. They stay under the licence below.
+the latin ones with their weight, width, slant and spacing fitted to the cards. They stay under the licence below.
 
 names-700, names-600i: Proza Libre (names-700 with the digits of Sansita)
 text-500: Barlow Semi Condensed
 text-500i, text-300i, small-400: Roboto Condensed
 keywords-700i: Mohave
+names-zh: Douyin Sans (rb Names SC), simplified Chinese
 
 Copyright (c) 2015 by Jasper de Waard. All rights reserved.
 Copyright 2016 The Sansita Project Authors (omnibus.type@gmail.com)
 Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
 Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
+copyright(c)2023 by Beijing Zitiao Network Technology Co., Ltd. All rights reserved.
 Copyright 2019 The Mohave Project Authors (https://github.com/bghryct/Mohave-Typefaces)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

@@ -20,7 +20,7 @@ function versionOrder(card) {
 // a printing in a language: printed in it, or you have copies counted in it all the same
 const inLang = (p, lang) => langsOf(p).includes(lang) || langCopies(p.id, lang) > 0;
 // the languages the card is printed in, yours first
-const cardLangs = (card) => [...new Set([...myLangs(), ...ALL_LANGS])].filter((l) => card.printings.some((p) => inLang(p, l)));
+const cardLangs = (card) => [...new Set([...myLangs(), ...ALL_LANGS, ...card.printings.flatMap(langsOf)])].filter((l) => card.printings.some((p) => inLang(p, l)));
 // what makes a printing worth its own tile, in short
 const printBadges = (p) => [p.alt ? (p.rarity === "Showcase" ? "Showcase" : "Alt art") : "", p.overnumbered ? "Overnumbered" : "", p.signature ? "Signed" : "",
   p.promo ? p.kind.split(" · ").filter((k) => !/^(Alt Art|Overnumbered|Signed)$/.test(k)).join(" · ") || "Promo" : ""].filter(Boolean);

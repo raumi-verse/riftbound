@@ -135,9 +135,14 @@ function fontFor({ role, weight, italic }, sample) {
   const stand = quoted([...(loaded.has(LIKE[role]) ? [LIKE[role]] : role === "title" ? families("body").filter(hasFont) : []), "system-ui", "sans-serif"]);
   return { fonts: `${used ? `${quoted([used])}, ` : ""}${stand}`, used, demo: !!there.length && !full, like: !there.length, stand, want, asked: !!mine, how, weight, italic: !!italic };
 }
+// The language of the card being drawn (lang.js), null for English. Its fonts come before the latin ones, but not for numbers
+// and the small print, which every language has as English does
+let TONGUE = null;
+const tongue = (st, role) => { const f = CARD_LANGS[TONGUE]?.fonts?.[role]; return f ? { ...st, fonts: `${quoted([f[0]])}, ${st.fonts}`, weight: f[1], demo: false } : st; };
 function styleOf(k, frame) {
   const d = STYLES[k], s = frame.slots[k], st = s?.style || {};
-  return { ...fontFor({ role: d.role, weight: st.weight || d.weight, italic: st.italic ?? d.italic }, fontNames(st.family)), color: st.color || "#fff" };
+  const own = { ...fontFor({ role: d.role, weight: st.weight || d.weight, italic: st.italic ?? d.italic }, fontNames(st.family)), color: st.color || "#fff" };
+  return d.role === "small" || /^(energy|power|might)$/.test(k) ? own : tongue(own, /^(subtitle|flavour)$/.test(k) ? k : d.role);
 }
 const typed = (frame) => Object.keys(frame.slots).filter((k) => STYLES[k] && !(["type", "tags"].includes(k) && frame.slots.tagline));
 // slot -> the font it's drawn with here; what is drawn in the system's isn't in it
@@ -229,7 +234,7 @@ function rune(g, sym, x, y, high, color, wait) {
   if (p) { const w = (h * p.naturalWidth) / p.naturalHeight; g.drawImage(ink(g, p, sym, color, h, true), x - w / 2, y - h / 2, w, h); }
 }
 
-const CJK = "\\u2e80-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef", CLOSING = "、。，．：；！？）」』】";
+const CJK = "\\u2e80-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef", CLOSING = "、。，．：；！？）」』】”’…〜ー々ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ", OPENING = "（「『【“‘"; // what doesn't begin a line, and what doesn't end one
 const WORDS = new RegExp(`\\s+|[${CLOSING}]+|[${CJK}]|[^\\s${CJK}]+`, "gu");
 const fontOf = (st, px, o = {}) => `${o.note || st.italic ? "italic " : ""}${o.bold ? 700 : st.weight} ${px}px ${st.fonts}`;
 // a piece of text: {w, draw(x, y)}. What a demo font lacks is drawn in the stand-in, a number wholly so (o.whole)
@@ -260,9 +265,9 @@ const bannerColor = once((file) => {
 // The text in rows no wider than wide: [[{draw(x, y), x, w}]], one that begins a paragraph with .para. A line breaks at
 // spaces, between Chinese characters (never before a closing mark), and inside a word only if that is wider than the line.
 function layText(g, pieces, px, wide, st, wait) {
-  const rows = [[]];
+  const rows = [[]], big = px * (CARD_LANGS[TONGUE]?.big || 1); // big: for banners and symbols
   // hang: where a list's lines begin; bare: nothing in the row yet but a bullet; open: what comes without a space joins the word
-  let x = 0, hang = 0, bare = true, word = [], gap = false, open = false;
+  let x = 0, hang = 0, bare = true, word = [], gap = false, open = false, glue = false;
   const flush = () => {
     if (!word.length) return;
     g.font = fontOf(st, px);
@@ -275,16 +280,17 @@ function layText(g, pieces, px, wide, st, wait) {
   const add = (a, joins = open) => { if (!joins) flush(); word.push(a); open = true; };
   const image = (file, high, or, o, sym = "rune_", [left, right, down] = [0, 0, -0.04]) => {
     const p = picture(file, wait), w = p.img ? (high * p.img.naturalWidth) / p.img.naturalHeight : high;
-    return p.failed ? write(g, or, st, px, { ...o, bold: true }) : { w: w - high * (left + right), draw: (ax, y) => { if (p.img) g.drawImage(ink(g, p.img, sym, CARD_COLORS[or] || st.color, high, or in CARD_COLORS), ax - high * left, y - high / 2 + px * down, w, high); } };
+    const air = TONGUE && CARD_LANGS[TONGUE].size && sym !== "rune_" ? px * 0.07 : 0; // no spaces beside it in Chinese and Japanese
+    return p.failed ? write(g, or, st, px, { ...o, bold: true }) : { w: w - high * (left + right) + air * 2, draw: (ax, y) => { ax += air; if (p.img) g.drawImage(ink(g, p.img, sym, CARD_COLORS[or] || st.color, high, or in CARD_COLORS), ax - high * left, y - high / 2 + px * down, w, high); } };
   };
   // A keyword's banner: the game's picture, or drawn like it, in the colour of its family's ("Assault 4" as Assault's) or
   // grey, with its cost inside and pointed before what it does; the next one of two fits into the point
-  const keyword = (p, next) => {
+  const keyword = (p, next, px = big) => {
     const [file, n] = kwFile(p.kw), known = file && picture(file, wait);
     if (file && !n && !p.cost.length && !p.arrow && !p.joined && !fontFor(KEYWORD).used) return image(file, px, p.kw, p);
     const color = known?.img ? bannerColor(file) : NEW_KW[p.kw.toLowerCase()] || "#6b6f70", on = isLight(color) ? "#14180c" : "#ffffff", size = px * KEYWORD.size, by = px * SLANT, tip = px * 0.27;
     // its cost: symbols as large as in the text, only energy smaller
-    const t = write(g, p.kw.toUpperCase(), { ...fontFor(KEYWORD), color: on }, size), pad = size * 0.32, from = pad + (p.joined ? tip * 0.8 : 0);
+    const t = write(g, (p.say || p.kw).toUpperCase(), { ...tongue(fontFor(KEYWORD), KEYWORD.role), color: on }, size), pad = size * 0.32, from = pad + (p.joined ? tip * 0.8 : 0);
     let end = from + t.w + (p.cost.length ? px * 0.04 : 0);
     const costs = p.cost.map((c) => {
       const q = picture(symFile(c), wait), [size, left, right] = symbolOf(c), high = px * size * (/^energy/.test(c) ? 0.86 : 1), wide = q.img ? (high * q.img.naturalWidth) / q.img.naturalHeight : high, at = end + px * 0.13 - high * left;
@@ -304,7 +310,7 @@ function layText(g, pieces, px, wide, st, wait) {
       for (const { q, c, high, wide, at } of costs) if (q.img) g.drawImage(ink(g, q.img, c, on, high, true), ax + at, y - high / 2 - px * 0.05, wide, high);
     } };
   };
-  const symbol = (s, o) => { const [size, ...rest] = symbolOf(s); return image(symFile(s), px * size, s.replace(/^\w+_/, ""), o, s, rest); };
+  const symbol = (s, o, px = big) => { const [size, ...rest] = symbolOf(s); return image(symFile(s), px * size, s.replace(/^\w+_/, ""), o, s, rest); };
   const target = (p) => {
     const t = write(g, p.text, { ...st, color: "#101014" }, px, p), pad = px * 0.16;
     return { w: t.w + 2 * pad, draw: (ax, y) => { g.fillStyle = "#c9c9cd"; g.beginPath(); g.roundRect(ax, y - px * 0.53, t.w + 2 * pad, px, px * 0.14); g.fill(); t.draw(ax + pad, y); } };
@@ -319,9 +325,11 @@ function layText(g, pieces, px, wide, st, wait) {
       if (/^\s/.test(s)) { flush(); gap = true; open = false; continue; }
       const cjk = new RegExp(`^[${CJK}]`, "u").test(s), a = write(g, s, st, px, o);
       if (CLOSING.includes(s[0])) add(a, word.length > 0);
+      else if (cjk && glue) add(a, true);
       else if (!cjk && a.w > wide - hang) for (const ch of s) add(write(g, ch, st, px, o), false);
       else add(a, !cjk && open);
       open = !cjk;
+      glue = OPENING.includes(s.at(-1));
     }
   };
   pieces.forEach((p, i) => {
@@ -724,7 +732,7 @@ const ownFrame = (land) => (plain[land] ??= FRAME.read(plainFrame(land)));
 const curly = (t) => String(t || "").replace(/(^|[\s(\[“])"/g, "$1“").replace(/"/g, "”").replace(/(^|[\s(\[“])'(?=\S(?:[^']|'(?=\p{L}))*'(?!\p{L}))/gu, "$1‘").replace(/'/g, "’");
 // flavour text: its lines are lines, not paragraphs, and "- Jinx" names who said it, it's no list
 const flavourPieces = (t) => textPieces((t || "").replace(/(^|\n|["”’'] ?)[-–]{1,2} ?(?=\p{L})/gu, "$1—"), false).map((p) => (p.br ? { ...p, soft: true } : p));
-const faceText = (v, flavour) => [...textPieces(v.text || ""), ...(flavour && v.flavour ? [...(v.text ? [{ br: true }] : []), ...flavourPieces(v.flavour).map((p) => ({ ...p, note: true }))] : [])];
+const faceText = (v, flavour, rules) => [...rules, ...(flavour && v.flavour ? [...(v.text ? [{ br: true }] : []), ...flavourPieces(v.flavour).map((p) => ({ ...p, note: true }))] : [])];
 const cover = (img, a) => { const k = Math.max(a.w / img.width, a.h / img.height), w = img.width * k, h = img.height * k; return { x: a.x + (a.w - w) / 2, y: a.y + (a.h - h) / 2, w, h }; };
 const whole = (W, H) => ({ x: 0, y: 0, w: W, h: H });
 // Where a picture lies on the card. at: {x, y: its middle, w: its width, in card widths and heights}, or null: as it fits
@@ -750,22 +758,27 @@ function setLine(sample, { code, no }, n) {
 // The card v as a canvas. look: {frame, art: {img, at}, front: {img, at}, full: the art goes past its window,
 // scale: so many times as large}. What isn't
 // loaded yet is left out, and its promise put in wait
-const stepOf = (row, s, px) => px * ((row.list ? 1 : s.lead) + (row.para ? PARA : 0)); // how much further down a row is
+const stepOf = (row, s, px) => px * ((CARD_LANGS[TONGUE]?.lead || (row.list ? 1 : s.lead)) + (row.para ? PARA : 0)); // how much further down a row is
+const sizeOf = (k, s) => (s.px || STYLES[k].pt * PT) * (CARD_LANGS[TONGUE]?.size || 1); // of the texts
+// a rules text in pieces, its reminders added if the card explains its keywords, its keywords as the language has them
+const rulesPieces = (v) => textPieces(curly(v.remind ? explain(v.text, { lang: v.lang || "en", domains: v.domains }) : v.text)).map((p) => (p.kw && v.lang ? { ...p, kw: englishKw(p.kw).filter(Boolean).join(" "), say: kwIn(p.kw, v.lang) } : p));
 function paint(v, look, wait = []) {
-  const legend = v.type === "Legend" && v.name?.includes(", "), who = v.champion || (legend ? v.name.split(", ")[0] : null);
+  TONGUE = v.lang && v.lang !== "en" ? v.lang : null;
+  const cut = /[,，、]\s*/, legend = v.type === "Legend" && cut.test(v.name || ""), who = v.champion || (legend ? v.name.split(cut)[0] : null), rules = rulesPieces(v);
+  if (TONGUE) { const p = langReady(TONGUE, [v.name, v.text, v.flavour, ...(v.tags || []), who, typeIn([v.supertype, v.type].filter(Boolean).join(" "), TONGUE), ...rules.map((x) => x.say || x.text)].join("")); if (p) wait.push(p); }
   // the champion is a tag of a legend, a champion and a signature
   if (who && (v.type === "Legend" || ["Champion", "Signature"].includes(v.supertype)) && !(v.tags || []).some((t) => t.toLowerCase() === who.toLowerCase())) v = { ...v, tags: [who, ...(v.tags || [])] };
-  v = { ...v, name: curly(legend ? v.name.replace(/^.*?, /, "") : v.name), text: curly(v.text), flavour: curly(v.flavour), tags: (v.tags || []).map(curly) };
+  v = { ...v, name: curly(legend ? v.name.replace(/^.*?[,，、]\s*/, "") : v.name), text: curly(v.text), flavour: curly(v.flavour), tags: (v.tags || []).map(curly) };
   const { frame, art, front, full } = look, { W, H } = frame, slots = { ...frame.slots }, k = look.scale || 1, c = canvasOf(W * k, H * k), g = c.getContext("2d"), piece = (which) => FRAME.part(frame, which, shows, domains, wait, k);
   g.scale(k, k);
-  const [name, subtitle] = slots.subtitle ? (v.name || "Name").split(/, (.*)/s) : [v.name || "Name"];
+  const [name, subtitle] = slots.subtitle ? (v.name || "Name").split(TONGUE ? /[,，、]\s*(.*)/s : /, (.*)/s) : [v.name || "Name"];
   const has = { name: true, subtitle: !!subtitle, tagline: true, set: true, type: true, typeicon: true, tags: v.tags?.length, text: v.text || (v.flavour && !slots.flavour), flipped: v.text, flavour: v.flavour, energy: costs(v.type) && v.supertype !== "Token", power: costs(v.type) && v.supertype !== "Token" && v.power > 0,
     might: v.type === "Unit" || (v.type === "Gear" && v.might), artist: v.artist, copyright: v.copyright, icon: v.domains?.length, emblems: v.domains?.length, rarity: true };
   const domains = (v.domains || []).map((d) => d.toLowerCase());
   // more flavour text than its band has room for: the band grows upwards, up to half of the rules text's room
   let grown = 0;
   if (frame.band && v.flavour && slots.flavour) {
-    const s = slots.flavour, px = s.px || STYLES.flavour.pt * PT, room = slots.text?.box, rows = layText(g, flavourPieces(v.flavour), px, s.box.w, styleOf("flavour", frame), wait);
+    const s = slots.flavour, px = sizeOf("flavour", s), room = slots.text?.box, rows = layText(g, flavourPieces(v.flavour), px, s.box.w, styleOf("flavour", frame), wait);
     grown = Math.round(Math.max(0, Math.min(rows.reduce((n, r) => n + stepOf(r, s, px), px * 0.4) - s.box.h, (room?.h || 0) / 2)));
     const up = (b, y, h) => ({ ...b, y: b.y + y, h: b.h + h });
     slots.flavour = { ...s, box: up(s.box, -grown, grown) };
@@ -793,7 +806,8 @@ function paint(v, look, wait = []) {
   for (const p of frame.papers) if (p.only.every((x) => shows.has(x))) paper(p);
   if (frame.plate) nameplate();
   lay(2);
-  tagline([[v.supertype, v.type].filter(Boolean).join(" "), ...(v.tags || [])]);
+  const kindOf = typeIn([v.supertype, v.type].filter(Boolean).join(" "), TONGUE);
+  tagline([kindOf, ...(v.tags || [])]);
   lay(3);
 
   // no artwork: the domains' colours, dark towards the text
@@ -877,7 +891,7 @@ function paint(v, look, wait = []) {
     const st = styleOf(k, frame), box = { ...s.box }, below = k === "text" && slots.flavour && !v.flavour ? slots.flavour.box : null;
     if (below && below.y > box.y && below.y + below.h > box.y + box.h) box.h = below.y + below.h - box.y; // the flavour text's room, if there's none
     g.textBaseline = "alphabetic";
-    for (let px = s.px || STYLES[k].pt * PT; ; px -= 0.5) {
+    for (let px = sizeOf(k, s); ; px -= 0.5) {
       const rows = layText(g, pieces, px, box.w, st, wait), step = (r) => stepOf(r, s, px), tall = rows.reduce((n, r) => n + step(r), 0), over = box.h - tall;
       if (over < 0 && px > 14) continue;
       let y = box.y + (s.valign === "middle" ? Math.max(0, over / 2) : s.valign === "bottom" ? Math.max(0, over) : 0) - step(rows[0]) / 2;
@@ -993,8 +1007,8 @@ function paint(v, look, wait = []) {
   }
   line("name", name, down);
   if (subtitle) line("subtitle", subtitle);
-  line("set", setLine(slots.set?.sample, v, String(Number(/\d+/.exec(v.id || "")?.[0]) || 1)));
-  line("type", [v.supertype, v.type, ...(slots.tags || slots.tagline ? [] : (v.tags || []).map((t) => `· ${t}`))].filter(Boolean).join(" "));
+  line("set", setLine(slots.set?.sample, v, String(Number(/\d+/.exec(v.id || "")?.[0]) || 1)).replace(/\bEN$/, CARD_LANGS[TONGUE || "en"].code));
+  line("type", [kindOf, ...(slots.tags || slots.tagline ? [] : (v.tags || []).map((t) => `· ${t}`))].filter(Boolean).join(" "));
   line("tags", (v.tags || []).join(" · "));
   const artist = v.artist && /\bartist\b/i.test(slots.artist?.sample || "") ? slots.artist.sample.replace(/\bartist\b/i, () => v.artist) : v.artist, s = slots.artist;
   if (!v.copyright || slots.copyright || !s) { line("artist", artist); line("copyright", v.copyright); }
@@ -1019,11 +1033,11 @@ function paint(v, look, wait = []) {
   symbols("icon", domains.map((d) => `rune_${d}`));
   const rarity = (v.rarity || "Common").toLowerCase();
   if (rarity !== "promo") symbols("rarity", [`icons/rarity-${rarity}.webp`]);
-  block("text", faceText(v, !slots.flavour));
+  block("text", faceText(v, !slots.flavour, rules));
   if (slots.flavour) block("flavour", flavourPieces(v.flavour));
   if (slots.flipped && v.text) {
     const { x, y, w, h } = slots.flipped.box;
-    g.save(); g.translate(2 * x + w, 2 * y + h); g.rotate(Math.PI); block("flipped", faceText(v, false)); g.restore();
+    g.save(); g.translate(2 * x + w, 2 * y + h); g.rotate(Math.PI); block("flipped", faceText(v, false, rules)); g.restore();
   }
   return c;
 }

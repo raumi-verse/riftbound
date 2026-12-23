@@ -1049,3 +1049,15 @@ nav.pages a[data-new]::after { content: ""; position: absolute; top: 6px; right:
 .export-list > div { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: .8rem; align-items: center; }
 .export-list img { width: 40px; border-radius: 4px; }
 .export-list b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* a card in other languages: only what it says there, the English above each field */
+.own-form.in-tongue > .fields > :not(.tr) { display: none; }
+.own-form .tongues, .own-form .explains { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.tongues .pill-btn[aria-pressed="true"], .own-tongues .pill-btn[aria-pressed="true"] { background: var(--accent); color: var(--crust); }
+.own-form .add-tongue select { min-width: 8.5rem; }
+.own-form .orig { margin: 0 0 -.5rem; padding: .5rem .8rem; border-left: 3px solid var(--accent); color: var(--subtext); white-space: pre-line; }
+.own-form.blind .orig:not(:hover, :focus) { filter: blur(6px); cursor: help; }
+.own-form .terms { display: flex; flex-wrap: wrap; gap: .35rem; }
+.own-form .terms[hidden] { display: none; }
+.own-form .terms button { min-height: 40px; padding: .2rem .7rem; border: 0; border-radius: 12px; background: var(--raised2); color: var(--text); font: inherit; cursor: pointer; }
+.own-form .terms small { color: var(--subtext); }

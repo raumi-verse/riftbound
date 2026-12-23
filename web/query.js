@@ -85,6 +85,8 @@ function playable(r, l) {
 // The languages cards are printed in, the only list of them: code -> [name, short, the word after is: for copies you
 // have in it]. A copy's version is its language and whether it's foil: "" is plain English, "zh-foil" a Chinese foil.
 const LANGS = { en: ["English", "EN", "english"], zh: ["Chinese", "中", "chinese"], tc: ["Traditional Chinese", "繁", "traditional"], fr: ["French", "FR", "french"], ko: ["Korean", "한", "korean"] };
+// no card of the game is printed in Japanese, only your own can be: known, but in no list, import or export
+Object.defineProperty(LANGS, "ja", { value: ["Japanese", "日", "japanese"], enumerable: false });
 const verOf = (lang, foil) => [lang in LANGS && lang !== "en" ? lang : "", foil ? "foil" : ""].filter(Boolean).join("-");
 const langOf = (ver) => { const l = String(ver || "").split("-")[0]; return l in LANGS ? l : "en"; };
 const isFoil = (ver) => String(ver || "").endsWith("foil");

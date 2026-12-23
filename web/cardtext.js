@@ -49,7 +49,7 @@ function keywordBadge(k, r) {
 // A line break is a paragraph, "↵" and one only a new line; lines that begin with "• " or "- " are a list, with a gap before those that follow an empty line.
 //   {text, target} {go: true} the arrow {br: true, soft} {bullet: true} {kw, cost, arrow: "[Action][>]", its banner is
 //   pointed; joined: "[>>]", it follows another closely}
-const PIECES = /:rb_(energy_\d+|might|exhaust|rune_(?:rainbow|fury|calm|mind|body|chaos|order)):|(\[>>\] ?)?\[(\p{L}[\p{L} -]*?(?: \d+)?)((?: ?:rb_\w+?:)*)\](?: ?(\[>\]))?|\[(>+)\]|\{([^{}\n]+)\}|(->|→)|(↵\n?|\n)|[()（）]/gu;
+const PIECES = /:rb_(energy_\d+|might|exhaust|rune_(?:rainbow|fury|calm|mind|body|chaos|order)):|(\[>>\] ?)?\[(\p{L}[\p{L} -]*?(?:(?: |(?<=[^\0-\u024f]))\d+)?)((?: ?:rb_\w+?:)*)\](?: ?(\[>\]))?|\[(>+)\]|\{([^{}\n]+)\}|(->|→)|(↵\n?|\n)|[()（）]/gu;
 function textPieces(t, lists = true) {
   const out = [];
   let at = 0, depth = 0;

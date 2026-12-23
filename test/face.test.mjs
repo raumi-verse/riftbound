@@ -126,3 +126,11 @@ test("rb's own frames: all there, as named, one for every type and rarity", () =
   for (const type of ["Unit", "Spell", "Gear", "Legend", "Battlefield"]) for (const r of ["Common", "Uncommon", "Rare", "Epic", "Showcase", "Promo"]) assert.equal(list.filter((f) => !f.token && f.types.includes(type) && (!f.rarities.length || f.rarities.includes(r))).length, 1, `${type} ${r}`);
   assert.deepEqual(list.filter((f) => f.token).map((f) => f.types[0]), ["Unit", "Gear"]);
 });
+
+test("what a page loads is there offline too", () => {
+  const sw = readFileSync(new URL("web/sw.js", root), "utf8"), kept = new Set([...sw.matchAll(/"([\w./-]+\.(?:js|css|html))"/g)].map((m) => m[1]));
+  for (const f of readdirSync(new URL("web/", root)).filter((x) => x.endsWith(".html"))) {
+    const html = readFileSync(new URL(`web/${f}`, root), "utf8");
+    for (const [, x] of html.matchAll(/(?:src|href)="([\w./-]+\.(?:js|css))"/g)) assert.ok(kept.has(x), `${f}: ${x}`);
+  }
+});
