@@ -201,7 +201,8 @@ section > h2 small { margin-left: .3rem; }
 .card.land, dialog .same button.land, .rot { aspect-ratio: 1039 / 744; position: relative; overflow: hidden; }
 .card.land img, dialog .same button.land img, dialog .big .rot img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; object-fit: cover; }
 .card.land .noimg { position: absolute; inset: 0; aspect-ratio: auto; }
-.rot { display: block; border-radius: 12px; }
+.rot { display: block; border-radius: 3.3% / 4.5%; }
+dialog .big .rot img { border-radius: 0; }
 .card:hover { outline: 2px solid var(--accent); }
 .noimg { display: flex; align-items: center; justify-content: center; aspect-ratio: 744 / 1039; background: var(--surface0); color: var(--text); padding: 1rem; }
 .nprint { position: absolute; right: 6px; bottom: 6px; font-size: 11px; background: #000b; color: #fff; padding: 0 .4em; border-radius: 99px; }
@@ -281,7 +282,7 @@ dialog .prw .own { background: var(--surface0); color: var(--text); }
 .kwt:hover .tip, .kwt:focus .tip { display: block; }
 
 dialog .big { flex: 0 0 min(380px, 45%); }
-dialog .big img { width: 100%; border-radius: 12px; }
+dialog .big img { width: 100%; border-radius: 4.5% / 3.3%; }
 dialog .big.land { flex-basis: min(520px, 55%); }
 dialog .info { flex: 1; overflow: auto; }
 dialog h2 { margin: 0 0 .3rem; }

@@ -125,7 +125,7 @@ async function exported(what, picks, paper, step) {
       images.push({ bytes: await bytesOf(await blobOf(face, "image/jpeg", 0.95)), w: face.width, h: face.height });
       order.push(...Array(n).fill(images.length - 1));
     } else {
-      const face = what === "shop" ? EXPORT.bleed(got.face) : got.face, dots = (Math.min(got.face.width, got.face.height) / CARD_MM.w) * 25.4;
+      const face = what === "shop" ? EXPORT.bleed(got.face) : cut(got.face), dots = (Math.min(got.face.width, got.face.height) / CARD_MM.w) * 25.4;
       files.push({ name: `${what === "shop" && n > 1 ? `${n}x ` : ""}${called(rec)}.png`, bytes: EXPORT.dpi(await bytesOf(await blobOf(face, "image/png")), dots) });
     }
   }
@@ -150,7 +150,7 @@ async function exported(what, picks, paper, step) {
 function exportSheet() {
   const mine = CUSTOM.all().filter((c) => !c.gone), decks = LIB.decks().map((k) => ({ ...k, ids: `${LIB.version(k.version)?.ids || ""} ${LIB.version(k.version)?.side || ""}`.split(/\s+/) })).filter((k) => k.ids.some((id) => mine.some((c) => c.id === id)));
   const ABOUT = { sheet: "To print yourself: a PDF with nine cards to a page and marks to cut along. Print it at 100%, not fitted to the page.", shop: "To have printed: a PNG per card at about 830 dpi, with 3 mm of bleed on every side (69 × 94 mm).",
-    png: "A PNG per card as it's on the table, 63 × 88 mm at 415 dpi.", source: "A ZIP with the values, artwork, cut-outs, frames and pictures, to keep or to use elsewhere." };
+    png: "A PNG per card with round, transparent corners, 63 × 88 mm at 415 dpi.", source: "A ZIP with the values, artwork, cut-outs, frames and pictures, to keep or to use elsewhere." };
   const d = sheet({ title: "Export", cls: "wide tall", html: `<form class="export-form">
       ${seg("As", "what", [["sheet", "Sheets"], ["shop", "Print shop"], ["png", "Pictures"], ["source", "Source"]], "sheet")}<p class="note about"></p>
       <div class="paper">${seg("Paper", "paper", Object.keys(PAPERS).map((k) => [k, k]), /^en-(US|CA)$/.test(navigator.language) ? "Letter" : "A4")}</div>

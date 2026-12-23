@@ -197,7 +197,7 @@ in: the sync server keeps the pictures, and **anybody with a picture's address c
   as sharp as the card. The band behind the flavour text grows with it.
 - **Export** saves the cards you choose, in as many copies as you say or as a deck has: **Sheets** is a PDF with nine to a page
   (A4 or Letter) and cutting marks, to print at 100%; **Print shop** a PNG each with 3 mm of bleed, at 830 dpi if the card is
-  drawn here and its fonts are on this device; **Pictures** a PNG each as on the table; **Source** the values, artwork, frames
+  drawn here and its fonts are on this device; **Pictures** a PNG each with round, transparent corners; **Source** the values, artwork, frames
   and pictures in a ZIP.
 - **The text** is set like the game's: `[Tank]` is a banner, `[Equip :rb_energy_1:]` one with its cost, `[Reaction][>]` one that
   points at what it does. `->` is the arrow and `{gear}` the grey box for a target that cards have since Legacy. Enter starts a

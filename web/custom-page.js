@@ -427,7 +427,7 @@ function edit(id, from = null) {
   for (const b of d.querySelectorAll("[data-off]")) b.onclick = () => { look[b.dataset.off] = null; dirty = true; show(); };
   $(".reset", d).onclick = () => { const k = moving(); if (k) { look[k] = { ...look[k], at: null }; dirty = true; show(); } };
   $(".download", d).onclick = async () => {
-    try { const x = values(), of = how === "own" ? faceOf(img || old, x.type) : await painted({ ...x, id: number }, drawnLook()); of.toBlob((b) => save(b, `${x.name || "card"}.png`)); } catch (e) { err(e.message); }
+    try { const x = values(), of = how === "own" ? faceOf(img || old, x.type) : await painted({ ...x, id: number }, drawnLook()); cut(of).toBlob((b) => save(b, `${x.name || "card"}.png`)); } catch (e) { err(e.message); }
   };
   // the artwork moves with the pointer, the arrow keys and the wheel
   const canvas = $("canvas", d);

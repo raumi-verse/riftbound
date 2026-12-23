@@ -934,6 +934,13 @@ function paint(v, look, wait = []) {
   }
   return c;
 }
+// the face as a card is cut: its corners round and transparent
+function cut(face) {
+  const c = canvasOf(face.width, face.height), g = c.getContext("2d");
+  g.beginPath(); g.roundRect(0, 0, c.width, c.height, Math.min(c.width, c.height) * 0.045); g.clip();
+  g.drawImage(face, 0, 0);
+  return c;
+}
 // with everything there
 async function painted(v, look) {
   for (let i = 0; i < 6; i++) {
