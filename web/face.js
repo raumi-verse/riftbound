@@ -673,15 +673,15 @@ const plain = {};
 // The frames rb has, in frames/, as records like those of your own: one for every type and rarity but runes, and for tokens. The last is the
 // start of the file's SHA-1, so a changed one is loaded anew and its cards can be drawn again (test/face.test.mjs checks it).
 const RB_FRAMES = [
-  ["unit", "Unit", "Unit", ["Common", "Uncommon", "Promo"], "b2865439"],
-  ["unit-rare", "Unit, rare", "Unit", ["Rare"], "fd26575b"],
-  ["unit-epic", "Unit, epic", "Unit", ["Epic", "Showcase"], "94a523c9"],
-  ["spell", "Spell", "Spell", ["Common", "Uncommon", "Promo"], "916efd4d"],
-  ["spell-rare", "Spell, rare", "Spell", ["Rare"], "e6cd1c3d"],
-  ["spell-epic", "Spell, epic", "Spell", ["Epic", "Showcase"], "e222af1d"],
-  ["gear", "Gear", "Gear", ["Common", "Uncommon", "Promo"], "ddf2f993"],
-  ["gear-rare", "Gear, rare", "Gear", ["Rare"], "76415f18"],
-  ["gear-epic", "Gear, epic", "Gear", ["Epic", "Showcase"], "d1036413"],
+  ["unit", "Unit", "Unit", ["Common", "Uncommon", "Promo"], "a6d30672"],
+  ["unit-rare", "Unit, rare", "Unit", ["Rare"], "3b5e947c"],
+  ["unit-epic", "Unit, epic", "Unit", ["Epic", "Showcase"], "e6210e9e"],
+  ["spell", "Spell", "Spell", ["Common", "Uncommon", "Promo"], "22c456a0"],
+  ["spell-rare", "Spell, rare", "Spell", ["Rare"], "d679f7ba"],
+  ["spell-epic", "Spell, epic", "Spell", ["Epic", "Showcase"], "8f27dc1b"],
+  ["gear", "Gear", "Gear", ["Common", "Uncommon", "Promo"], "53c7c255"],
+  ["gear-rare", "Gear, rare", "Gear", ["Rare"], "164dc850"],
+  ["gear-epic", "Gear, epic", "Gear", ["Epic", "Showcase"], "27a747fa"],
   ["unit-token", "Unit, token", "Unit", [], "f0d03732"],
   ["gear-token", "Gear, token", "Gear", [], "248ee1a9"],
   ["legend", "Legend", "Legend", [], "cb7cc547"],
@@ -863,8 +863,8 @@ function paint(v, look, wait = []) {
   }
   // the runes of the power on one pill, in the domain's colour or half in each of two
   function pill(syms) {
-    const { x, y, w, h } = slots.power.box, n = syms.length, metal = slots.power.metal?.find(([r]) => shows.has(r))?.[1], by = metal ? 0.747 : 0.63, ends = metal ? 0.703 : 0.9; // in metal as on the game's cards
-    const wide = Math.min(w, h / (ends + by * n)), tall = wide * (ends + by * n), a = x + (w - wide) / 2, line = wide * (metal ? 0.07 : 0.08), rim = metal ? wide * 0.12 : 0;
+    const { x, y, w, h } = slots.power.box, n = syms.length, metal = slots.power.metal?.find(([r]) => r === "any" || shows.has(r))?.[1], by = metal ? 0.747 : 0.63, ends = metal ? 0.703 : 0.9; // in metal as on the game's cards
+    const wide = Math.min(w, h / (ends + by * n)), tall = wide * (ends + by * n), a = x + (w - wide) / 2, line = wide * (metal ? 0.07 : 0.08), rim = metal && slots.power.ring ? wide * 0.12 : 0;
     const cols = domains.length ? [domains[0], domains.at(-1)].map((d) => FRAME.colorOf(frame, d)) : ["#c9cdd2", "#c9cdd2"], on = cols.every(isLight) ? "#14140c" : "#ffffff";
     const round = () => { g.beginPath(); g.roundRect(a + line / 2, y + line / 2, wide - line, tall - line, wide / 2); };
     if (rim) { g.fillStyle = slots.power.ring || "#0b0b10"; g.beginPath(); g.roundRect(a - rim, y - rim, wide + rim * 2, tall + rim * 2, wide / 2 + rim); g.fill(); }
