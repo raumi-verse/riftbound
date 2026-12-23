@@ -54,6 +54,23 @@ test("for: is the cards the legend's deck may play", () => {
   assert.ok(!rows.some((r) => r.supertype === "Signature" && r.champion !== "Jinx"));
 });
 
+test("a legend's text can let in cards of other domains", () => {
+  const CARDS = Q("CARDS");
+  const base = CARDS.find((c) => c.name === "Jinx, Loose Cannon"), of = (text) => ({ ...base, id: "CUS-001", domains: ["Calm", "Order"], champion: "Braum", text });
+  const card = (n) => CARDS.find((c) => c.name === n), ok = (n, l) => playable(card(n), l);
+  const plainer = of("Draw 1."), braum = of("Your deck can have Poro units of any domain.\n:rb_exhaust:: [Reaction] — [Add] :rb_rune_rainbow:. Use only to play Poro units or cards that create tokens.");
+  assert.ok(!ok("Pouty Poro", plainer) && ok("Stalwart Poro", plainer));
+  for (const n of ["Pouty Poro", "Mystic Poro", "Plundering Poro", "Veteran Poro", "Daring Poro"]) assert.ok(ok(n, braum), n);
+  for (const n of ["Blazing Scorcher", "Fury Rune", "Jinx, Demolitionist"]) assert.ok(!ok(n, braum), n);
+  assert.ok(ok("Calm Rune", braum));
+  const poros = CARDS.filter((c) => c.type === "Unit" && c.supertype !== "Token" && !c.banned && (c.tags || []).includes("Poro"));
+  assert.ok(poros.length > 10 && poros.every((c) => playable(c, braum)));
+  assert.ok(ok("Pouty Poro", of("Your deck may include Poros from any domain.")));
+  assert.ok(ok("Pouty Poro", of("Your deck can include Mech and Poro units of any domain.")));
+  assert.ok(ok("Blazing Scorcher", of("Your deck can have cards of any domain.")) && !ok("Fury Rune", of("Your deck can have cards of any domain.")));
+  assert.ok(!ok("Blazing Scorcher", of("Your deck can have purple units of any domain.")), "a word rb doesn't know lets nothing in");
+});
+
 test("group:champion puts the legend first", () => {
   for (const s of res("group:champion has:legend").sections) {
     if (!s.key) continue;

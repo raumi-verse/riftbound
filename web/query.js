@@ -49,11 +49,36 @@ function legendsFor(v) {
   const byChamp = LEGENDS.filter((l) => l.champion.toLowerCase() === v.s);
   return byChamp.length ? byChamp : LEGENDS.filter((l) => l.name.toLowerCase().includes(v.s));
 }
+// What a legend's own text lets in from other domains: "Your deck can have Poro units of any domain." Tags, types,
+// Champion and [Keywords] in any mix; with a word that's none of them the rule isn't read.
+const ANY_DOMAIN = /\bdecks? (?:can|may) (?:also )?(?:have|include|contain|use|play) (?:any number of )?([^.\n]+?) (?:of|from) (?:any|all|every|other) domains?\b/gi;
+const single = (w) => w.toLowerCase().replace(/s$/, "");
+const TAGS = new Set(CARDS.flatMap((c) => c.tags || []).map(single));
+function anyDomainTest(what) { // "Poro units" -> the test for such a card
+  const tests = [];
+  let rest = ` ${what.toLowerCase()} `.replace(/\[([^\]]+)\]/g, (_, k) => { tests.push((c) => keywords(c).some((x) => x.toLowerCase() === k)); return " "; });
+  for (const t of [...TAGS].sort((a, b) => b.length - a.length)) for (const w of [` ${t} `, ` ${t}s `]) if (rest.includes(w)) {
+    rest = rest.replace(w, " ");
+    tests.push((c) => (c.tags || []).some((x) => single(x) === t));
+  }
+  for (const w of rest.split(/\s+/).filter(Boolean).map(single)) {
+    if (["unit", "spell", "gear", "battlefield"].includes(w)) tests.push((c) => c.type.toLowerCase() === w);
+    else if (w === "champion") tests.push((c) => c.supertype === "Champion");
+    else if (w !== "card") return () => false;
+  }
+  return (c) => c.type !== "Rune" && tests.every((t) => t(c));
+}
+const deckRules = new Map(); // legend's text -> its tests
+function letsIn(l, r) {
+  const text = (l.text || "").replace(/↵\n/g, " ");
+  if (!deckRules.has(text)) deckRules.set(text, [...text.matchAll(ANY_DOMAIN)].flatMap((m) => m[1].split(/, (?:and |or )?| and | or /)).map(anyDomainTest));
+  return deckRules.get(text).some((t) => t(r));
+}
 function playable(r, l) {
   if (r.type === "Legend") return r.id === l.id;
   if (r.supertype === "Token" || r.banned || r.gone) return false;
   if (r.supertype === "Signature" && r.champion !== l.champion) return false;
-  return r.domains.every((d) => l.domains.includes(d));
+  return r.domains.every((d) => l.domains.includes(d)) || letsIn(l, r);
 }
 
 // ---------- languages ----------
