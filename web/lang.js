@@ -122,7 +122,7 @@ function explain(text, { lang = "en", domains = [] } = {}) {
       if (own) continue;
       const t = !arrow && lead && !/^\s*(—|–|-)/.test(after) ? reminderIn(k, lang, how) : null;
       if (t) out += ` ${open}${t}${close}`;
-      else if (!(arrow && /^(action|reaction)$/.test(key))) { const l = reminderIn(k, lang, { ...how, late: !/(\b(I|me)\b|我|これ|이 카드)[^.。]*$/.test(line.slice(0, m.index)) }); if (l) late.push(l); }
+      else if (!(arrow && /^(action|reaction)$/.test(key))) { const l = reminderIn(k, lang, { ...how, late: !/(\b(I|me)\b|我|これ|私|このカード|이 카드)[^.。]*$/.test(line.slice(0, m.index)) }); if (l) late.push(l); }
     }
     out += line.slice(at);
     return late.length && !/[)）]\s*$/.test(line) ? `${out.trimEnd()} ${open}${late.join(" ")}${close}` : out;

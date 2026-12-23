@@ -62,6 +62,8 @@ test("Japanese: Riot's words where its articles have them, and the number where 
   for (const [k, n] of Object.entries(said)) assert.equal(G("kwIn")(k, "ja"), n);
   assert.equal(explain("[Disarm 2]", { lang: "ja" }), "[Disarm 2] （このカードが攻撃する時、ここの敵ユニット1体にこのターン中、−2 :rb_might:。）");
   assert.equal(explain("[Hunt 3]", { lang: "ja" }), "[Hunt 3] （このカードが征服または占領した時、3 XPを獲得する。）");
+  for (const me of ["私は、", "このカードは"]) assert.equal(explain(`${me}味方のポロユニット1体につき[Shield]を持つ。`, { lang: "ja" }), `${me}味方のポロユニット1体につき[Shield]を持つ。 （防衛者である間、+1 :rb_might:。）`);
+  assert.equal(explain("ユニット1体に[Shield]を与える。", { lang: "ja" }), "ユニット1体に[Shield]を与える。 （それが防衛者である間、+1 :rb_might:。）");
   const all = JSON.stringify([plain(live("JA")), plain(live("TERMS"))]);
   for (const w of ["レディ", "消耗", "ホールド", "能力", "フェイズ", "破壊"]) assert.equal(all.includes(w), false, w); // not what Riot calls them
   for (const [e, w] of live("TERMS").ja) { new RegExp(e); assert.ok(w); }
