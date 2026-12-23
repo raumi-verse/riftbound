@@ -1031,6 +1031,11 @@ nav.pages a[data-new]::after { content: ""; position: absolute; top: 6px; right:
 .sheet.share .link .row { flex-wrap: nowrap; }
 .sheet.share .link input { flex: 1 1 auto; min-width: 0; }
 .deck-head h2.title { margin: 0; }
+.deck-tokens > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: .9rem 1.4rem; }
+.deck-tokens .field { grid-template-columns: 54px minmax(0, 1fr); align-content: center; column-gap: .8rem; min-height: 76px; }
+.deck-tokens .field > :is(span:first-child, select) { grid-column: 2; }
+.deck-tokens .field > span:first-child { align-self: end; }
+.deck-tokens .field > .pic { grid-area: 1 / 1 / span 2; width: 54px; align-self: center; }
 .own-shown { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 1rem; }
 .own-shown figure { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: .9rem; margin: 0; align-items: start; }
 .own-shown .pic { width: 130px; }

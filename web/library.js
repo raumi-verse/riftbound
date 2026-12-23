@@ -2,7 +2,8 @@
 // Your decks, their versions and your matches, as records in the store. No DOM (test/ runs it in node).
 // Needs query.js, store.js, deck.js and collection.js first.
 //
-//   deck    {name, status: "pinned"|"active"|"archived", notes, tags: [], legend: card id, version: deckver id, created}
+//   deck    {name, status: "pinned"|"active"|"archived", notes, tags: [], legend: card id, version: deckver id, created,
+//            instead: {the table's token: id of yours that comes instead of it in this deck, or null: the table's}}
 //   deckver {deck, n, list (deckText), code (Piltover deck code or ""), ids (printing ids, one per copy: legend, champion,
 //            main deck, battlefields, runes), side (the sideboard's), champ (the chosen champion's id), tokens (the
 //            table's its cards make, by name: a shared deck brings your own that come instead of those), created}
@@ -64,6 +65,11 @@ const LIB = {
     STORE.put("deckver", vid, { deck: deckId, n, list, code, ids, side, champ, tokens: tokensMade(parsed), created: now });
     STORE.put("deck", deckId, { ...strip(deck), ...fields, legend: parsed.legend?.id ?? deck.legend ?? null, version: vid });
     return { deck: deckId, version: vid, created: true, parsed };
+  },
+  // the id of your token that comes instead of the table's of that name in a deck: its choice, else the one set to; or null
+  tokenIn(deck, name) {
+    const own = CUSTOM.all().filter((c) => c.supertype === "Token"), chosen = deck.instead || {};
+    return (name in chosen ? own.find((c) => c.id === chosen[name]) : own.find((c) => c.replaces === name && !c.gone))?.id || null;
   },
   // a version from before they noted their tokens does so now
   noteTokens(id) {

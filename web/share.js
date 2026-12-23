@@ -42,7 +42,7 @@ const SHARE = (() => {
         <div class="row end"><button class="btn filled">Send</button></div></form></section></div>` });
     const box = $(".link", d), f = $("form.fields", d);
     let links = null;
-    const says = () => (kind === "deck" ? "Anybody with the link sees the list, its custom cards and your own tokens it uses, also after you change them. Not your notes, tags or games."
+    const says = () => (kind === "deck" ? "Anybody with the link sees the list, its custom cards and tokens, also after you change them. Not your notes, tags or games."
       : ref === "all" ? "Anybody with the link sees every card you have and how many, as it is that day. Not your decks or games." : "Anybody with the link sees the copies you put aside as spares, nothing else.");
     function draw() {
       const l = links.find((x) => x.kind === kind && x.ref === ref), url = l && address(kind, l.id);
@@ -97,8 +97,10 @@ const SHARE = (() => {
   // a shared deck into your decks, its custom cards into yours; into: the deck of yours it's a new version of
   async function add(data, into = null) {
     await SYNC.now(); // the next numbers for cards, after what other devices made
-    const { list, ids } = CUSTOM.take(data), name = String(data.name || "").slice(0, 200);
-    const r = LIB.save(into, list, { origin: String(data.origin || ""), ...(into ? {} : { name: name || "Shared deck" }) });
+    const { list, ids, instead } = CUSTOM.take(data), name = String(data.name || "").slice(0, 200);
+    // what you chose for your copy stays, but a token that came with somebody's deck gives way to the one that comes now
+    for (const [t, id] of Object.entries((into && LIB.deck(into)?.instead) || {})) if (!instead[t] || !(id && STORE.get("card", id)?.origin)) instead[t] = id;
+    const r = LIB.save(into, list, { origin: String(data.origin || ""), ...(Object.keys(instead).length ? { instead } : {}), ...(into ? {} : { name: name || "Shared deck" }) });
     keepPictures(ids);
     return r;
   }

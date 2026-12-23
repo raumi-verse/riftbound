@@ -328,7 +328,7 @@ async function sharedView(how, key) {
   const list = CUSTOM.look(data), r = readDeck(list), legend = r.legend, from = offer?.from || data.by, name = String(data.name || "A deck"), code = typeof data.code === "string" ? data.code : "";
   const had = data.origin && LIB.decks().find((d) => d.origin === data.origin), mine = data.mine && LIB.deck(data.mine);
   const customs = [...new Set([r.legend, r.champion, ...r.main, ...r.battlefields, ...r.side].filter((c) => c?.guest))];
-  const swaps = mine ? [] : CUSTOM.swaps(data);
+  const swaps = CUSTOM.swaps(data);
   document.title = `${name} · Riftbound decks`;
   main.innerHTML = `
     <div class="toolbar" data-shared="${esc(key)}">${back}<span class="grow"></span>
@@ -341,7 +341,7 @@ async function sharedView(how, key) {
       <div class="grow"><h2 class="title">${esc(name)}</h2>
         <p class="sub">${esc(legend?.name || "no legend")}${data.date ? ` · ${SHARE.date(data.date)}` : ""}${from ? ` · from ${esc(from)}` : ""}</p>
         ${offer?.note ? `<p><q>${esc(offer.note)}</q></p>` : ""}${mine ? `<p class="note">As others see it.</p>` : ""}
-        ${swaps.length ? `<p class="note">On your Tabletop Simulator table, ${swaps.map(([n, t]) => `<b>${esc(n)}</b> will come instead of ${esc(t)}`).join(", ")}, with every deck you play. You can change that under Custom cards.</p>` : ""}</div></div>
+        ${swaps.length ? `<p class="note">Its own tokens on Tabletop Simulator: ${swaps.map(([t, , n]) => `<b>${esc(n)}</b> instead of ${esc(t)}`).join(", ")}.</p>` : ""}</div></div>
     <section class="deck-list"><h2>List<span class="grow"></span><form id="view-form">${seg("", "view", [["list", "List"], ["arts", "Cards"]], listMode)}</form></h2>
       <div id="list" class="${listMode}">${listHtml(list, null)}</div></section>
     ${customs.length ? `<section><h2>Custom cards</h2><div class="own-shown">${customs.map((c) => `<figure>${cardPic(c)}<figcaption><b>${esc(c.name)}</b><small>${esc([c.supertype, c.type].filter(Boolean).join(" "))}</small><p>${richText(c.text, null)}</p></figcaption></figure>`).join("")}</div></section>` : ""}`;
@@ -409,6 +409,7 @@ function deckView(id, verId) {
           <div class="row"><button type="button" class="btn text cancel">Cancel</button><button class="btn filled">Save as new version</button></div></form>
         <div id="list" class="${listMode}">${shown ? listHtml(shown.list, d) : ""}</div>
     </section>
+    ${cur ? tokensHtml(d, cur) : ""}
     <div class="cols3">
       <section>
         <h2>Notes</h2>
@@ -465,6 +466,12 @@ function deckView(id, verId) {
     }
   };
   $("#cover").onclick = () => coverSheet(id);
+  main.querySelectorAll("[data-token]").forEach((s) => (s.onchange = () => {
+    LIB.noteTokens(id);
+    LIB.setDeck(id, { instead: { ...LIB.deck(id).instead, [s.dataset.token]: s.value || null } });
+    route();
+    main.querySelector(`[data-token="${s.dataset.token}"]`)?.focus();
+  }));
   const ef = $("#edit-form");
   const acts = {
     pin: () => LIB.setDeck(id, { status: d.status === "pinned" ? "active" : "pinned" }),
@@ -480,6 +487,16 @@ function deckView(id, verId) {
   ef.onsubmit = async (e) => { e.preventDefault(); if (await readable(ef.list)) { LIB.save(id, ef.list.value); route(); } };
   main.querySelectorAll("[data-cmp]").forEach((b) => (b.onclick = () => compareSheet(id, b.dataset.cmp)));
   if ($("#restore")) $("#restore").onclick = () => { LIB.save(id, shown.list); location.hash = `#d/${id}`; };
+}
+
+// the table's tokens its cards make, and which of yours comes instead of each on Tabletop Simulator
+function tokensHtml(d, v) {
+  const own = CUSTOM.all().filter((c) => c.supertype === "Token"), made = own.some((c) => !c.gone) ? tokensMade(readDeck(v.list)) : [];
+  return made.length ? `<section class="deck-tokens"><h2>Tokens <small>on Tabletop Simulator</small></h2><div>${made.map((t) => {
+    const at = LIB.tokenIn(d, t), first = (c) => (c.replaces === t ? 0 : 1);
+    return `<label class="field"><span>${esc(t)}</span><select data-token="${esc(t)}"><option value="">the table's</option>${own.filter((c) => !c.gone || c.id === at)
+      .sort((a, b) => first(a) - first(b) || a.name.localeCompare(b.name)).map((c) => `<option value="${esc(c.id)}"${c.id === at ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>${at ? cardPic(CARD_BY_ID.get(at)) : ""}</label>`;
+  }).join("")}</div></section>` : "";
 }
 
 // a deck's tags: ticked chips of the usual ones, and a field for a new one

@@ -339,7 +339,17 @@ class Sharing(unittest.TestCase):
         v = self.records(t, "deckver")["v1"]
         self.put(t, ("deckver", "v1", {**v, "tokens": ["Buff", "Recruit"]}))
         self.assertEqual(sorted(got()), ["CUS-001", "CUS-002", "CUS-003", "CUS-005", "CUS-006"])
-        self.assertEqual(got()["CUS-005"]["replaces"], "Recruit")
+        self.assertNotIn("replaces", got()["CUS-005"])
+        shared = lambda: self.call("GET", "/shared/" + i)[1]  # noqa: E731
+        self.assertEqual(shared()["instead"], {"Recruit": "CUS-005"})
+        # the deck's own choice: another one, or the table's
+        d = self.records(t, "deck")["d1"]
+        self.put(t, ("deck", "d1", {**d, "instead": {"Recruit": "CUS-006", "Buff": "CUS-001", "Gold": "CUS-007"}}))
+        self.assertEqual((shared()["instead"], sorted(got())), ({"Recruit": "CUS-006"}, ["CUS-001", "CUS-002", "CUS-003", "CUS-006"]))
+        self.put(t, ("deck", "d1", {**d, "instead": {"Recruit": None}}))
+        self.assertEqual((shared()["instead"], sorted(got())), ({}, ["CUS-001", "CUS-002", "CUS-003"]))
+        self.put(t, ("deck", "d1", {**d, "instead": "x"}))
+        self.assertEqual(shared()["instead"], {"Recruit": "CUS-005"})
         self.assertNotIn("SECRET", json.dumps(got()))
         for odd in ("Recruit", 5, {"Recruit": 1}):
             self.put(t, ("deckver", "v1", {**v, "tokens": odd}))
@@ -498,6 +508,21 @@ class OwnCards(unittest.TestCase):
         gear = kinds(type="Gear", energy=2, might=1, text="[Equip]")
         self.assertEqual((gear["energy"], gear["might_delta"], gear["color_identity"]), ("2", "1", "grey"))
         self.assertNotIn("might_delta", kinds(type="Gear", energy=2))
+
+    def test_a_deck_chooses_its_tokens(self):
+        t = self.login()
+        token = {"type": "Unit", "supertype": "Token"}
+        rec = lambda kind, i, d: {"kind": kind, "id": i, "data": d, "updated": server.now_ms(), "deleted": False}  # noqa: E731
+        self.sync(t, 0, [rec("card", "CUS-001", {**token, "name": "A", "replaces": "Recruit"}), rec("card", "CUS-002", {**token, "name": "B"}),
+                         rec("card", "CUS-003", {**token, "name": "Old", "replaces": "Gold", "gone": True}), rec("card", "CUS-004", {"name": "Spell", "type": "Spell"}),
+                         rec("deckver", "v1", {"deck": "d", "n": 1, "ids": "OGN-001", "code": "X"})])
+        for instead, want in ((None, {"Recruit": "A"}), ({"Recruit": "CUS-002"}, {"Recruit": "B"}), ({"Recruit": None}, {}), ({"Gold": "CUS-003"}, {"Recruit": "A", "Gold": "Old"}),
+                              ({"Recruit": "CUS-002", "Sprite": "CUS-002"}, {"Recruit": "B", "Sprite": "B"}), ({"Recruit": "CUS-004"}, {}), ({"Recruit": ["CUS-002"]}, {}), ([1], {"Recruit": "A"})):
+            self.sync(t, 0, [rec("deck", "d", {"name": "D", "version": "v1", "instead": instead})])
+            d = self.call("GET", "/tts/deck/D", token=t)[1]
+            self.assertEqual({c["replaces"]: c["name"] for c in d["custom"] if "replaces" in c}, want, instead)
+            self.assertLessEqual({"A", "B"}, {c["name"] for c in d["custom"]})  # all of them, for "spawn <name>"
+        self.assertEqual([c["name"] for c in self.call("GET", "/tts/cards", token=t)[1] if "replaces" in c], ["A"])
 
     def test_decks_with_them(self):
         t = self.login()

@@ -280,7 +280,7 @@ function edit(id, from = null) {
       <label class="field tr"><span>Name</span><input name="name" maxlength="80" autocomplete="off" required value="${esc(v.name || "")}"></label>
       <label class="field"><span>Type</span><select name="type">${Object.keys(TYPE_KINDS).map((t) => `<option${t === (v.type || "Unit") ? " selected" : ""}>${t}</option>`).join("")}</select></label>
       <div class="kinds"></div>
-      <label class="field instead"><span>On the table, instead of</span><select name="replaces"><option value="">nothing: a token of its own</option>${TABLE_TOKENS.map((t) => `<option${t === v.replaces ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label class="field instead"><span>On the table, instead of <small>(a deck can choose otherwise)</small></span><select name="replaces"><option value="">nothing: a token of its own</option>${TABLE_TOKENS.map((t) => `<option${t === v.replaces ? " selected" : ""}>${t}</option>`).join("")}</select></label>
       <label class="field champ"><span>Champion</span><input name="champion" list="champs" autocomplete="off" value="${esc(v.champion || "")}"></label>
       <datalist id="champs">${[...new Set(LEGENDS.map((l) => l.champion))].sort().map((c) => `<option>${esc(c)}</option>`).join("")}</datalist>
       <fieldset class="field"><legend>Domains</legend><div class="chips">${S.domainOrder.map((x) => check("domains", cap(x), v.domains?.includes(cap(x)), `${ICONS.domain(x)}&nbsp;${esc(cap(x))}`)).join("")}</div></fieldset>
@@ -581,7 +581,7 @@ function edit(id, from = null) {
     if (!x.name) { f.name.focus(); return err("It needs a name"); }
     if (official.has(key) || CUSTOM.all().some((c) => c.id !== id && !c.gone && nameKey(c.name) === key)) { f.name.focus(); return err("There's already a card with that name"); }
     const rival = x.replaces && CUSTOM.all().find((c) => c.id !== id && !c.gone && c.replaces === x.replaces);
-    if (rival) { f.replaces.focus(); return err(`${rival.name} already comes instead of ${x.replaces}`); }
+    if (rival) { f.replaces.focus(); return err(`${rival.name} already comes instead of ${x.replaces}: choose this one in a deck, under Tokens`); }
     if (x.domains.length > 2 && !(await ask("A legend's deck holds only cards within its domains, two for most. Save it with more?", { yes: "Save" }))) return;
     err("");
     b.disabled = true;

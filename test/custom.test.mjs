@@ -122,7 +122,7 @@ test("taken, its cards are yours: new numbers, tokens with them, nothing of your
   assert.equal(d.legend.id, "CUS-005");
   assert.deepEqual(plain(S.get("card", "CUS-005").makes), ["CUS-007", "Buff"]);
   assert.equal(S.get("card", "CUS-006").name, "Short Fuse (2)", "a name you have already");
-  assert.equal(S.get("card", "CUS-007").replaces, "Recruit", "their token comes instead of the table's for you too");
+  assert.equal(S.get("card", "CUS-007").replaces, undefined, "their token doesn't replace the table's for you");
   assert.equal(S.get("card", "CUS-004").text, "Mine.");
   assert.equal(G("CUSTOM").changed(), false, "the page has them already");
   assert.equal(G("LIB").deck(G("LIB").save(null, list, { origin: THEIRS.origin }).deck).legend, "CUS-005");
@@ -141,28 +141,30 @@ test("taken again: brought up to date, but not what you changed", () => {
   assert.equal(S.get("card", "CUS-006").text, "My version.");
 });
 
-test("a token that comes instead of the table's: yours stays, and so does what you set", () => {
-  const swaps = (G) => plain(G("CUSTOM").swaps(THEIRS)), at = (G, id) => G("STORE").get("card", id).replaces;
-  let G = page(mineHere);
-  assert.deepEqual(swaps(G), [["Their Mine", "Recruit"]]);
-  G("CUSTOM").take(THEIRS);
-  assert.deepEqual(swaps(G), [], "nothing new to say");
-  G("STORE").put("card", "CUS-007", { ...G("STORE").get("card", "CUS-007"), replaces: null });
-  G("CUSTOM").take(THEIRS);
-  assert.equal(at(G, "CUS-007"), null, "turned off, it stays off");
-  const soldier = { ...MINE["CUS-004"], name: "Soldier", replaces: "Recruit" };
-  G = page({ "CUS-001": soldier });
-  assert.deepEqual(swaps(G), []);
-  G("CUSTOM").take(THEIRS);
-  assert.deepEqual([at(G, "CUS-001"), at(G, "CUS-004")], ["Recruit", undefined], "one of yours does it already");
-  G("STORE").put("card", "CUS-001", { ...soldier, gone: true });
-  G("CUSTOM").take(THEIRS);
-  assert.equal(at(G, "CUS-004"), "Recruit", "yours is gone");
-  for (const [replaces, supertype] of [["Legend", "Token"], [{}, "Token"], ["Recruit", null]]) {
-    G = page({});
-    G("CUSTOM").take({ list: "", cards: { "CUS-001": { name: "X", type: "Unit", supertype, replaces, origin: "x" } } });
-    assert.equal(at(G, "CUS-001"), undefined);
-  }
+test("the tokens a shared deck brings stay with that deck", () => {
+  const shared = { ...THEIRS, instead: { Recruit: "CUS-009", Gold: "CUS-001", Sprite: "CUS-077", Bird: 5, Nonsense: "CUS-009" } };
+  const G = page({ "CUS-001": { ...MINE["CUS-004"], name: "Soldier", replaces: "Recruit" } }), C = G("CUSTOM"), LIB = G("LIB");
+  assert.deepEqual(plain(C.swaps(shared)), [["Recruit", "CUS-009", "Their Mine"]], "tokens only, and those that came along");
+  assert.deepEqual(plain(C.swaps(THEIRS)), []);
+  const { list, instead } = C.take(shared), theirs = LIB.deck(LIB.save(null, list, { instead }).deck), other = LIB.deck(LIB.save(null, "1 Short Fuse (CUS-003)").deck);
+  assert.deepEqual(plain(instead), { Recruit: "CUS-004" });
+  assert.equal(G("STORE").get("card", "CUS-004").name, "Their Mine");
+  assert.deepEqual([LIB.tokenIn(theirs, "Recruit"), LIB.tokenIn(other, "Recruit")], ["CUS-004", "CUS-001"], "the other deck keeps yours");
+  G("STORE").put("card", "CUS-004", { ...G("STORE").get("card", "CUS-004"), replaces: "Gold" });
+  C.take(shared);
+  assert.equal(G("STORE").get("card", "CUS-004").replaces, "Gold", "what you set it to stays");
+});
+
+test("a deck's tokens: its choice, else what they're set to", () => {
+  const token = (name, more) => ({ ...MINE["CUS-004"], name, ...more });
+  const G = page({ "CUS-001": token("A", { replaces: "Recruit" }), "CUS-002": token("B"), "CUS-003": MINE["CUS-003"], "CUS-004": token("Old", { replaces: "Gold", gone: true }) }), LIB = G("LIB");
+  const at = (instead, name = "Recruit") => LIB.tokenIn({ instead }, name);
+  assert.deepEqual([at(), at({ Recruit: "CUS-002" }), at({ Recruit: null }), at({ Gold: "CUS-002" })], ["CUS-001", "CUS-002", null, "CUS-001"]);
+  assert.deepEqual([at({ Recruit: "CUS-003" }), at({ Recruit: "CUS-099" })], [null, null], "no token, no card");
+  assert.deepEqual([at({}, "Gold"), at({ Gold: "CUS-004" }, "Gold")], [null, "CUS-004"], "one taken out stays where a deck chose it");
+  assert.equal(G("CUSTOM").used("CUS-002"), false);
+  G("STORE").put("deck", "d1", { instead: { Recruit: "CUS-002", Gold: null } });
+  assert.equal(G("CUSTOM").used("CUS-002"), true);
 });
 
 test("a deck's version notes the table's tokens its cards make", () => {

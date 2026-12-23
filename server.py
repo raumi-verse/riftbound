@@ -46,7 +46,7 @@ of the kind "block" (id: a name in small letters) keep senders out, who aren't t
     GET  /shares                                   -> [{id, kind, ref, created}]     the user's links
     POST /shares {kind: "deck" | "coll", ref: deck id | "all" | "spares"}  -> {id}   the same link when asked again
     DELETE /shares/<id>
-    GET  /shared/<id>                              without a login: {kind: "deck", name, list, code, n, date, cards, origin}
+    GET  /shared/<id>                              without a login: {kind: "deck", name, list, code, n, date, cards, instead, origin}
                                                    or {kind: "coll", scope, counts: {printing: {n, x?}}}; logged in also
                                                    by: whose it is, mine: the user's own
     POST /send {to: name, kind, ref, note?}        -> {ok}
@@ -319,6 +319,18 @@ def tts_decks(db, user):
     return out
 
 
+def own_tokens(deck, cards):
+    """{the table's token: the user's own that comes instead of it in this deck}: the deck's choice, else what the tokens are set to."""
+    token = lambda i: isinstance(i, str) and i in cards and cards[i].get("supertype") == "Token"  # noqa: E731
+    out = {c["replaces"]: i for i, c in cards.items() if token(i) and not c.get("gone") and isinstance(c.get("replaces"), str) and c["replaces"]}
+    chosen = deck.get("instead")
+    for name, i in chosen.items() if isinstance(chosen, dict) else ():
+        out.pop(name, None)
+        if token(i):  # else it's the table's in this deck
+            out[name] = i
+    return out
+
+
 def tts_deck(db, user, key):
     decks = tts_decks(db, user)
     k = key.strip().lower()
@@ -346,8 +358,14 @@ def tts_deck(db, user, key):
     mine = {i for i in main + side if i in cards}
     # the user's tokens too: any card may make one
     send = mine | {i for i, c in cards.items() if c.get("supertype") == "Token" and not c.get("gone")}
+    instead = own_tokens(deck, cards)
+    send |= set(instead.values())
     send |= {t for i in mine for t in cards[i].get("makes") or [] if t in cards}
-    out["custom"] = [tts_card(user, i, cards[i], cards) for i in sorted(send)]
+    out["custom"] = []
+    for i in sorted(send):
+        c = tts_card(user, i, cards[i], cards)
+        c.pop("replaces", None)  # in this deck; one for two of the table's is there twice
+        out["custom"] += [{**c, "replaces": name} for name, own in instead.items() if own == i] or [c]
     if mine:  # no deck code can hold those: the deck card by card
         at = lambda i: tts_slug(user, i) if i in cards else i  # noqa: E731
         out["ids"] = " ".join(at(i) for i in main)
@@ -418,8 +436,6 @@ def shared_card(user, i, c):
     for k in ("pic", "table"):  # only pictures kept here: another server would learn who looks at the card
         if not re.fullmatch(r"[0-9a-f]{40}", str(out.get(k) or "")):
             out.pop(k, None)
-    if c.get("supertype") == "Token" and isinstance(c.get("replaces"), str):
-        out["replaces"] = c["replaces"][:80]
     if tongues(c):
         out["tr"] = {l: {k: v for k, v in t.items() if k not in ("pic", "table") or re.fullmatch(r"[0-9a-f]{40}", str(v or ""))}
                      for l, t in c["tr"].items() if isinstance(t, dict)}
@@ -439,11 +455,12 @@ def shared_deck(db, user, i):
     send = {c for c in f"{v.get('ids') or ''} {v.get('side') or ''}".split() if c in cards}
     # the user's tokens that come instead of the table's this deck makes (the page notes which); of the others nobody is told
     made = v.get("tokens") if isinstance(v.get("tokens"), list) else []
-    send |= {i for i, c in cards.items() if c.get("supertype") == "Token" and not c.get("gone") and c.get("replaces") and c["replaces"] in made}
+    instead = {name: i for name, i in own_tokens(deck, cards).items() if name in made}
+    send |= set(instead.values())
     send |= {t for c in send for t in cards[c].get("makes") or [] if t in cards}
     return {"kind": "deck", "name": str(deck.get("name") or "")[:200], "list": v["list"], "code": v.get("code") or "", "n": v.get("n"),
             "date": v.get("created"), "origin": tts_slug(user, i),
-            "cards": {c: shared_card(user, c, cards[c]) for c in sorted(send)}}
+            "cards": {c: shared_card(user, c, cards[c]) for c in sorted(send)}, "instead": instead}
 
 
 def shared_coll(db, user, scope):
