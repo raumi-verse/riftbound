@@ -76,6 +76,20 @@ class Build(unittest.TestCase):
                                               "5": ["UNL-001-LunarNewYear-zh", "zh-foil"], "6": ["UNL-001", "tc-foil"]})
         self.assertEqual(links["approx"], [])
 
+    def test_words_of_the_game(self):
+        """Keywords and their reminders per language, and what champions are called there."""
+        en = "[Shield 2] (+2 :rb_might: while I\u2019m a defender.)\nGive a unit [Tank]. _(It must be assigned combat damage first.)_"
+        cat = catalog({"a": card("Jinx, Rebel", supers=("champion",), tags=("Jinx",))}, [
+            printing("a", "UNL-001", printedRulesText=en, printedName="Jinx, Rebel"),
+            printing("a", "UNL-001", "foil", printedRulesText=en, printedName="Jinx, Rebel"),
+            printing("a", "UNL-001", language="SC", printedRulesText="[坚盾2]（防守时:rb_might:+2。）", printedName="金克丝，暴走萝莉")])
+        cat["keywords"] = {"Shield": {"translations": {"SC": "坚盾"}}, "Tank": {"translations": {"SC": "壁垒"}}}
+        w = sync.words(cat)
+        self.assertEqual(w["en"]["kw"]["shield 2"], ["Shield", "+2 :rb_might: while I\u2019m a defender.", None])
+        self.assertEqual(w["en"]["kw"]["tank"], ["Tank", None, "It must be assigned combat damage first."])
+        self.assertEqual(w["zh"]["kw"]["shield 2"][:2], ["坚盾", "防守时:rb_might:+2。"])
+        self.assertEqual(w["zh"]["champs"], {"Jinx": "金克丝"})
+
     def test_languages(self):
         cards, sets, _ = sync.build(catalog({"a": card("Kog’Maw, Caustic")}, [
             printing("a", "UNL-001"), printing("a", "UNL-001", "foil"),

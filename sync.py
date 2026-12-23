@@ -22,7 +22,7 @@ import time
 import unicodedata
 import urllib.parse
 import urllib.request
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -408,6 +408,67 @@ def save_links(links):
         out.write_text(text)
 
 
+# --- words.js: the keywords as each language prints them, with their reminder texts (for custom.html) ---
+
+def words(catalog):
+    """{language: {"kw": {"shield 2": [name, the reminder right after the keyword ("… while I'm a defender."), the one at
+    the end of a sentence about something else ("… while it's a defender.")]}, "champs": {"Jinx": "金克丝"}}}; the texts
+    are the ones most cards have"""
+    kws, back = catalog.get("keywords") or {}, {}
+    for name, k in kws.items():
+        for lang, t in (k.get("translations") or {}).items():
+            back.setdefault(LANG_VER.get(lang), {})[t.lower()] = name.lower()
+    start, late, names, champs = defaultdict(Counter), defaultdict(Counter), defaultdict(Counter), defaultdict(lambda: defaultdict(Counter))
+    english = {(p["cardId"], p["shortCode"]): p for p in catalog["printings"].values() if p["language"] == "EN"}
+    seen = set()
+    for p in catalog["printings"].values():
+        lang, text = LANG_VER.get(p["language"]), (p.get("printedRulesText") or "")
+        if lang is None:
+            continue
+        en, card = english.get((p["cardId"], p["shortCode"])), catalog["cards"][p["cardId"]]
+        if lang and en and p.get("printedName") and {"legend"} & set(card["types"]) | {"champion"} & set(card["superTypes"]):
+            a, b = re.split(r", ", en.get("printedName") or "")[0], re.split(r"[,，、] ?", p["printedName"])
+            if len(b) > 1 and ", " in (en.get("printedName") or ""):
+                champs[lang][plain(a)][b[0].strip()] += 1
+        for x, y in ((" _(", " ("), ("_(", "("), (")_", ")"), ("（", "("), ("）", ")")):
+            text = text.replace(x, y)
+        if (lang, p["cardId"], text) in seen:
+            continue
+        seen.add((lang, p["cardId"], text))
+        for line in text.split("\n"):
+            found, notes = list(re.finditer(r"\[([^\]\[]+)\]", line)), re.findall(r"\(([^()]+)\)", line)
+            for m in found:
+                bare = re.sub(r":rb_\w+:", " ", m[1]).strip()
+                word, n = re.fullmatch(r"(.*?)\s*(\d*)", bare).groups()
+                key = back.get(lang, {}).get(word.lower(), word.lower())  # French cards print the English words
+                if key not in {k.lower() for k in kws}:
+                    continue
+                names[(lang, key)][word] += 1
+                at = (lang, key + (f" {n}" if n and "rb_" not in m[1] else ""))
+                after = re.match(r"\s*\(([^()]+)\)", line[m.end():])
+                before = line[:m.start()].strip()
+                if after and (not before or before[-1] in ")]"):
+                    start[at][after[1].strip()] += 1
+                elif len(found) == len(notes) == 1 and line.rstrip().endswith(")"):
+                    late[at][notes[0].strip()] += 1
+    top = lambda c: c.most_common(1)[0][0] if c else None  # noqa: E731
+    out = {}
+    for (lang, key), c in sorted(names.items()):
+        w = out.setdefault(lang or "en", {"kw": {}, "champs": {}})
+        for k in sorted({k for g, k in [*start, *late] if g == lang and re.fullmatch(re.escape(key) + r"( \d+)?", k)} | {key}):
+            w["kw"][k] = [top(c), top(start[(lang, k)]), top(late[(lang, k)])]
+    for lang, by in champs.items():
+        out[lang]["champs"] = {k: top(c) for k, c in sorted(by.items())}
+    return out
+
+
+def save_words(catalog):
+    out = WEB / "words.js"
+    text = "window.WORDS = " + json.dumps(words(catalog), ensure_ascii=False, sort_keys=True) + ";\n"
+    if not out.exists() or out.read_text() != text:
+        out.write_text(text)
+
+
 def main():
     print("fetching the catalog from OpenRift…", file=sys.stderr)
     out = WEB / "cards.js"
@@ -421,6 +482,7 @@ def main():
         print("saving images…", file=sys.stderr)
         save_images(cards)
     save_links(links)
+    save_words(catalog)
     if old:  # same cards as last time: leave the file (and its date) alone, so git sees no change
         if old["cards"] == cards and old["sets"] == sets and old.get("keywords") == keywords and old.get("aliases", {}) == aliases:
             print(f"{len(variants)} printings, no changes", file=sys.stderr)
