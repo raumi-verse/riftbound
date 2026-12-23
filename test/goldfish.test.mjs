@@ -106,6 +106,30 @@ test("deck code version 6: additional legends", () => {
   assert.deepEqual(plain(decodeDeckCode(b32(b)).legends), ["OGN-005"]);
 });
 
+// written by Piltover's own library (1.7.0): Legacy, and the c variant
+const LEGACY = "CQAAAAAAAAAQCAYEAEAQAAIBAAAAABYAAEAQOAAADUAACAIHAAAM2AIAAEAQOAAAFEAACBYAAAOQ";
+test("deck code with Legacy cards and a c variant", () => {
+  const d = plain(decodeDeckCode(LEGACY));
+  assert.deepEqual(d.main, [{ code: "SFD-R01c", count: 7 }, { code: "OGN-007", count: 5 }, { code: "LGC-029", count: 3 }, { code: "LGC-205", count: 1 }]);
+  assert.deepEqual(d.side, [{ code: "LGC-041", count: 2 }]);
+  assert.equal(d.champion, "LGC-029");
+  assert.deepEqual(d.unknownSets, []);
+});
+
+test("a Legacy card can be written into a deck code", () => {
+  const card = { name: "Scaled Snapper", id: "LGC-041", type: "Unit", printings: [{ id: "LGC-041" }] };
+  const raw = plain(decodeDeckCode(encodeDeckCode({ legend, champion, main: [card, card], battlefields: [], runes: [], side: [], problems: [] })));
+  assert.deepEqual(raw.main.find((e) => e.code === "LGC-041"), { code: "LGC-041", count: 2 });
+});
+
+test("a set that comes with the card data needs no change to the page", () => {
+  const c = vm.createContext({ DATA: { cards: [], sets: [], codes: { sets: [...G("CODE_SETS"), "REC"], variants: ["", "a", "s", "b", "c", "d"] } }, CARDS: [] });
+  vm.runInContext(readFileSync(new URL("web/deck.js", root), "utf8"), c);
+  const b = [0x15, 0];
+  varint(1, b); varint(3, b); varint(1, b); varint(1, b); b.push(G("CODE_SETS").length, 5); varint(12, b); varint(0, b); b.push(0);
+  assert.equal(vm.runInContext("decodeDeckCode", c)(b32(b)).main[0].code, "REC-012d");
+});
+
 test("deck code errors and unknown sets", () => {
   assert.throws(() => decodeDeckCode("not a deck code!"), /Invalid character/);
   assert.throws(() => decodeDeckCode(""), /ended early/);
@@ -113,12 +137,12 @@ test("deck code errors and unknown sets", () => {
   assert.throws(() => decodeDeckCode(b32([0x21])), /format 2/);
   const b = [0x11];
   for (let count = 12; count >= 1; count--) {
-    if (count === 2) { varint(1, b); varint(2, b); b.push(9, 0); varint(12, b); varint(13, b); }
+    if (count === 2) { varint(1, b); varint(2, b); b.push(200, 0); varint(12, b); varint(13, b); }
     else varint(0, b);
   }
   const d = plain(decodeDeckCode(b32(b)));
-  assert.equal(d.main[0].code, "SET9-012");
-  assert.deepEqual(d.unknownSets, [9]);
+  assert.equal(d.main[0].code, "SET200-012");
+  assert.deepEqual(d.unknownSets, [200]);
 });
 
 test("readDeck takes a deck code and maps printing ids to cards", () => {
@@ -151,7 +175,7 @@ test("encodeDeckCode gives a code that reads back as the same deck", () => {
 test("encodeDeckCode: runes with R numbers, alt printings, the side deck", () => {
   const fury = CARDS.find((c) => c.name === "Fury Rune");
   const sfdRune = { ...fury, id: "SFD-R01" }; // as if its base printing were the Spiritforged one
-  const promoOnly = CARDS.find((c) => !/^(OGN|OGS|ARC|SFD|UNL|VEN|RAD)-/.test(c.id) && c.printings.some((p) => /^(OGN|SFD|UNL)-\d+$/.test(p.id)));
+  const promoOnly = CARDS.find((c) => !G("CODE_SETS").includes(c.id.split("-")[0]) && c.printings.some((p) => /^(OGN|SFD|UNL)-\d+$/.test(p.id)));
   const d = { legend, champion, main: [], battlefields: [], runes: [sfdRune, sfdRune], side: [fillers[0]], problems: [] };
   if (promoOnly) d.main.push(promoOnly);
   const raw = plain(decodeDeckCode(encodeDeckCode(d)));

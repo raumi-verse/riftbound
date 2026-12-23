@@ -45,11 +45,13 @@ const printImg = (card, printId, lang) => { const p = card?.printings.find((x) =
 
 // ---------- Piltover deck codes ----------
 // Format 1, versions 1 to 6: a port of riftbound-tts' "Riftbound Deck Codes" object (itself a port of
-// github.com/Piltover-Archive/RiftboundDeckCodes 1.5.0). decodeDeckCode(code) -> {main: [{code, count}], side,
+// github.com/Piltover-Archive/RiftboundDeckCodes 1.7.0). decodeDeckCode(code) -> {main: [{code, count}], side,
 // champion, legends, version}; throws an Error with the reason.
 
-const CODE_SETS = ["OGN", "OGS", "ARC", "SFD", "UNL", "VEN", "RAD"];
-const CODE_VARIANTS = { 0: "", 1: "a", 2: "*", 3: "b" };
+// a set's or variant's number is its place in the list; sync.py brings new ones with the card data
+const CODES = (typeof DATA !== "undefined" && DATA.codes) || { sets: ["OGN", "OGS", "ARC", "SFD", "UNL", "VEN", "RAD", "LGC"], variants: ["", "a", "s", "b", "c"] };
+const CODE_SETS = CODES.sets;
+const CODE_VARIANTS = CODES.variants.map((v) => (v === "s" ? "*" : v)); // signed is "*" here
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 function base32Decode(str) {

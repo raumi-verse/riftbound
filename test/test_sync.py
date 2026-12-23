@@ -1,4 +1,6 @@
 """How sync.py turns OpenRift's catalog into the page's cards: python3 -m unittest discover test"""
+import contextlib
+import io
 import sys
 import unittest
 from pathlib import Path
@@ -103,6 +105,42 @@ class Build(unittest.TestCase):
                          [("UNL-001", None, {"fr": None, "tc": "tc1", "zh": "zh1"}), ("UNL-001-LunarNewYear-zh", "zh", None)])
         self.assertTrue(ps[1]["img"].endswith("/zh1-full.webp"))  # the plain printing's Chinese picture
         self.assertEqual(ps[1]["foil"], "only")
+
+
+MAPPINGS = """
+export const SET_MAP: Record<string, number> = {
+  OGN: 0,
+  OGS: 1, // Proving Grounds
+  LGC: 2,
+};
+export const VARIANT_MAP: Record<string, number> = {
+  "": 0, // Base variant (no suffix)
+  a: 1,
+  s: 2,
+  "*": 2, // Alternative signed notation
+  b: 3,
+};
+"""
+
+
+class CodeNumbers(unittest.TestCase):
+    NOW = {"sets": ["OGN", "OGS", "LGC"], "variants": ["", "a", "s", "b"]}
+
+    def test_read(self):
+        self.assertEqual(sync.read_code_numbers(MAPPINGS), self.NOW)
+
+    def test_new_ones_are_added(self):
+        self.assertEqual(sync.code_numbers({"sets": ["OGN", "OGS"], "variants": ["", "a"]}, lambda: MAPPINGS), self.NOW)
+        self.assertEqual(sync.code_numbers(None, lambda: MAPPINGS), self.NOW)
+
+    def test_anything_odd_keeps_the_old_ones(self):
+        def offline():
+            raise OSError("offline")
+        for fetch in (offline, lambda: "404: Not Found", lambda: MAPPINGS.replace("LGC: 2", "LGC: 7"),
+                      lambda: MAPPINGS.replace("OGS: 1", "OGX: 1"), lambda: MAPPINGS.replace("  LGC: 2,\n", "")):
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(sync.code_numbers(self.NOW, fetch), self.NOW)
+            self.assertIn("::warning::", err.getvalue())
 
 
 if __name__ == "__main__":

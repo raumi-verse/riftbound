@@ -13,7 +13,8 @@ A printing's id is its collector code ("OGN-007a"); a promo that shares its code
 aliases (cards.js "aliases"), so collections and decks keep their cards.
 
 The game's symbols (domains, might, exhaust, energy, types, rarities, keyword banners) are kept in web/icons/; only
-missing ones are downloaded, from Piltover Archive's CDN.
+missing ones are downloaded, from Piltover Archive's CDN. The numbers deck codes have for the sets (cards.js "codes") are
+read from Piltover's deck code library, so a new set's codes work without a change here.
 """
 import json
 import re
@@ -28,6 +29,7 @@ from pathlib import Path
 
 OPENRIFT = "https://openrift.app"
 CDN = "https://cdn.piltoverarchive.com"  # the symbols only
+CODES = "https://raw.githubusercontent.com/Piltover-Archive/RiftboundDeckCodes/main/src/mappings.ts"
 UA = {"User-Agent": "rb (rb.raumi.dev)"}  # OpenRift asks for the project and where to find it
 WEB = Path(__file__).resolve().parent / "web"
 DOMAINS = {"fury", "calm", "mind", "body", "chaos", "order"}
@@ -48,6 +50,38 @@ def get_json(url, tries=5):
 
 def fetch_catalog():
     return get_json(f"{OPENRIFT}/api/v1/catalog?langs=EN,SC,FR,KR,TC")  # English for the cards, the rest for openrift.js
+
+
+def read_code_numbers(text):
+    """Piltover's mappings.ts -> {"sets": ["OGN", "OGS"…], "variants": ["", "a", "s"…]}: the number a deck code has for one
+    is its place in the list."""
+    out = {}
+    for key, name, valid in (("sets", "SET_MAP", r"[A-Z0-9]+"), ("variants", "VARIANT_MAP", r"[a-z]?")):
+        body = re.search(name + r"[^=]*=\s*\{(.*?)\}", text, re.S)
+        found = re.findall(r'(?:"([^"]*)"|(\w+))\s*:\s*(\d+)', re.sub(r"//.*", "", body[1])) if body else []
+        numbers = {int(n): quoted or word for quoted, word, n in found if quoted != "*"}  # "*" is another way to write "s"
+        if not numbers or sorted(numbers) != list(range(len(numbers))) or not all(re.fullmatch(valid, x) for x in numbers.values()):
+            raise ValueError(f"{name} doesn't look as expected")
+        out[key] = [numbers[n] for n in range(len(numbers))]
+    return out
+
+
+def code_numbers(old, fetch=None):
+    """The newest numbers of sets and variants in deck codes. They only ever get added, so anything else keeps the old ones."""
+    try:
+        if fetch:
+            text = fetch()
+        else:
+            with urllib.request.urlopen(urllib.request.Request(CODES, headers=UA), timeout=30) as r:
+                text = r.read().decode("utf-8")
+        new = read_code_numbers(text)
+        for key, had in (old or {}).items():
+            if new[key][:len(had)] != had:
+                raise ValueError(f"the {key} had other numbers before")
+        return new
+    except Exception as e:
+        print(f"::warning::deck code numbers not updated: {e}", file=sys.stderr)
+        return old
 
 
 def plain(s):
@@ -483,12 +517,13 @@ def main():
         save_images(cards)
     save_links(links)
     save_words(catalog)
+    codes = code_numbers(old.get("codes"))
     if old:  # same cards as last time: leave the file (and its date) alone, so git sees no change
-        if old["cards"] == cards and old["sets"] == sets and old.get("keywords") == keywords and old.get("aliases", {}) == aliases:
+        if old["cards"] == cards and old["sets"] == sets and old.get("keywords") == keywords and old.get("aliases", {}) == aliases and old.get("codes") == codes:
             print(f"{len(variants)} printings, no changes", file=sys.stderr)
             return
     data = {"synced": datetime.now(timezone.utc).isoformat(timespec="seconds"), "source": "OpenRift (openrift.app)", "sets": sets,
-            "keywords": keywords, "aliases": aliases, "cards": cards}
+            "keywords": keywords, "aliases": aliases, "codes": codes, "cards": cards}
     out.write_text("window.DATA = " + json.dumps(data, ensure_ascii=False) + ";\n")
     champs = {c["champion"] for c in cards if c["champion"]}
     print(f"{len(variants)} printings -> {len(cards)} cards, {len(champs)} champions -> web/cards.js", file=sys.stderr)
