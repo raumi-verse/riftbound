@@ -69,7 +69,7 @@ function fit(img, w, h) {
   g.fillStyle = "#000";
   g.fillRect(0, 0, w, h);
   const s = Math.min(w / img.width, h / img.height), [iw, ih] = r > 0.9 && r < 1.11 ? [w, h] : [img.width * s, img.height * s];
-  g.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
+  g.drawImage(shrunk(img, ih), (w - iw) / 2, (h - ih) / 2, iw, ih);
   return c;
 }
 // a quarter turn, left (-1) or right (1)
@@ -157,23 +157,53 @@ function picture(file, wait = []) {
   if (!p.img && !p.failed) wait.push(p.ready);
   return p;
 }
-const symFile = (s) => { const [kind, what] = s.split("_"); return `icons/${kind === "energy" ? `${what}.svg` : kind === "might" ? "might.webp" : kind === "exhaust" ? "tap.webp" : `${what === "rainbow" ? "rune" : what}.webp`}`; };
+const symFile = (s) => { const [kind, what] = s.split("_"); return `icons/${kind === "energy" ? `${what}.svg` : kind === "might" ? "might.webp" : kind === "exhaust" ? "tap.webp" : what === "rainbow" ? "rune.webp" : `rune-${what}.svg`}`; };
 const NEW_KW = { united: "#c9346c" }; // keywords there's no picture of yet: their banner's colour
 const kwFile = (k) => { const low = k.toLowerCase(), base = low.replace(/ \d+$/, ""); return KW_ICONS[low] ? [KW_ICONS[low], ""] : [KW_ICONS[base], low.slice(base.length + 1)]; };
-// the white symbols (energy, might, exhaust) in the text's colour
-const inked = new Map();
-function ink(img, sym, color, always) {
-  if (!always && (/^rune_/.test(sym) || /^(#fff(fff)?|rgb\(255, 255, 255\))$/i.test(color))) return img;
-  const k = `${sym} ${color}`;
-  if (!inked.has(k)) {
-    const c = canvasOf(160, 160), g = c.getContext("2d");
-    g.drawImage(img, 0, 0, 160, 160);
-    g.globalCompositeOperation = "source-in";
-    g.fillStyle = color;
-    g.fillRect(0, 0, 160, 160);
-    inked.set(k, c);
+// A picture halved until it's less than twice as high as it's drawn. Browsers shrink a large one roughly: the thin parts of
+// a symbol vanish and artwork turns jagged.
+const smaller = new WeakMap(); // picture -> {how often halved: canvas}
+function shrunk(img, high) {
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, times = Math.floor(Math.log2(h / Math.max(high, 1)));
+  if (!(times > 0)) return img;
+  if (!smaller.has(img)) smaller.set(img, {});
+  const all = smaller.get(img);
+  if (!all[times]) {
+    let from = img;
+    for (let i = 1; i <= times; i++) {
+      const c = canvasOf(Math.max(1, Math.round(w / 2 ** i)), Math.max(1, Math.round(h / 2 ** i)));
+      c.getContext("2d").drawImage(from, 0, 0, c.width, c.height);
+      from = c;
+    }
+    all[times] = from;
   }
-  return inked.get(k);
+  return all[times];
+}
+// how many of the canvas's pixels n is, as g draws now
+const pixels = (g, n) => { const m = g.getTransform(); return n * Math.hypot(m.a, m.b); };
+// a symbol to be drawn high; the white ones (energy, might, exhaust) in the text's colour
+const inked = new WeakMap(); // a small picture -> {colour: canvas}
+function ink(g, img, sym, color, high, always) {
+  const s = shrunk(img, pixels(g, high));
+  if (!always && (/^rune_/.test(sym) || /^(#fff(fff)?|rgb\(255, 255, 255\))$/i.test(color))) return s;
+  if (!inked.has(s)) inked.set(s, {});
+  const all = inked.get(s);
+  if (!all[color]) {
+    const c = canvasOf(s.naturalWidth || s.width, s.naturalHeight || s.height);
+    c.getContext("2d").drawImage(s, 0, 0, c.width, c.height);
+    all[color] = filled(c, color);
+  }
+  return all[color];
+}
+// How high the game's cards have a symbol in the text, for the text's size, how much of its picture is empty on the left and
+// right (beside it there's only the text's own space), and how far its middle is below the line's. Measured on 150 cards.
+const SYMBOLS = { might: [0.92, 0.125, 0.096, -0.01], exhaust: [0.965, 0.059, 0.046, -0.02], energy: [0.92, 0.026, 0.028, -0.02], rainbow: [0.925, 0.167, 0.14, -0.02],
+  fury: [0.834, 0, 0, -0.05], calm: [0.837, 0, 0, -0.03], mind: [0.858, 0, 0, -0.01], body: [0.744, 0, 0, 0.015], chaos: [0.837, 0, 0, -0.02], order: [0.693, 0, 0, 0.035] };
+const symbolOf = (s) => SYMBOLS[s.replace(/^rune_|_\d+$/g, "")];
+// a domain's or the rainbow rune in one colour, its middle at x, y; high: how high a line of text would be that has it so large
+function rune(g, sym, x, y, high, color, wait) {
+  const p = picture(symFile(sym), wait).img, h = high * symbolOf(sym)[0];
+  if (p) { const w = (h * p.naturalWidth) / p.naturalHeight; g.drawImage(ink(g, p, sym, color, h, true), x - w / 2, y - h / 2, w, h); }
 }
 
 const CJK = "\\u2e80-\\u9fff\\uf900-\\ufaff\\uff00-\\uffef", CLOSING = "、。，．：；！？）」』】";
@@ -190,6 +220,7 @@ function write(g, t, st, px, o = {}) {
   for (const r of runs) { r.font = g.font = fontOf({ ...st, fonts: r.fonts }, px, o); r.w = g.measureText(r.t).width; }
   return { w: runs.reduce((a, r) => a + r.w, 0), draw: (x, y, on = g) => { on.fillStyle = o.color || st.color; for (const r of runs) { on.font = r.font; on.fillText(r.t, x, y); x += r.w; } } };
 }
+const HANGS = 0.18; // how far a banner or an exhaust symbol at the start of a line sticks out, for the text's size
 const SLANT = 0.266; // of a box's height: measured on 87 banners
 // a slanted box, as the banners are
 function slanted(g, x, y, w, h, by, color) { g.fillStyle = color; g.beginPath(); g.moveTo(x + by, y); g.lineTo(x + w, y); g.lineTo(x + w - by, y + h); g.lineTo(x, y + h); g.fill(); }
@@ -214,13 +245,14 @@ function layText(g, pieces, px, wide, st, wait) {
     g.font = fontOf(st, px);
     const w = word.reduce((s, a) => s + a.w, 0), sp = gap && !bare ? g.measureText(" ").width : 0;
     if (!bare && x + sp + w > wide) { rows.push(Object.assign([], hang ? { list: true } : {})); x = hang; } else x += sp;
+    if (!x && word[0].out) x = -px * HANGS;
     for (const a of word) { rows.at(-1).push({ ...a, x }); x += a.w; }
     word = []; gap = false; bare = false;
   };
   const add = (a, joins = open) => { if (!joins) flush(); word.push(a); open = true; };
-  const image = (file, high, or, o, sym = "rune_") => {
+  const image = (file, high, or, o, sym = "rune_", [left, right, down] = [0, 0, -0.04]) => {
     const p = picture(file, wait), w = p.img ? (high * p.img.naturalWidth) / p.img.naturalHeight : high;
-    return p.failed ? write(g, or, st, px, { ...o, bold: true }) : { w: w + px * (sym === "rune_" ? 0.08 : 0.02), draw: (ax, y) => { if (p.img) g.drawImage(ink(p.img, sym, st.color), ax, y - high / 2 - px * 0.04, w, high); } };
+    return p.failed ? write(g, or, st, px, { ...o, bold: true }) : { w: w - high * (left + right), draw: (ax, y) => { if (p.img) g.drawImage(ink(g, p.img, sym, CARD_COLORS[or] || st.color, high, or in CARD_COLORS), ax - high * left, y - high / 2 + px * down, w, high); } };
   };
   // A keyword's banner: the game's picture, or drawn like it, in the colour of its family's ("Assault 4" as Assault's) or
   // grey, with its cost inside and pointed before what it does; the next one of two fits into the point
@@ -228,9 +260,16 @@ function layText(g, pieces, px, wide, st, wait) {
     const [file, n] = kwFile(p.kw), known = file && picture(file, wait);
     if (file && !n && !p.cost.length && !p.arrow && !p.joined && !fontFor(KEYWORD).used) return image(file, px, p.kw, p);
     const color = known?.img ? bannerColor(file) : NEW_KW[p.kw.toLowerCase()] || "#6b6f70", on = isLight(color) ? "#14180c" : "#ffffff", size = px * KEYWORD.size, by = px * SLANT, tip = px * 0.27;
-    const t = write(g, p.kw.toUpperCase(), { ...fontFor(KEYWORD), color: on }, size), pad = size * 0.32, from = pad + (p.joined ? tip * 0.8 : 0), each = px * 0.74;
-    const costs = p.cost.map((c) => [c, picture(symFile(c), wait)]), w = from + t.w + (costs.length ? px * 0.12 + costs.length * each : 0) + pad * (p.arrow ? 0.7 : 1) + (p.arrow ? tip : 0);
-    return { w: p.arrow && next?.joined ? w - tip + px * 0.07 : w + px * 0.08, draw: (ax, y) => {
+    // its cost: symbols as large as in the text, only energy smaller
+    const t = write(g, p.kw.toUpperCase(), { ...fontFor(KEYWORD), color: on }, size), pad = size * 0.32, from = pad + (p.joined ? tip * 0.8 : 0);
+    let end = from + t.w + (p.cost.length ? px * 0.04 : 0);
+    const costs = p.cost.map((c) => {
+      const q = picture(symFile(c), wait), [size, left, right] = symbolOf(c), high = px * size * (/^energy/.test(c) ? 0.86 : 1), wide = q.img ? (high * q.img.naturalWidth) / q.img.naturalHeight : high, at = end + px * 0.13 - high * left;
+      end = at + wide - high * right;
+      return { q, c, high, wide, at };
+    });
+    const w = end + (p.cost.length ? px * 0.1 : 0) + pad * (p.arrow ? 0.7 : 1) + (p.arrow ? tip : 0);
+    return { w: p.arrow && next?.joined ? w - tip + px * 0.07 : w, draw: (ax, y) => {
       const a = y - px * 0.54, b = a + px;
       g.fillStyle = color; g.beginPath();
       if (p.joined) { g.moveTo(ax, a); } else g.moveTo(ax + by, a);
@@ -239,10 +278,10 @@ function layText(g, pieces, px, wide, st, wait) {
       if (p.joined) g.lineTo(ax + tip, a + px / 2);
       g.fill();
       g.save(); g.translate(ax + from, y - px * 0.02); g.scale(1, KEYWORD.tall); t.draw(0, 0); g.restore();
-      costs.forEach(([c, q], i) => { if (q.img) g.drawImage(ink(q.img, c, on, true), ax + from + t.w + px * 0.12 + i * each, y - px * 0.04 - each / 2, each * 0.96, each * 0.96); });
+      for (const { q, c, high, wide, at } of costs) if (q.img) g.drawImage(ink(g, q.img, c, on, high, true), ax + at, y - high / 2 - px * 0.05, wide, high);
     } };
   };
-  const symbol = (s, o) => image(symFile(s), px * 0.9, s.replace(/^\w+_/, ""), o, s);
+  const symbol = (s, o) => { const [size, ...rest] = symbolOf(s); return image(symFile(s), px * size, s.replace(/^\w+_/, ""), o, s, rest); };
   const target = (p) => {
     const t = write(g, p.text, { ...st, color: "#101014" }, px, p), pad = px * 0.16;
     return { w: t.w + 2 * pad, draw: (ax, y) => { g.fillStyle = "#c9c9cd"; g.beginPath(); g.roundRect(ax, y - px * 0.53, t.w + 2 * pad, px, px * 0.14); g.fill(); t.draw(ax + pad, y); } };
@@ -267,8 +306,13 @@ function layText(g, pieces, px, wide, st, wait) {
     else if (p.bullet) { rows.at(-1).list = true; rows.at(-1).push({ ...write(g, "•", st, px), x: px * 0.08 }); x = hang = px * 0.78; bare = true; }
     else if (p.go) add(arrow);
     else if (p.target) add(target(p));
-    else if (p.sym) add(symbol(p.sym, p));
-    else if (p.kw) add(keyword(p, pieces[i + 1]), p.joined || open);
+    else if (p.sym) add({ ...symbol(p.sym, p), out: p.sym === "exhaust" });
+    else if (p.kw) add({ ...keyword(p, pieces[i + 1]), out: true }, p.joined || open);
+    else if (pieces[i + 1]?.sym === "might" && /\d\s+$/.test(p.text)) { // "+1" and its might stay together
+      text(p.text.trimEnd(), p);
+      g.font = fontOf(st, px);
+      add({ w: g.measureText(" ").width, draw() {} }, true);
+    }
     else text(p.text, p);
   });
   flush();
@@ -706,14 +750,15 @@ function paint(v, look, wait = []) {
   if (!art && frame.backdrop) backdrop();
   if (art) {
     const r = picAt(art.img, art.at, frame, full);
-    if (full || !frame.art) g.drawImage(art.img, r.x, r.y, r.w, r.h);
+    const img = shrunk(art.img, pixels(g, r.h));
+    if (full || !frame.art) g.drawImage(img, r.x, r.y, r.w, r.h);
     else {
       const mask = piece("art");
-      if (mask) { const x = canvasOf(W * k, H * k), m = x.getContext("2d"); m.scale(k, k); m.drawImage(art.img, r.x, r.y, r.w, r.h); m.globalCompositeOperation = "destination-in"; m.drawImage(mask, 0, 0, W, H); g.drawImage(x, 0, 0, W, H); }
+      if (mask) { const x = canvasOf(W * k, H * k), m = x.getContext("2d"); m.scale(k, k); m.drawImage(img, r.x, r.y, r.w, r.h); m.globalCompositeOperation = "destination-in"; m.drawImage(mask, 0, 0, W, H); g.drawImage(x, 0, 0, W, H); }
     }
   }
   lay(1);
-  if (front) { const r = frontAt(look); g.drawImage(front.img, r.x, r.y, r.w, r.h); }
+  if (front) { const r = frontAt(look); g.drawImage(shrunk(front.img, pixels(g, r.h)), r.x, r.y, r.w, r.h); }
   if (frame.bar) nameBar();
   if (frame.plate) lay("low");
   for (const p of frame.papers) if (p.only.every((x) => shows.has(x))) paper(p);
@@ -817,8 +862,8 @@ function paint(v, look, wait = []) {
     }
   }
   // the runes of the power on one pill, in the domain's colour or half in each of two
-  function pill(files) {
-    const { x, y, w, h } = slots.power.box, n = files.length, metal = slots.power.metal?.find(([r]) => shows.has(r))?.[1], by = metal ? 0.742 : 0.63, ends = metal ? 0.708 : 0.9; // in metal as on the game's cards
+  function pill(syms) {
+    const { x, y, w, h } = slots.power.box, n = syms.length, metal = slots.power.metal?.find(([r]) => shows.has(r))?.[1], by = metal ? 0.747 : 0.63, ends = metal ? 0.703 : 0.9; // in metal as on the game's cards
     const wide = Math.min(w, h / (ends + by * n)), tall = wide * (ends + by * n), a = x + (w - wide) / 2, line = wide * (metal ? 0.07 : 0.08), rim = metal ? wide * 0.12 : 0;
     const cols = domains.length ? [domains[0], domains.at(-1)].map((d) => FRAME.colorOf(frame, d)) : ["#c9cdd2", "#c9cdd2"], on = cols.every(isLight) ? "#14140c" : "#ffffff";
     const round = () => { g.beginPath(); g.roundRect(a + line / 2, y + line / 2, wide - line, tall - line, wide / 2); };
@@ -828,17 +873,19 @@ function paint(v, look, wait = []) {
     g.fillStyle = cols[1]; g.beginPath(); g.moveTo(a + wide * 0.58, y); g.lineTo(a + wide, y); g.lineTo(a + wide, y + tall); g.lineTo(a + wide * 0.42, y + tall); g.fill();
     g.restore();
     round(); g.lineWidth = line; g.strokeStyle = metal || slots.power.ring || "#0b0b10"; g.stroke();
-    files.forEach((f, i) => { const p = picture(f, wait).img, z = wide * 0.6; if (p) g.drawImage(ink(p, `rune ${f}`, on, true), a + (wide - z) / 2, y + tall / 2 + wide * by * (i - (n - 1) / 2) - z / 2, z, z); });
+    syms.forEach((s, i) => rune(g, s, a + wide / 2, y + tall / 2 + wide * (metal ? 0.775 : 0.7) * (i - (n - 1) / 2), wide * 0.667, on, wait));
   }
   // symbols in a row, or one under the other if the room is taller than wide; pill: each on a disc of its colour
-  function symbols(k, files) {
+  function symbols(k, list) { // runes, or a picture's file
     const s = slots[k];
-    if (!s || !files.length || s.own) return;
-    const { x, y, w, h } = s.box, tall = h > w * 1.2, size = Math.min(tall ? w : h, (tall ? h : w) / files.length), row = size * files.length, start = tall ? 0 : s.align === "center" ? (w - row) / 2 : s.align === "right" ? w - row : 0;
-    files.forEach((f, i) => {
-      const p = picture(f, wait).img, a = tall ? x + (w - size) / 2 : x + start + i * size, b = tall ? y + i * size : y + (h - size) / 2, d = s.pill && domains.find((q) => f.includes(`/${q}.`)), z = size * (d ? 0.62 : 0.94);
-      if (d) { g.fillStyle = FRAME.colorOf(frame, d); g.beginPath(); g.arc(a + size / 2, b + size / 2, size * 0.46, 0, 7); g.fill(); }
-      if (p) g.drawImage(d ? ink(p, `rune ${f}`, isLight(FRAME.colorOf(frame, d)) ? "#14140c" : "#ffffff", true) : p, a + (size - z) / 2, b + (size - z) / 2, z, z);
+    if (!s || !list.length || s.own) return;
+    const { x, y, w, h } = s.box, tall = h > w * 1.2, size = Math.min(tall ? w : h, (tall ? h : w) / list.length), row = size * list.length, start = tall ? 0 : s.align === "center" ? (w - row) / 2 : s.align === "right" ? w - row : 0;
+    list.forEach((f, i) => {
+      const a = tall ? x + (w - size) / 2 : x + start + i * size, b = tall ? y + i * size : y + (h - size) / 2, d = /^rune_(?!rainbow)/.test(f) && f.slice(5), color = d && FRAME.colorOf(frame, d);
+      if (s.pill && d) { g.fillStyle = color; g.beginPath(); g.arc(a + size / 2, b + size / 2, size * 0.46, 0, 7); g.fill(); }
+      if (d) return rune(g, f, a + size / 2, b + size / 2, size * (s.pill ? 0.68 : 1.05), !s.pill ? color : isLight(color) ? "#14140c" : "#ffffff", wait);
+      const p = picture(/^rune_/.test(f) ? symFile(f) : f, wait).img, z = size * 0.94;
+      if (p) g.drawImage(shrunk(p, pixels(g, z)), a + (size - z) / 2, b + (size - z) / 2, z, z);
     });
   }
   // an epic card's bar: as long as the name and a bit; two domains meet a little before its middle, both edges lean then
@@ -935,12 +982,12 @@ function paint(v, look, wait = []) {
   if (has.energy) line("energy", String(v.energy || 0));
   if (has.might) line("might", v.type === "Gear" ? `+${v.might}` : String(v.might || 0));
   if (has.power && slots.power) {
-    const files = Array.from({ length: v.power }, () => symFile(domains.length === 1 ? `rune_${domains[0]}` : "rune_rainbow"));
-    if (slots.power.px) line("power", String(v.power)); else if (slots.power.pill) pill(files); else symbols("power", files);
+    const runes = Array(v.power).fill(domains.length === 1 ? `rune_${domains[0]}` : "rune_rainbow");
+    if (slots.power.px) line("power", String(v.power)); else if (slots.power.pill) pill(runes); else symbols("power", runes);
   }
   if (KNOWN_TYPES.test(v.type)) symbols("typeicon", [`icons/type-${v.type.toLowerCase()}.webp`]);
   if (slots.emblems) emblems();
-  symbols("icon", domains.map((d) => symFile(`rune_${d}`)));
+  symbols("icon", domains.map((d) => `rune_${d}`));
   const rarity = (v.rarity || "Common").toLowerCase();
   if (rarity !== "promo") symbols("rarity", [`icons/rarity-${rarity}.webp`]);
   block("text", faceText(v, !slots.flavour));

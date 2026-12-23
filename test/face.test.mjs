@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const root = new URL("../", import.meta.url), ctx = vm.createContext({ console, URL });
@@ -68,6 +68,14 @@ test("a hyphen before a name is a long dash in the flavour text", () => {
   assert.equal(f("“Hi.”\n- Braum"), "“Hi.”/—Braum");
   assert.equal(f("“Hi.” --Braum"), "“Hi.” —Braum");
   assert.equal(f("A well-known -1 trick"), "A well-known -1 trick");
+});
+
+test("every symbol has its size and its picture", () => {
+  const dir = new URL("web/", root);
+  for (const s of ["might", "exhaust", "energy_0", "energy_12", ...["rainbow", "fury", "calm", "mind", "body", "chaos", "order"].map((d) => `rune_${d}`)]) {
+    assert.ok(G(`symbolOf("${s}")`).length === 4, s);
+    assert.ok(existsSync(new URL(G(`symFile("${s}")`), dir)), s);
+  }
 });
 
 test("every slot with text has its style, and sizes are in points of a card 63 mm wide", () => {
