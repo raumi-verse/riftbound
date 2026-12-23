@@ -374,14 +374,21 @@ class OwnCards(unittest.TestCase):
         self.assertTrue(server.shared_card(1, "CUS-001", {"name": "A", "drawn": True})["drawn"])
         self.assertFalse(server.shared_card(1, "CUS-001", {"name": "A", "drawn": True, "art": {"file": "x"}})["drawn"])
 
+    def test_a_shared_card_keeps_its_languages(self):
+        pic = "a" * 40
+        got = server.shared_card(1, "CUS-001", {"name": "A", "remind": True, "tr": {"ja": {"name": "あ", "pic": pic, "table": None}, "ko": {"name": "가", "pic": "https://x.example/p.jpg"}, "odd": 3}})
+        self.assertEqual(got["tr"], {"ja": {"name": "あ", "pic": pic}, "ko": {"name": "가"}})
+        self.assertTrue(got["remind"])
+        self.assertNotIn("tr", server.shared_card(1, "CUS-001", {"name": "A", "tr": "x"}))
+
     def test_pictures_no_card_uses_go(self):
         t, db = self.login(), self.srv.RequestHandlerClass.app.db
-        kept, gone = self.pic(t, JPEG + b"1")[1]["id"], self.pic(t, JPEG + b"2")[1]["id"]
-        self.put(t, ("card", "CUS-001", {"name": "A", "type": "Unit", "pic": kept}))
+        kept, gone, tongue = (self.pic(t, JPEG + x)[1]["id"] for x in (b"1", b"2", b"ja"))
+        self.put(t, ("card", "CUS-001", {"name": "A", "type": "Unit", "pic": kept, "tr": {"ja": {"name": "あ", "pic": tongue}, "odd": None}}))
         with db.write() as c:
             c.execute("update pics set created = 0")
         new = self.pic(t, JPEG + b"3")[1]["id"]
-        self.assertEqual({r["id"] for r in db.all("select id from pics")}, {kept, new})
+        self.assertEqual({r["id"] for r in db.all("select id from pics")}, {kept, tongue, new})
         self.assertNotIn(gone, {kept, new})
 
     def test_a_card_for_the_table(self):

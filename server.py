@@ -400,8 +400,12 @@ def tts_cards(db, user):
 
 # What others get to see of a deck or a collection: only what is named here
 CARD_FIELDS = ("name", "type", "supertype", "champion", "domains", "energy", "might", "power", "rarity", "tags", "text", "flavour",
-               "artist", "copyright", "code", "no", "makes", "pic", "table", "drawn")
+               "artist", "copyright", "code", "no", "makes", "pic", "table", "drawn", "remind", "tr")
 MAX_LIST, MAX_NOTE, MOST_SENT = 20000, 500, 50  # characters of a list and a note, offers waiting for one user
+
+
+def tongues(c):  # what a card says in other languages, each with its own picture
+    return [t for t in c["tr"].values() if isinstance(t, dict)] if isinstance(c.get("tr"), dict) else []
 
 
 def shared_card(user, i, c):
@@ -409,6 +413,11 @@ def shared_card(user, i, c):
     for k in ("pic", "table"):  # only pictures kept here: another server would learn who looks at the card
         if not re.fullmatch(r"[0-9a-f]{40}", str(out.get(k) or "")):
             out.pop(k, None)
+    if tongues(c):
+        out["tr"] = {l: {k: v for k, v in t.items() if k not in ("pic", "table") or re.fullmatch(r"[0-9a-f]{40}", str(v or ""))}
+                     for l, t in c["tr"].items() if isinstance(t, dict)}
+    else:
+        out.pop("tr", None)
     if any(c.get(k) for k in ("frame", "art", "front")):  # those stay here: to the other it's a finished picture
         out["drawn"] = False
     return out
@@ -1105,7 +1114,7 @@ class App:
         user, i = tok["user"], hashlib.sha256(data).hexdigest()[:40]
         with self.db.write() as c:
             # those no card uses any more
-            used = {c2.get(k) for c2 in live(self.db, user, "card").values() for k in ("pic", "table")}
+            used = {x.get(k) for c2 in live(self.db, user, "card").values() for x in (c2, *tongues(c2)) for k in ("pic", "table")}
             old = c.execute("select id from pics where user = ? and created < ?", (user, now_ms() - PIC_WEEK)).fetchall()
             c.executemany("delete from pics where user = ? and id = ?", [(user, r["id"]) for r in old if r["id"] not in used])
             if c.execute("select count(*) n from pics where user = ?", (user,)).fetchone()["n"] >= MOST_PICS:
