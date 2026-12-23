@@ -97,7 +97,7 @@ const blobOf = (canvas, type, q) => new Promise((ok, no) => canvas.toBlob((b) =>
 async function faceFor(rec, scale) {
   if (rec.drawn) try {
     const look = await lookOf(rec);
-    if (!fontsMissing(look.frame, rec.fonts).length && !demoGone(rec, look.frame).length) return { face: await painted(rec, { ...look, scale }), sharp: true };
+    if (!fontsAsked(look.frame, rec.frame, rec.fonts).length && !demoGone(rec, look.frame).length) return { face: await painted(rec, { ...look, scale }), sharp: true };
   } catch { /* offline, or a file of it is gone: the kept picture will do */ }
   const url = CUSTOM.pic(rec.pic);
   if (!url) return null;

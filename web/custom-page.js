@@ -89,6 +89,7 @@ async function frameBytes(f) {
 }
 const read = new Map(); // file id -> the frame read
 async function loadFrame(id, type) {
+  await loadFonts();
   const f = frameOf(id);
   if (!f) return ownFrame(type === "Battlefield");
   if (!read.has(f.file)) read.set(f.file, Object.assign(FRAME.read(new TextDecoder().decode(await frameBytes(f))), { backdrop: !!f.rb }));
@@ -116,7 +117,7 @@ function shown(c, face) {
 }
 const stale = (id) => CUSTOM.all().filter((c) => c.frame === id && !c.gone && c.drawn && c.frameFile !== frameOf(id)?.file);
 // fonts to ask about before drawing: with rb's frames only those the card had, as not everybody has the game's
-const fontsAsked = (frame, id, before) => (frameOf(id)?.rb ? [...new Set(Object.entries(before || {}).filter(([k]) => !fontsUsed(frame)[k]).map(([, n]) => n))] : fontsMissing(frame, before));
+const fontsAsked = (frame, id, before) => (frameOf(id)?.rb ? [...new Set(Object.entries(before || {}).filter(([k, n]) => !LIKE_STYLES[n] && (!fontsUsed(frame)[k] || LIKE_STYLES[fontsUsed(frame)[k]])).map(([, n]) => n))] : fontsMissing(frame, before));
 const fontsOk = async (missing) => !missing.length || ask(`${missing.join(" and ")} ${missing.length > 1 ? "aren't" : "isn't"} on this device, so the text would be drawn in another font.`, { yes: "Draw it anyway" });
 
 function save(blob, name) {
@@ -271,7 +272,7 @@ function edit(id, from = null) {
         <label class="chip-check past"><input type="checkbox" name="full"${v.full ? " checked" : ""}><span>Art past its window</span></label>
         <div class="moves">${seg("Move", "moves", [["art", "Artwork"], ["front", "Cut-out"]], "art")}<label class="field"><span>Size</span><input type="range" name="zoom" min="-2" max="3" step="0.01"></label><button type="button" class="btn text reset">Fit again</button></div>
         <label class="field"><span>Frame</span><select name="frame"></select></label>
-        <details class="fonts"><summary>Fonts</summary>${Object.entries(ROLES).map(([k, l]) => `<label class="field"><span>${l}</span><input name="font-${k}" value="${esc(FONTS[k] || "")}" autocomplete="off" spellcheck="false"></label>`).join("")}<p class="note">Names of fonts installed on this computer, to use others than the frame's or the game's.</p></details>
+        <details class="fonts"><summary>Fonts</summary>${Object.entries(ROLES).map(([k, l]) => `<label class="field"><span>${l}</span><input name="font-${k}" value="${esc(FONTS[k] || "")}" autocomplete="off" spellcheck="false"></label>`).join("")}<p class="note">Names of fonts installed on this computer, to use others. Without the game's fonts, rb draws with free ones that look like them.</p></details>
         <p class="note no-font"></p>
       </div>
       <button type="button" class="btn text download">Download the picture</button></div>
@@ -335,7 +336,7 @@ function edit(id, from = null) {
     $(".moves .seg", d).hidden = !look.art || !look.front;
     $("canvas", d).classList.toggle("moves-art", !!at);
     if (at && document.activeElement !== f.zoom) f.zoom.value = Math.log2(rect(moves).w / fitted(moves).w);
-    const missing = fontsMissing(look.frame, was?.fonts), wait = [], face = paint({ ...x, id: number }, drawnLook(), wait), gone = demoGone(x, look.frame);
+    const missing = fontsAsked(look.frame, look.id, was?.fonts), wait = [], face = paint({ ...x, id: number }, drawnLook(), wait), gone = demoGone(x, look.frame);
     $(".no-font", d).textContent = [missing.length ? `Not on this device: ${missing.join(", ")}. Another font takes its place.` : "", gone.length ? `A demo font has no ${gone.join(" ")}: another font takes over there.` : ""].join(" ").trim();
     for (const k of Object.keys(ROLES)) f[`font-${k}`].placeholder = Object.entries(fontsUsed(look.frame)).find(([y]) => STYLES[y].role === k)?.[1] || "the system's";
     if (!wait.length || !$("canvas", d).dataset.drawn) { put(face); $("canvas", d).dataset.drawn = "1"; }

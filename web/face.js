@@ -102,6 +102,9 @@ function families(role, weight) {
   if (role === "title") return weight === 600 ? ["Arpona SemiBold", "FONTSPRING DEMO - Arpona SemiBold", "FSP DEMO - Arpona SemiBold", "Arpona"] : ["Arpona", "FSP DEMO - Arpona", "FONTSPRING DEMO - Arpona"];
   return { body: ["Lorimer No 2", "Lorimer No2", "Lorimer No 2 Trial"], narrow: ["Lorimer No 2 Condensed", "Lorimer No2 Condensed", "Lorimer No 2 Trial Condensed"], small: ["Bell Centennial Std Address", "Bell Centennial Std", "Bell Centennial"] }[role];
 }
+// Look-alikes for whoever has none of those: free fonts, fitted to the game's (fonts/OFL.txt). family -> its styles
+const LIKE = { title: "rb Names", body: "rb Text", narrow: "rb Keywords", small: "rb Small" };
+const LIKE_STYLES = { "rb Names": ["700", "600i"], "rb Text": ["500", "500i", "300i"], "rb Keywords": ["700i"], "rb Small": ["400"] };
 const ROLES = { title: "Name and numbers", body: "Text", narrow: "Tags and keywords", small: "Artist and set" };
 let FONTS = (() => { try { return JSON.parse(localStorage.getItem("rb-card-fonts")) || {}; } catch { return {}; } })(); // role -> name
 
@@ -109,7 +112,9 @@ const GENERIC = /^(system-ui|sans-serif|serif|monospace|cursive|fantasy|ui-\w+|-
 const fontNames = (list) => (list || "").split(",").map((x) => x.trim().replace(/^["']|["']$/g, "")).filter((x) => x && !GENERIC.test(x));
 const quoted = (names) => names.map((n) => (GENERIC.test(n) ? n : `"${n.replace(/["\\]/g, "")}"`)).join(", ");
 const once = (fn) => { const known = new Map(); return (...a) => { const k = a.join("\n"); if (!known.has(k)) known.set(k, fn(...a)); return known.get(k); }; };
-const hasFont = once((name) => {
+const loaded = new Set(); // the families loadFonts() brought
+const hasFont = (name) => loaded.has(name) || installed(name);
+const installed = once((name) => {
   const g = document.createElement("canvas").getContext("2d"), wide = (f) => { g.font = `72px ${f}`; return g.measureText("Hamburgefonstiv 0123 mmmWWWiii").width; };
   return ["monospace", "serif"].some((b) => wide(`${quoted([name])}, ${b}`) !== wide(b));
 });
@@ -126,9 +131,9 @@ const dud = (st, ch) => ch.trim() && look1(st.used, st.how, ch) === look1(st.use
 // a style ready to draw with: {fonts: for a canvas, used: the font there is or null, demo, stand: fonts for what a demo lacks, want}
 function fontFor({ role, weight, italic }, sample) {
   const mine = FONTS[role] ? [FONTS[role]] : sample?.length ? sample : null, want = mine || families(role, weight), how = `${italic ? "italic " : ""}${weight}`;
-  const there = want.filter(hasFont), full = there.find((n) => !demo(n, how)), used = full || there.at(-1) || null;
-  const stand = quoted([...(role === "title" ? families("body").filter(hasFont) : []), "system-ui", "sans-serif"]);
-  return { fonts: `${used ? `${quoted([used])}, ` : ""}${stand}`, used, demo: !!used && !full, stand, want, asked: !!mine, how, weight, italic: !!italic };
+  const there = want.filter(hasFont), full = there.find((n) => !demo(n, how)), used = full || there.at(-1) || (loaded.has(LIKE[role]) ? LIKE[role] : null);
+  const stand = quoted([...(loaded.has(LIKE[role]) ? [LIKE[role]] : role === "title" ? families("body").filter(hasFont) : []), "system-ui", "sans-serif"]);
+  return { fonts: `${used ? `${quoted([used])}, ` : ""}${stand}`, used, demo: !!there.length && !full, like: !there.length, stand, want, asked: !!mine, how, weight, italic: !!italic };
 }
 function styleOf(k, frame) {
   const d = STYLES[k], s = frame.slots[k], st = s?.style || {};
@@ -139,7 +144,25 @@ const typed = (frame) => Object.keys(frame.slots).filter((k) => STYLES[k] && !([
 const fontsUsed = (frame) => Object.fromEntries(typed(frame).map((k) => [k, styleOf(k, frame).used]).filter((x) => x[1]));
 // Those that should be here and aren't: named by hand or by the frame, or what the card was drawn with before
 function fontsMissing(frame, before = {}) {
-  return [...new Set(typed(frame).flatMap((k) => { const st = styleOf(k, frame); return st.used ? [] : st.asked ? [st.want.at(-1)] : before?.[k] ? [before[k]] : []; }))];
+  return [...new Set(typed(frame).flatMap((k) => { const st = styleOf(k, frame); return !st.like ? [] : st.asked ? [st.want.at(-1)] : before?.[k] && !LIKE_STYLES[before[k]] ? [before[k]] : []; }))];
+}
+
+// Loads the look-alikes, and from the server the fonts it keeps for a group of its users, unless they're installed here
+let fontsReady;
+function loadFonts() {
+  const add = async (family, how, url) => {
+    const [, weight, italic] = /^(\d+)(i?)$/.exec(how), css = document.createElement("style");
+    css.textContent = `@font-face { font-family: ${quoted([family])}; font-weight: ${weight}; font-style: ${italic ? "italic" : "normal"}; src: url("${url}"); }`;
+    document.head.append(css);
+    if ((await document.fonts.load(`${italic ? "italic " : ""}${weight} 20px ${quoted([family])}`)).length) loaded.add(family);
+  };
+  const kept = async () => {
+    if (!SYNC.state().name || Object.keys(ROLES).every((r) => families(r).some(installed))) return;
+    const { fonts } = await SYNC.call("GET", "/fonts");
+    await Promise.all(fonts.map((f) => add(f.family, `${f.weight}${f.italic ? "i" : ""}`, `data:font/otf;base64,${f.data}`)));
+  };
+  const likes = Object.entries(LIKE_STYLES).flatMap(([n, styles]) => styles.map((s) => add(n, s, `fonts/${n.slice(3).toLowerCase()}-${s}.woff2`)));
+  return (fontsReady ??= Promise.allSettled([...likes, kept()]));
 }
 
 // ---------- pictures and text ----------

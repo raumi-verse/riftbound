@@ -67,6 +67,13 @@ test("single quotes, with an apostrophe between them", () => {
   assert.equal(G(`curly("the players' turn, don't")`), "the players’ turn, don’t");
 });
 
+test("the look-alike fonts are all there, for every style the cards use", () => {
+  const styles = G("LIKE_STYLES"), like = G("LIKE"), dir = new URL("web/fonts/", root);
+  for (const [n, list] of Object.entries(styles)) for (const s of list) assert.equal(readFileSync(new URL(`${n.slice(3).toLowerCase()}-${s}.woff2`, dir)).subarray(0, 4).toString(), "wOF2", `${n} ${s}`);
+  for (const st of [...Object.values(G("STYLES")), G("KEYWORD")]) assert.ok(styles[like[st.role]].includes(`${st.weight}${st.italic ? "i" : ""}`), JSON.stringify(st));
+  assert.match(readFileSync(new URL("OFL.txt", dir), "utf8"), /SIL OPEN FONT LICENSE Version 1\.1/);
+});
+
 test("a hyphen before a name is a long dash in the flavour text", () => {
   const f = (t) => G(`flavourPieces(${JSON.stringify(t)})`).map((p) => (p.br ? "/" : p.text)).join("");
   assert.equal(f("“A-ha!” -Heimerdinger"), "“A-ha!” —Heimerdinger");

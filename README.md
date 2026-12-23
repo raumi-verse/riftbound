@@ -205,8 +205,10 @@ in: the sync server keeps the pictures, and **anybody with a picture's address c
   table know them. `[Tank]` is a banner, `[Equip :1:]` one with its cost, `[Reaction][>]` one that
   points at what it does. `->` is the arrow and `{gear}` the grey box for a target that cards have since Legacy. Enter starts a
   paragraph, Shift + Enter (`↵`) only a new line, and lines that begin with `- ` are a list.
+- Without the game's fonts rb draws with free ones fitted to them (`web/fonts`, licence in `OFL.txt`); fonts installed on your
+  computer come first, then the ones the server keeps for a group (see Passkeys).
 - Text is set like on the game's cards (fonts, sizes in points, slanted boxes) if the fonts are installed on your computer:
-  Arpona, Lorimer No 2 (also Condensed) and Bell Centennial. rb doesn't have them, and draws in the system's font without them.
+  Arpona, Lorimer No 2 (also Condensed) and Bell Centennial. rb itself doesn't have them.
   Characters a demo version only has a logo for are taken from another font, and the form says which.
 - **Set code** and **Number in the set** (`RUM`, `10/18`) are what a card drawn here says at the bottom left, and `set:rum` finds
   the set. Without them it says `CUS` and its number. In lists and on the table a card keeps its id, `CUS-004`.
