@@ -629,17 +629,17 @@ const plain = {};
 // The frames rb has, in frames/, as records like those of your own: one for every type and rarity but runes, and for tokens. The last is the
 // start of the file's SHA-1, so a changed one is loaded anew and its cards can be drawn again (test/face.test.mjs checks it).
 const RB_FRAMES = [
-  ["unit", "Unit", "Unit", ["Common", "Uncommon", "Promo"], "7faa303a"],
-  ["unit-rare", "Unit, rare", "Unit", ["Rare"], "cef1767c"],
-  ["unit-epic", "Unit, epic", "Unit", ["Epic", "Showcase"], "e0341af1"],
-  ["spell", "Spell", "Spell", ["Common", "Uncommon", "Promo"], "ee3f1eab"],
-  ["spell-rare", "Spell, rare", "Spell", ["Rare"], "566aecc4"],
-  ["spell-epic", "Spell, epic", "Spell", ["Epic", "Showcase"], "1450093f"],
-  ["gear", "Gear", "Gear", ["Common", "Uncommon", "Promo"], "846961f2"],
-  ["gear-rare", "Gear, rare", "Gear", ["Rare"], "86d2a95c"],
-  ["gear-epic", "Gear, epic", "Gear", ["Epic", "Showcase"], "51fac66e"],
-  ["unit-token", "Unit, token", "Unit", [], "0ad16e48"],
-  ["gear-token", "Gear, token", "Gear", [], "26b2a9c7"],
+  ["unit", "Unit", "Unit", ["Common", "Uncommon", "Promo"], "b2865439"],
+  ["unit-rare", "Unit, rare", "Unit", ["Rare"], "fd26575b"],
+  ["unit-epic", "Unit, epic", "Unit", ["Epic", "Showcase"], "94a523c9"],
+  ["spell", "Spell", "Spell", ["Common", "Uncommon", "Promo"], "916efd4d"],
+  ["spell-rare", "Spell, rare", "Spell", ["Rare"], "e6cd1c3d"],
+  ["spell-epic", "Spell, epic", "Spell", ["Epic", "Showcase"], "e222af1d"],
+  ["gear", "Gear", "Gear", ["Common", "Uncommon", "Promo"], "ddf2f993"],
+  ["gear-rare", "Gear, rare", "Gear", ["Rare"], "76415f18"],
+  ["gear-epic", "Gear, epic", "Gear", ["Epic", "Showcase"], "d1036413"],
+  ["unit-token", "Unit, token", "Unit", [], "f0d03732"],
+  ["gear-token", "Gear, token", "Gear", [], "248ee1a9"],
   ["legend", "Legend", "Legend", [], "cb7cc547"],
   ["battlefield", "Battlefield", "Battlefield", [], "2b6ce50a"],
 ].map(([id, name, type, rarities, sum]) => ({ id: `rb/${id}`, name, types: [type], rarities, file: `frames/${id}.svg?${sum}`, rb: true, token: id.endsWith("-token") }));
