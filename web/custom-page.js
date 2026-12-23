@@ -250,7 +250,7 @@ function draw() {
 const last = (k) => CUSTOM.all().filter((c) => !c.gone).sort((a, b) => String(b.created).localeCompare(String(a.created)))[0]?.[k];
 // a rarity by its symbol; promo cards have none
 // buttons for characters a keyboard hasn't
-const SIGNS = { "—": "Long dash; two hyphens become one", "•": "Dot between two things", "“”": "Quotes; plain ones become these on the card" };
+const SIGNS = { "—": "Long dash; two hyphens become one", "•": "A list item at the start of a line, or a dot between two things", "“”": "Quotes; plain ones become these on the card" };
 const signs = (...list) => list.map((x) => `<button type="button" data-sym="${x}" title="${SIGNS[x]}">${x}</button>`).join("");
 const gem = (r) => ICONS.rarity(r) || esc(r);
 const nameKey = (s) => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -288,7 +288,7 @@ function edit(id, from = null) {
       <ul class="typing" aria-label="What fits here" hidden></ul>
       <div class="syms" role="group" aria-label="Put a symbol in the text">${[":might:", ":exhaust:", ":1:", ":2:", ":rainbow:", ...S.domainOrder.map((x) => `:${x.toLowerCase()}:`)].map((x) => `<button type="button" data-sym="${x}" title="${x}">${richText(longText(x), null)}</button>`).join("")}<button type="button" data-sym="→" title="Between when it happens and what happens">→</button><button type="button" data-sym="{}" title="The marked word is a target"><span class="target">unit</span></button>${signs("—", "•")}</div>
       <details class="layers"><summary>Writing the text</summary><dl><dt>:1:, :might:, :exhaust:, :rainbow:, :fury:</dt><dd>Symbols. A colon shows what there is; Tab takes the first.</dd><dt>[Tank], [Equip :1:]</dt><dd>A keyword's banner, with its cost.</dd><dt>[Reaction][&gt;]</dt><dd>A pointed banner, before what it does. A second one fits into it: [Empowered][&gt;][&gt;&gt;][Deathknell][&gt;].</dd>
-        <dt>-&gt; and {gear}</dt><dd>The arrow and the grey box for a target, as on cards since Legacy.</dd><dt>Enter, Shift + Enter</dt><dd>A new paragraph, or only a new line (it shows as ↵ here).</dd><dt>--, &quot;</dt><dd>A long dash —, and quotes: they turn into “ ” on the card.</dd><dt>- at the start of a line</dt><dd>A list. An empty line before it leaves a gap.</dd></dl></details>
+        <dt>-&gt; and {gear}</dt><dd>The arrow and the grey box for a target, as on cards since Legacy.</dd><dt>Enter, Shift + Enter</dt><dd>A new paragraph, or only a new line (it shows as ↵ here).</dd><dt>- or •</dt><dd>At the start of a line: a list item. Enter begins the next one, and once more ends the list. An empty line before an item leaves a gap.</dd><dt>--, &quot;</dt><dd>A long dash —, and quotes: they turn into “ ” on the card.</dd><dt>- at the start of a line</dt><dd>A list. An empty line before it leaves a gap.</dd></dl></details>
       <p class="shown"></p>
       <fieldset class="field"><legend>Makes these tokens (✦ on the table)</legend><div class="chips">${tokens.map(([k, n]) => check("makes", k, v.makes?.includes(k), esc(n))).join("")}</div></fieldset>
       <div class="field"><span>Tags</span>${tagInput("tags", v.tags || [], [])}</div>
@@ -480,6 +480,12 @@ function edit(id, from = null) {
       if ((e.key === "Tab" && !e.shiftKey) || (e.key === "Enter" && hints.sel >= 0)) { e.preventDefault(); take1(Math.max(hints.sel, 0)); return; }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); hints.at = null; typed.hidden = true; return; }
     }
+    const at = f.text.selectionStart, from = f.text.value.lastIndexOf("\n", at - 1) + 1, item = e.key === "Enter" && !e.shiftKey && !e.isComposing && at === f.text.selectionEnd && /^(?:• *|- +)/.exec(f.text.value.slice(from, at));
+    if (item) { // the next item of a list, or its end after an empty one
+      e.preventDefault();
+      if (/^\n?$/.test(f.text.value.slice(at, at + 1)) && from + item[0].length === at) f.text.setRangeText("", from, at, "end"); else f.text.setRangeText(`\n${item[0]}`, at, at, "end");
+      f.text.dispatchEvent(new Event("input", { bubbles: true }));
+    }
     if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); f.text.setRangeText("↵\n", f.text.selectionStart, f.text.selectionEnd, "end"); f.text.dispatchEvent(new Event("input", { bubbles: true })); }
   };
   for (const box of d.querySelectorAll(".syms")) box.onclick = (e) => {
@@ -487,7 +493,7 @@ function edit(id, from = null) {
     if (!b) return;
     if (b.dataset.sym === "“”") t.setRangeText(`“${t.value.slice(t.selectionStart, t.selectionEnd)}”`, t.selectionStart, t.selectionEnd, t.selectionStart === t.selectionEnd ? "start" : "end");
     else if (b.dataset.sym === "{}") t.setRangeText(`{${t.value.slice(t.selectionStart, t.selectionEnd).trim() || "unit"}}`, t.selectionStart, t.selectionEnd, "end");
-    else t.setRangeText(b.dataset.sym, t.selectionStart, t.selectionEnd, "end");
+    else t.setRangeText(b.dataset.sym === "•" && t === f.text && /(^|\n)$/.test(t.value.slice(0, t.selectionStart)) ? "• " : b.dataset.sym, t.selectionStart, t.selectionEnd, "end");
     if (/^“”/.test(t.value.slice(t.selectionStart)) && b.dataset.sym === "“”") t.selectionStart = t.selectionEnd = t.selectionStart + 1;
     t.focus();
     t.dispatchEvent(new Event("input", { bubbles: true }));

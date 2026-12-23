@@ -68,6 +68,7 @@ test("a hyphen before a name is a long dash in the flavour text", () => {
   assert.equal(f("“Hi.”\n- Braum"), "“Hi.”/—Braum");
   assert.equal(f("“Hi.” --Braum"), "“Hi.” —Braum");
   assert.equal(f("A well-known -1 trick"), "A well-known -1 trick");
+  assert.equal(f("• no list here"), "• no list here");
 });
 
 test("every symbol has its size and its picture", () => {

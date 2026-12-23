@@ -700,7 +700,7 @@ const ownFrame = (land) => (plain[land] ??= FRAME.read(plainFrame(land)));
 // quotes and apostrophes as they're printed
 const curly = (t) => String(t || "").replace(/(^|[\s(\[“])"/g, "$1“").replace(/"/g, "”").replace(/(^|[\s(\[“])'(?=\S[^']*'(\W|$))/g, "$1‘").replace(/'/g, "’");
 // flavour text: its lines are lines, not paragraphs, and "- Jinx" names who said it, it's no list
-const flavourPieces = (t) => textPieces((t || "").replace(/(^|\n|["”’'] ?)[-–]{1,2} ?(?=\p{L})/gu, "$1—")).map((p) => (p.br ? { ...p, soft: true } : p.bullet ? { text: "—" } : p));
+const flavourPieces = (t) => textPieces((t || "").replace(/(^|\n|["”’'] ?)[-–]{1,2} ?(?=\p{L})/gu, "$1—"), false).map((p) => (p.br ? { ...p, soft: true } : p));
 const faceText = (v, flavour) => [...textPieces(v.text || ""), ...(flavour && v.flavour ? [...(v.text ? [{ br: true }] : []), ...flavourPieces(v.flavour).map((p) => ({ ...p, note: true }))] : [])];
 const cover = (img, a) => { const k = Math.max(a.w / img.width, a.h / img.height), w = img.width * k, h = img.height * k; return { x: a.x + (a.w - w) / 2, y: a.y + (a.h - h) / 2, w, h }; };
 const whole = (W, H) => ({ x: 0, y: 0, w: W, h: H });

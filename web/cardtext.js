@@ -50,12 +50,12 @@ function keywordBadge(k, r) {
 //   {text, target} {go: true} the arrow {br: true, soft} {bullet: true} {kw, cost, arrow: "[Action][>]", its banner is
 //   pointed; joined: "[>>]", it follows another closely}
 const PIECES = /:rb_(energy_\d+|might|exhaust|rune_(?:rainbow|fury|calm|mind|body|chaos|order)):|(\[>>\] ?)?\[(\p{L}[\p{L} -]*?(?: \d+)?)((?: ?:rb_\w+?:)*)\](?: ?(\[>\]))?|\[(>+)\]|\{([^{}\n]+)\}|(->|→)|(↵\n?|\n)|[()（）]/gu;
-function textPieces(t) {
+function textPieces(t, lists = true) {
   const out = [];
   let at = 0, depth = 0;
   const put = (x) => out.push(depth ? { ...x, note: true } : x);
   const text = (s) => {
-    const list = (!out.length || out.at(-1).br) && /^(•|-) +/.exec(s);
+    const list = lists && (!out.length || out.at(-1).br) && /^(?:• *|- +)/.exec(s);
     if (list) { if (out.at(-2)?.br) out.pop(); else if (out.length) out.at(-1).soft = true; put({ bullet: true }); s = s.slice(list[0].length); }
     if (s) put({ text: s });
   };

@@ -46,6 +46,8 @@ test("targets, the arrow, paragraphs, lines and lists", () => {
   assert.deepEqual(pieces("A\nB↵\nC"), [{ text: "A" }, { br: true }, { text: "B" }, { br: true, soft: true }, { text: "C" }]);
   assert.deepEqual(pieces("Pick one —\n- Draw 1.\n• Ready me."), [{ text: "Pick one —" }, { br: true, soft: true }, { bullet: true }, { text: "Draw 1." }, { br: true, soft: true }, { bullet: true }, { text: "Ready me." }]);
   assert.deepEqual(pieces("Choose one —\n\n- Draw 1."), [{ text: "Choose one —" }, { br: true }, { bullet: true }, { text: "Draw 1." }]);
+  assert.deepEqual(pieces("•Draw 1."), [{ bullet: true }, { text: "Draw 1." }]);
+  assert.deepEqual(pieces("-1 here"), [{ text: "-1 here" }]);
   assert.equal(html("a -> {<b>}"), 'a → <span class="target">&lt;b&gt;</span>');
   assert.equal(words("1 - 2"), "1 - 2");
 });
