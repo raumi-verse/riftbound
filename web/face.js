@@ -679,15 +679,15 @@ const plain = {};
 // The frames rb has, in frames/, as records like those of your own: one for every type and rarity but runes, and for tokens. The last is the
 // start of the file's SHA-1, so a changed one is loaded anew and its cards can be drawn again (test/face.test.mjs checks it).
 const RB_FRAMES = [
-  ["unit", "Unit", "Unit", ["Common", "Uncommon", "Promo"], "a6d30672"],
-  ["unit-rare", "Unit, rare", "Unit", ["Rare"], "3b5e947c"],
-  ["unit-epic", "Unit, epic", "Unit", ["Epic", "Showcase"], "e6210e9e"],
-  ["spell", "Spell", "Spell", ["Common", "Uncommon", "Promo"], "22c456a0"],
-  ["spell-rare", "Spell, rare", "Spell", ["Rare"], "d679f7ba"],
+  ["unit", "Unit", "Unit", ["Common", "Uncommon", "Promo"], "12cc705d"],
+  ["unit-rare", "Unit, rare", "Unit", ["Rare"], "5d802c98"],
+  ["unit-epic", "Unit, epic", "Unit", ["Epic", "Showcase"], "426fc510"],
+  ["spell", "Spell", "Spell", ["Common", "Uncommon", "Promo"], "6f371af7"],
+  ["spell-rare", "Spell, rare", "Spell", ["Rare"], "ce14fa3b"],
   ["spell-epic", "Spell, epic", "Spell", ["Epic", "Showcase"], "8f27dc1b"],
-  ["gear", "Gear", "Gear", ["Common", "Uncommon", "Promo"], "53c7c255"],
-  ["gear-rare", "Gear, rare", "Gear", ["Rare"], "164dc850"],
-  ["gear-epic", "Gear, epic", "Gear", ["Epic", "Showcase"], "27a747fa"],
+  ["gear", "Gear", "Gear", ["Common", "Uncommon", "Promo"], "b463214f"],
+  ["gear-rare", "Gear, rare", "Gear", ["Rare"], "c6ffd05f"],
+  ["gear-epic", "Gear, epic", "Gear", ["Epic", "Showcase"], "3cb367ba"],
   ["unit-token", "Unit, token", "Unit", [], "f0d03732"],
   ["gear-token", "Gear, token", "Gear", [], "248ee1a9"],
   ["legend", "Legend", "Legend", [], "cb7cc547"],
