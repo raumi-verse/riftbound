@@ -1243,10 +1243,32 @@ class Handler(BaseHTTPRequestHandler):
                 return ip
         return self.client_address[0]
 
+    # The tunnel sends everybody's requests over the same few connections: what an answer leaves unread of a request's
+    # body would be taken for the start of the next one, whoever's that is. So it's read, or the connection ends there.
+    unread = 0  # bytes of the body still to come; None: can't tell
+
+    def parse_request(self):
+        ok = super().parse_request()
+        if ok:
+            n = self.headers.get("Content-Length") or "0"
+            self.unread = int(n) if re.fullmatch("[0-9]{1,15}", n) and not self.headers.get("Transfer-Encoding") else None
+        return ok
+
+    def send_response(self, *a):
+        left, self.unread = self.unread, 0
+        super().send_response(*a)
+        if left is None or left > 1 << 16:
+            self.send_header("Connection", "close")
+        elif left:
+            self.rfile.read(left)
+
     def json(self):
-        n = int(self.headers.get("Content-Length") or 0)
+        n = self.unread
+        if n is None:
+            raise HTTPError(411, "send the body with its Content-Length")
         if n > MAX_BODY:
             raise HTTPError(413, "too large")
+        self.unread = 0
         try:
             b = json.loads(self.rfile.read(n) or b"{}")
         except ValueError:

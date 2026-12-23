@@ -1,5 +1,6 @@
 """The sync server over real HTTP on a free port with a fresh database: python3 -m unittest discover test"""
 import base64
+import http.client
 import json
 import os
 import shutil
@@ -187,6 +188,31 @@ class Server(unittest.TestCase):
         app.fails = {}
         self.assertEqual(self.call("POST", "/tts/login", {"code": code})[0], 200)  # not used up by that
         self.assertEqual([self.call("POST", "/tokens/code", {}, t)[0] for _ in range(31)][-1], 429)
+
+    def test_an_unread_body_isnt_the_next_request(self):
+        """The tunnel sends everybody's requests over the same few connections."""
+        def then_health(method, path, body, headers=None):
+            c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=5)
+            try:
+                c.request(method, path, body, headers or {})
+                r = c.getresponse()
+                r.read()
+                c.request("GET", "/health")  # on the same connection, or a new one if the server closed it
+                h = c.getresponse()
+                return r.status, h.status, json.loads(h.read())
+            finally:
+                c.close()
+        well = (200, {"ok": True})
+        smuggled = b"GET /login/methods HTTP/1.1\r\nHost: x\r\n\r\n"
+        self.assertEqual(then_health("POST", "/sync", b"{}"), (401, *well))
+        self.assertEqual(then_health("POST", "/tokens/code", smuggled), (401, *well))
+        self.assertEqual(then_health("POST", "/nowhere", b"{}"), (404, *well))
+        self.assertEqual(then_health("GET", "/login/methods", smuggled), (200, *well))
+        self.assertEqual(then_health("OPTIONS", "/sync", b"{}"), (204, *well))
+        self.assertEqual(then_health("POST", "/sync", b"x" * (1 << 17)), (401, *well))
+        self.assertEqual(then_health("POST", "/login", iter([smuggled]), {"Transfer-Encoding": "chunked"}), (411, *well))
+        self.srv.RequestHandlerClass.app.fails = {"codes": [time.time()] * server.CODE_TRIES[1]}
+        self.assertEqual(then_health("POST", "/tts/login", b'{"code":"K7M2QX"}'), (429, *well))
 
     def test_new_password_logs_devices_out(self):
         t = self.login()
