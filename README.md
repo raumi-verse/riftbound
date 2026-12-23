@@ -210,6 +210,7 @@ in: the sync server keeps the pictures, and **anybody with a picture's address c
   Characters a demo version only has a logo for are taken from another font, and the form says which.
 - **Set code** and **Number in the set** (`RUM`, `10/18`) are what a card drawn here says at the bottom left, and `set:rum` finds
   the set. Without them it says `CUS` and its number. In lists and on the table a card keeps its id, `CUS-004`.
+- **Copyright** is a line of your own under the artist, empty if you like. `(c)` becomes ©, and the next card starts with the same.
 - They're yours only, and a search leaves them out: `is:custom` finds them, **★ Custom** in the filters mixes them in.
 - The builder offers them like other cards, for a legend of your own too. A deck with some has no deck code (those can't hold
   them); its list names them with their ids, `3 Short Fuse (CUS-004)`. They never count as missing.

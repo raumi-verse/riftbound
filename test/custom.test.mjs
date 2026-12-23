@@ -156,6 +156,6 @@ test("a set code of one's own is found, shown and taken along", () => {
   assert.equal(found(G, "set:ogn").some((i) => i.startsWith("CUS")), false, "a real set stays as it is");
   assert.deepEqual(found(G, "set:ogn is:custom"), ["CUS-002"]);
   assert.equal(G("CARDS").find((c) => c.id === "CUS-003").printed, "RUM • 10/18");
-  const { ids } = G("CUSTOM").take({ kind: "deck", list: "1 Fuse Too (CUS-001)", origin: "o/d", cards: { "CUS-001": { name: "Fuse Too", type: "Spell", code: "RUM-TOO-LONG", no: "11/18", origin: "o/1" } } }), got = plain(G("STORE").get("card", ids[0]));
-  assert.deepEqual([got.code, got.no], ["RUM-TOO-", "11/18"]);
+  const { ids } = G("CUSTOM").take({ kind: "deck", list: "1 Fuse Too (CUS-001)", origin: "o/d", cards: { "CUS-001": { name: "Fuse Too", type: "Spell", code: "RUM-TOO-LONG", no: "11/18", copyright: "©2026 Someone", origin: "o/1" } } }), got = plain(G("STORE").get("card", ids[0]));
+  assert.deepEqual([got.code, got.no, got.copyright], ["RUM-TOO-", "11/18", "©2026 Someone"]);
 });

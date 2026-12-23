@@ -4,7 +4,7 @@
 //
 //   art          the artwork's window, in any shape, at its place among the other layers (none: under the whole frame)
 //   art-front    where a cut-out lies that reaches over the frame; layers above it cover it (none: over all but the slots)
-//   a slot: name, subtitle, tagline, type, tags, text, flavour, energy, power, might, artist, set, icon, rarity
+//   a slot: name, subtitle, tagline, type, tags, text, flavour, energy, power, might, artist, copyright, set, icon, rarity
 //                the card's value goes here. A sample text in it gives the font, size, colour and place, a shape named
 //                "box" the room it has; what else is in it is drawn, and left out with the value (a badge without a cost).
 //                After the name: center, right, top, middle, bottom, upper ("name center upper"); pill: runes on their colour,
@@ -16,6 +16,7 @@
 //                set: the sample ("CUS • 001 • EN") with the card's own set code for its first word and its number for the first
 //                digits; a card without them has the frame's code and its number here. artist: the sample with the
 //                artist for the word "Artist"; a layer named brush in it stays in front of the text
+//                copyright: without one the line goes under the artist's
 //   domain       drawn in one colour or greys, it takes the domain's; with two domains one fades into the other. domain 1 and
 //                domain 2: each its own
 //   bar          the room for an epic card's name bar, a shape from its beginning to as far as it may go: it ends a little after
@@ -93,7 +94,7 @@ const STYLES = {
   energy: { role: "title", weight: 700, pt: 15 }, power: { role: "title", weight: 700, pt: 15 }, might: { role: "title", weight: 700, pt: 15 },
   tagline: { role: "narrow", weight: 700, italic: true, upper: true, pt: 6.5 }, type: { role: "narrow", weight: 700, italic: true, upper: true, pt: 6 }, tags: { role: "narrow", weight: 700, italic: true, upper: true, pt: 6 },
   text: { role: "body", weight: 500, pt: 8 }, flipped: { role: "body", weight: 500, pt: 8 }, flavour: { role: "body", weight: 300, italic: true, pt: 8 },
-  artist: { role: "small", weight: 400, pt: 5 }, set: { role: "small", weight: 400, pt: 5 },
+  artist: { role: "small", weight: 400, pt: 5 }, copyright: { role: "small", weight: 400, pt: 5 }, set: { role: "small", weight: 400, pt: 5 },
 };
 const KEYWORD = { role: "narrow", weight: 700, italic: true, size: 7 / 8, tall: 0.9 }; // in a banner; of the text's size
 // the names they go by: the full version, then trial ones
@@ -277,7 +278,7 @@ function layText(g, pieces, px, wide, st, wait) {
 // ---------- reading a frame ----------
 
 const FRAME = (() => {
-  const SLOTS = ["name", "subtitle", "tagline", "type", "tags", "text", "flipped", "flavour", "energy", "power", "might", "artist", "set", "icon", "emblems", "typeicon", "rarity"], NUMBERS = ["energy", "power", "might"];
+  const SLOTS = ["name", "subtitle", "tagline", "type", "tags", "text", "flipped", "flavour", "energy", "power", "might", "artist", "copyright", "set", "icon", "emblems", "typeicon", "rarity"], NUMBERS = ["energy", "power", "might"];
   const OPTIONS = { left: ["align", "left"], center: ["align", "center"], centre: ["align", "center"], right: ["align", "right"], top: ["valign", "top"], middle: ["valign", "middle"], bottom: ["valign", "bottom"], upper: ["upper", true], pill: ["pill", true], boxes: ["line", "boxes"], diamonds: ["line", "diamonds"], diamond: ["line", "diamonds"] };
   const DOMAINS = ["fury", "calm", "mind", "body", "chaos", "order"], KINDS = ["champion", "signature", "token", "one domain", "two domains"], RARITIES = ["common", "uncommon", "rare", "epic", "showcase", "promo"];
   const LEAVES = "path,rect,circle,ellipse,line,polyline,polygon,image,use,text", DEFS = "defs,clipPath,mask,symbol,pattern,marker";
@@ -410,8 +411,8 @@ const FRAME = (() => {
         const room = box || only || (rest.length && number ? el : null);
         slot.boxed = !!room;
         if (box) { const line = getComputedStyle(box).stroke; if (line && line !== "none") slot.ring = line; }
-        if (room && !m.options.valign && /^(text|flipped)$/.test(m.k)) slot.valign = "middle";
         if (box?.dataset.metal) slot.metal = box.dataset.metal.split(" ").map((x) => x.split(":")); // the pill's own ring by rarity; its stroke is the rim around it then
+        if (room && !m.options.valign && /^(text|flipped)$/.test(m.k)) slot.valign = "middle";
         if (room) { const t = texts.map((x) => [x, x.getAttribute("display")]); texts.forEach((x) => x.setAttribute("display", "none")); slot.box = place(room); t.forEach(([x, d]) => (d === null ? x.removeAttribute("display") : x.setAttribute("display", d))); }
         else if (!slot.box) slot.box = place(el);
         if (!box && !only && !sample && !number && !own && all.length) notes.push(`${m.k}: no sample text and no shape named box in it (was the text exported as curves?)`);
@@ -686,7 +687,7 @@ function paint(v, look, wait = []) {
   g.scale(k, k);
   const [name, subtitle] = slots.subtitle ? (v.name || "Name").split(/, (.*)/s) : [v.name || "Name"];
   const has = { name: true, subtitle: !!subtitle, tagline: true, set: true, type: true, typeicon: true, tags: v.tags?.length, text: v.text || (v.flavour && !slots.flavour), flipped: v.text, flavour: v.flavour, energy: costs(v.type) && v.supertype !== "Token", power: costs(v.type) && v.supertype !== "Token" && v.power > 0,
-    might: v.type === "Unit" || (v.type === "Gear" && v.might), artist: v.artist, icon: v.domains?.length, emblems: v.domains?.length, rarity: true };
+    might: v.type === "Unit" || (v.type === "Gear" && v.might), artist: v.artist, copyright: v.copyright, icon: v.domains?.length, emblems: v.domains?.length, rarity: true };
   const domains = (v.domains || []).map((d) => d.toLowerCase());
   // more flavour text than its band has room for: the band grows upwards, up to half of the rules text's room
   let grown = 0;
@@ -732,8 +733,8 @@ function paint(v, look, wait = []) {
     m.globalCompositeOperation = "destination-in"; m.drawImage(mask, 0, 0, W, H);
     g.drawImage(x, 0, 0, W, H);
   }
-  // one line, smaller until it fits. down: moved by so much
-  function line(k, t, down = 0) {
+  // one line, smaller until it fits. down: moved by so much; bare: without the brush
+  function line(k, t, down = 0, bare = false) {
     const s = slots[k];
     if (!s || !t) return;
     let { x: from, w: room } = s.box;
@@ -747,7 +748,7 @@ function paint(v, look, wait = []) {
     if (run.w > room) run = write(g, t, st, (px *= room / run.w), o);
     g.textBaseline = s.base === null ? "middle" : "alphabetic";
     const x = s.align === "center" ? (s.mid ?? from + room / 2) - run.w / 2 : s.align === "right" ? from + room - run.w : from;
-    if (k === "artist" && frame.brush && s.from !== undefined) { const b = piece("brush"); if (b) g.drawImage(b, x - s.from, 0, W, H); }
+    if (k === "artist" && !bare && frame.brush && s.from !== undefined) { const b = piece("brush"); if (b) g.drawImage(b, x - s.from, 0, W, H); }
     run.draw(x, (s.base ?? s.box.y + s.box.h / 2 + px * 0.04) + down);
   }
   // the type in the domain's colour and the tags in black, in slanted boxes
@@ -821,8 +822,8 @@ function paint(v, look, wait = []) {
     const wide = Math.min(w, h / (ends + by * n)), tall = wide * (ends + by * n), a = x + (w - wide) / 2, line = wide * (metal ? 0.07 : 0.08), rim = metal ? wide * 0.12 : 0;
     const cols = domains.length ? [domains[0], domains.at(-1)].map((d) => FRAME.colorOf(frame, d)) : ["#c9cdd2", "#c9cdd2"], on = cols.every(isLight) ? "#14140c" : "#ffffff";
     const round = () => { g.beginPath(); g.roundRect(a + line / 2, y + line / 2, wide - line, tall - line, wide / 2); };
-    g.save(); round(); g.clip();
     if (rim) { g.fillStyle = slots.power.ring || "#0b0b10"; g.beginPath(); g.roundRect(a - rim, y - rim, wide + rim * 2, tall + rim * 2, wide / 2 + rim); g.fill(); }
+    g.save(); round(); g.clip();
     g.fillStyle = cols[0]; g.fillRect(a, y, wide, tall);
     g.fillStyle = cols[1]; g.beginPath(); g.moveTo(a + wide * 0.58, y); g.lineTo(a + wide, y); g.lineTo(a + wide, y + tall); g.lineTo(a + wide * 0.42, y + tall); g.fill();
     g.restore();
@@ -919,7 +920,18 @@ function paint(v, look, wait = []) {
   line("set", setLine(slots.set?.sample, v, String(Number(/\d+/.exec(v.id || "")?.[0]) || 1)));
   line("type", [v.supertype, v.type, ...(slots.tags || slots.tagline ? [] : (v.tags || []).map((t) => `· ${t}`))].filter(Boolean).join(" "));
   line("tags", (v.tags || []).join(" · "));
-  line("artist", v.artist && /\bartist\b/i.test(slots.artist?.sample || "") ? slots.artist.sample.replace(/\bartist\b/i, () => v.artist) : v.artist);
+  const artist = v.artist && /\bartist\b/i.test(slots.artist?.sample || "") ? slots.artist.sample.replace(/\bartist\b/i, () => v.artist) : v.artist, s = slots.artist;
+  if (!v.copyright || slots.copyright || !s) { line("artist", artist); line("copyright", v.copyright); }
+  else { // under the artist, grey beside artwork and white on it; in the same line if there's no room below
+    const step = (s.px || STYLES.artist.pt * PT) * 0.955, base = s.base ?? s.box.y + s.box.h / 2;
+    if (base + step > H - 20) line("artist", [artist, v.copyright].filter(Boolean).join(" • "), 0, !artist);
+    else {
+      line("artist", artist);
+      if (frame.art && frame.art.y + frame.art.h < base) g.globalAlpha = 0.7;
+      line("artist", v.copyright, step, true);
+      g.globalAlpha = 1;
+    }
+  }
   if (has.energy) line("energy", String(v.energy || 0));
   if (has.might) line("might", v.type === "Gear" ? `+${v.might}` : String(v.might || 0));
   if (has.power && slots.power) {
