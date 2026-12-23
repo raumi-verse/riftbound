@@ -1061,3 +1061,5 @@ nav.pages a[data-new]::after { content: ""; position: absolute; top: 6px; right:
 .own-form .terms[hidden] { display: none; }
 .own-form .terms button { min-height: 40px; padding: .2rem .7rem; border: 0; border-radius: 12px; background: var(--raised2); color: var(--text); font: inherit; cursor: pointer; }
 .own-form .terms small { color: var(--subtext); }
+.own-form.blind .kws small { display: none; }
+.own-form .words .note { margin: 0 0 .5rem; }

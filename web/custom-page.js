@@ -288,7 +288,8 @@ function edit(id, from = null) {
       <fieldset class="field"><legend>Domains</legend><div class="chips">${S.domainOrder.map((x) => check("domains", cap(x), v.domains?.includes(cap(x)), `${ICONS.domain(x)}&nbsp;${esc(cap(x))}`)).join("")}</div></fieldset>
       <div class="nums"><span class="field c"><span>Energy</span>${stepper("energy", v.energy || 0, { max: 20, label: "Energy" })}</span><span class="field c"><span>Power</span>${stepper("power", v.power || 0, { max: 9, label: "Power" })}</span><span class="field m"><span></span>${stepper("might", v.might || 0, { max: 30, label: "Might" })}</span></div>
       <label class="field tr"><span>Text</span><textarea name="text" rows="4" maxlength="1500" placeholder="[Tank] When I conquer, draw 1.">${esc(shortText(v.text || ""))}</textarea></label>
-      <div class="terms tr" hidden></div>
+      <div class="terms kws tr" role="group" aria-label="Put a keyword in the text" hidden></div>
+      <details class="layers words tr" hidden><summary>Word help</summary><p class="note">Words from your English text. Press one to insert it.</p><div class="terms"></div></details>
       <ul class="typing tr" aria-label="What fits here" hidden></ul>
       <div class="syms tr" role="group" aria-label="Put a symbol in the text">${[":might:", ":exhaust:", ":1:", ":2:", ":rainbow:", ...S.domainOrder.map((x) => `:${x.toLowerCase()}:`)].map((x) => `<button type="button" data-sym="${x}" title="${x}">${richText(longText(x), null)}</button>`).join("")}<button type="button" data-sym="→" title="Between when it happens and what happens">→</button><button type="button" data-sym="{}" title="The marked word is a target"><span class="target">unit</span></button>${signs("—", "•")}</div>
       <div class="explains tr"><label class="chip-check"><input type="checkbox" name="remind"${v.remind ? " checked" : ""}><span>Explain the keywords</span></label><button type="button" class="btn text write-out" title="To change them, or keep only some">Write the reminders into the text</button></div>
@@ -362,11 +363,14 @@ function edit(id, from = null) {
     f.querySelectorAll(".orig").forEach((o) => o.remove());
     if (other) for (const [k] of LINES) if (en[k]) f[k].closest(".field").insertAdjacentHTML("beforebegin", `<p class="orig tr" tabindex="0" lang="en">${k === "name" ? esc(en[k]) : richText(en[k], null)}</p>`);
     for (const [k] of LINES) f[k].lang = tongueNow === "zh" ? "zh-Hans" : tongueNow === "tc" ? "zh-Hant" : tongueNow;
-    // words to build the text from, those the English has
+    // the keywords the English has, and its words for whoever is stuck
     const terms = other && TERMS[tongueNow] && en.text ? TERMS[tongueNow].filter(([e], i, all) => new RegExp(`\\b${e}s?\\b`, "i").test(all.slice(0, i).reduce((t, [x]) => t.replace(new RegExp(`\\b${x}s?\\b`, "gi"), "·"), en.text))) : [];
     const kws = other ? [...new Map([...en.text.matchAll(/\[(\p{L}[\p{L} -]*?)(?: ?\d+)?(?: ?:rb_\w+?:)*\]/gu)].map((m) => [m[1].toLowerCase(), m])).values()].map((m) => [m[0], `${kwIn(m[1], tongueNow)}`]) : [];
-    $(".terms", d).hidden = !terms.length && !kws.length;
-    $(".terms", d).innerHTML = [...kws.map(([put, say]) => `<button type="button" data-put="${esc(put)}"><b>${esc(say)}</b> <small>${esc(put.replace(/ ?:rb_\w+:/g, ""))}</small></button>`), ...terms.map(([e, w]) => `<button type="button" data-put="${esc(w.replace(/^…|…$/g, "").replace(/…/g, ""))}"><b>${esc(w)}</b> <small>${esc(e)}</small></button>`)].join("");
+    const chip = (put, say, en) => `<button type="button" data-put="${esc(put)}"><b>${esc(say)}</b> <small>${esc(en)}</small></button>`;
+    $(".kws", d).hidden = !kws.length;
+    $(".words", d).hidden = !terms.length;
+    $(".kws", d).innerHTML = kws.map(([put, say]) => chip(put, say, put.replace(/ ?:rb_\w+:/g, ""))).join("");
+    $(".words .terms", d).innerHTML = terms.map(([e, w]) => chip(w.replace(/…/g, ""), w, e)).join("");
   }
   function speak(l) {
     if (l === tongueNow) return;
