@@ -249,6 +249,9 @@ function draw() {
 // the set code or copyright of the card made last, for the next one
 const last = (k) => CUSTOM.all().filter((c) => !c.gone).sort((a, b) => String(b.created).localeCompare(String(a.created)))[0]?.[k];
 // a rarity by its symbol; promo cards have none
+// buttons for characters a keyboard hasn't
+const SIGNS = { "—": "Long dash; two hyphens become one", "•": "Dot between two things", "“”": "Quotes; plain ones become these on the card" };
+const signs = (...list) => list.map((x) => `<button type="button" data-sym="${x}" title="${SIGNS[x]}">${x}</button>`).join("");
 const gem = (r) => ICONS.rarity(r) || esc(r);
 const nameKey = (s) => s.trim().replace(/\s+/g, " ").toLowerCase();
 const official = new Set(CARDS.filter((c) => !c.custom).map((c) => nameKey(c.name)));
@@ -283,13 +286,14 @@ function edit(id, from = null) {
       <div class="nums"><span class="field c"><span>Energy</span>${stepper("energy", v.energy || 0, { max: 20, label: "Energy" })}</span><span class="field c"><span>Power</span>${stepper("power", v.power || 0, { max: 9, label: "Power" })}</span><span class="field m"><span></span>${stepper("might", v.might || 0, { max: 30, label: "Might" })}</span></div>
       <label class="field"><span>Text</span><textarea name="text" rows="4" maxlength="1500" placeholder="[Tank] When I conquer, draw 1.">${esc(shortText(v.text || ""))}</textarea></label>
       <ul class="typing" aria-label="What fits here" hidden></ul>
-      <div class="syms" role="group" aria-label="Put a symbol in the text">${[":might:", ":exhaust:", ":1:", ":2:", ":rainbow:", ...S.domainOrder.map((x) => `:${x.toLowerCase()}:`)].map((x) => `<button type="button" data-sym="${x}" title="${x}">${richText(longText(x), null)}</button>`).join("")}<button type="button" data-sym="→" title="Between when it happens and what happens">→</button><button type="button" data-sym="{}" title="The marked word is a target"><span class="target">unit</span></button></div>
+      <div class="syms" role="group" aria-label="Put a symbol in the text">${[":might:", ":exhaust:", ":1:", ":2:", ":rainbow:", ...S.domainOrder.map((x) => `:${x.toLowerCase()}:`)].map((x) => `<button type="button" data-sym="${x}" title="${x}">${richText(longText(x), null)}</button>`).join("")}<button type="button" data-sym="→" title="Between when it happens and what happens">→</button><button type="button" data-sym="{}" title="The marked word is a target"><span class="target">unit</span></button>${signs("—", "•")}</div>
       <details class="layers"><summary>Writing the text</summary><dl><dt>:1:, :might:, :exhaust:, :rainbow:, :fury:</dt><dd>Symbols. A colon shows what there is; Tab takes the first.</dd><dt>[Tank], [Equip :1:]</dt><dd>A keyword's banner, with its cost.</dd><dt>[Reaction][&gt;]</dt><dd>A pointed banner, before what it does. A second one fits into it: [Empowered][&gt;][&gt;&gt;][Deathknell][&gt;].</dd>
-        <dt>-&gt; and {gear}</dt><dd>The arrow and the grey box for a target, as on cards since Legacy.</dd><dt>Enter, Shift + Enter</dt><dd>A new paragraph, or only a new line (it shows as ↵ here).</dd><dt>- at the start of a line</dt><dd>A list. An empty line before it leaves a gap.</dd></dl></details>
+        <dt>-&gt; and {gear}</dt><dd>The arrow and the grey box for a target, as on cards since Legacy.</dd><dt>Enter, Shift + Enter</dt><dd>A new paragraph, or only a new line (it shows as ↵ here).</dd><dt>--, &quot;</dt><dd>A long dash —, and quotes: they turn into “ ” on the card.</dd><dt>- at the start of a line</dt><dd>A list. An empty line before it leaves a gap.</dd></dl></details>
       <p class="shown"></p>
       <fieldset class="field"><legend>Makes these tokens (✦ on the table)</legend><div class="chips">${tokens.map(([k, n]) => check("makes", k, v.makes?.includes(k), esc(n))).join("")}</div></fieldset>
       <div class="field"><span>Tags</span>${tagInput("tags", v.tags || [], [])}</div>
-      <label class="field"><span>Flavour text</span><textarea name="flavour" rows="2" maxlength="500">${esc(v.flavour || "")}</textarea></label>
+      <label class="field"><span>Flavour text</span><textarea name="flavour" rows="2" maxlength="500" placeholder="&quot;Quote&quot;, then --Name on its own line">${esc(v.flavour || "")}</textarea></label>
+      <div class="syms" data-into="flavour" role="group" aria-label="Put a character in the flavour text">${signs("“”", "—", "•")}</div>
       <fieldset class="field gems"><legend>Rarity: <span class="gem-said"></span></legend><div class="chips">${RARITY_ORDER.map((r) => `<label class="chip-check" title="${esc(r)}"><input type="radio" name="rarity" value="${esc(r)}"${r === (v.rarity || "Common") ? " checked" : ""}><span>${gem(r)}</span></label>`).join("")}</div></fieldset>
       <label class="field"><span>Artist</span><input name="artist" maxlength="80" autocomplete="off" value="${esc(v.artist || "")}"></label>
       <label class="field"><span>Copyright, under the artist</span><input name="copyright" maxlength="60" autocomplete="off" placeholder="(c)2026 Your name: (c) becomes ©" value="${esc((was || from ? v.copyright : last("copyright")) || "")}"></label>
@@ -464,6 +468,11 @@ function edit(id, from = null) {
   };
   for (const k of ["input", "click", "blur"]) f.text.addEventListener(k, hint);
   typed.onmousedown = (e) => { const li = e.target.closest("li"); if (li) { e.preventDefault(); take1(Number(li.dataset.n)); } }; // mousedown keeps the focus in the text
+  // two hyphens become a dash as they're typed
+  for (const k of ["text", "flavour", "copyright"]) f[k].addEventListener("input", (e) => {
+    const t = e.target, at = t.selectionStart;
+    if (!/^delete/.test(e.inputType || "") && t.value.slice(at - 2, at) === "--") t.setRangeText("—", at - 2, at, "end");
+  }, true);
   f.text.onkeydown = (e) => {
     if (hints.at) {
       const n = hints.at.items.length, by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -473,11 +482,13 @@ function edit(id, from = null) {
     }
     if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); f.text.setRangeText("↵\n", f.text.selectionStart, f.text.selectionEnd, "end"); f.text.dispatchEvent(new Event("input", { bubbles: true })); }
   };
-  $(".syms", d).onclick = (e) => {
-    const b = e.target.closest("[data-sym]"), t = f.text;
+  for (const box of d.querySelectorAll(".syms")) box.onclick = (e) => {
+    const b = e.target.closest("[data-sym]"), t = f[box.dataset.into || "text"];
     if (!b) return;
-    if (b.dataset.sym === "{}") t.setRangeText(`{${t.value.slice(t.selectionStart, t.selectionEnd).trim() || "unit"}}`, t.selectionStart, t.selectionEnd, "end");
+    if (b.dataset.sym === "“”") t.setRangeText(`“${t.value.slice(t.selectionStart, t.selectionEnd)}”`, t.selectionStart, t.selectionEnd, t.selectionStart === t.selectionEnd ? "start" : "end");
+    else if (b.dataset.sym === "{}") t.setRangeText(`{${t.value.slice(t.selectionStart, t.selectionEnd).trim() || "unit"}}`, t.selectionStart, t.selectionEnd, "end");
     else t.setRangeText(b.dataset.sym, t.selectionStart, t.selectionEnd, "end");
+    if (/^“”/.test(t.value.slice(t.selectionStart)) && b.dataset.sym === "“”") t.selectionStart = t.selectionEnd = t.selectionStart + 1;
     t.focus();
     t.dispatchEvent(new Event("input", { bubbles: true }));
   };

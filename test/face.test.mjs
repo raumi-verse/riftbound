@@ -9,7 +9,7 @@ const root = new URL("../", import.meta.url), ctx = vm.createContext({ console, 
 ctx.window = ctx;
 ctx.localStorage = { getItem: () => null, setItem() {} };
 ctx.document = { addEventListener() {}, querySelector: () => null, body: { dataset: {} }, createElement: () => ({ getContext: () => ({}) }) };
-vm.runInContext(readFileSync(new URL("web/face.js", root), "utf8"), ctx, { filename: "face" });
+for (const f of ["settings", "ui", "cards", "store", "query", "cardtext", "face"]) vm.runInContext(readFileSync(new URL(`web/${f}.js`, root), "utf8"), ctx, { filename: f });
 const G = (n) => vm.runInContext(n, ctx), plain = (v) => JSON.parse(JSON.stringify(v));
 const layer = (attrs) => plain(G("FRAME").meaning(G("FRAME").nameOf({ id: attrs.id || "", getAttribute: (k) => attrs[k] ?? null })));
 
@@ -60,6 +60,14 @@ test("a cut-out lies on the art it was cut from, else whole on the card", () => 
 test("quotes as they're printed", () => {
   assert.equal(G("curly")(`"Don't tell," said ('Jinx') "I'm 'loud'."`), "“Don’t tell,” said (‘Jinx’) “I’m ‘loud’.”");
   assert.equal(G("curly")(null), "");
+});
+
+test("a hyphen before a name is a long dash in the flavour text", () => {
+  const f = (t) => G(`flavourPieces(${JSON.stringify(t)})`).map((p) => (p.br ? "/" : p.text)).join("");
+  assert.equal(f("“A-ha!” -Heimerdinger"), "“A-ha!” —Heimerdinger");
+  assert.equal(f("“Hi.”\n- Braum"), "“Hi.”/—Braum");
+  assert.equal(f("“Hi.” --Braum"), "“Hi.” —Braum");
+  assert.equal(f("A well-known -1 trick"), "A well-known -1 trick");
 });
 
 test("every slot with text has its style, and sizes are in points of a card 63 mm wide", () => {
