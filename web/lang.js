@@ -1,8 +1,9 @@
 "use strict";
 // Your own cards in other languages (custom.html): what a card says there besides its texts (types, keywords and their
 // reminders, tags), the fonts, and how large they're set. Chinese, Korean and French are the game's own words (words.js,
-// written by sync.py from OpenRift). There is no Japanese Riftbound: its words here are ours, with the card types as
-// playriftbound.com/ja-jp calls them. Needs words.js, cards.js and cardtext.js, before face.js.
+// written by sync.py from OpenRift). There are no Japanese cards, but Riot's Japanese articles (playriftbound.com/ja-jp: how
+// to play, the Origins FAQ, the Radiance rules and errata) use most of the game's words; the few others are ours.
+// Needs words.js, cards.js and cardtext.js, before face.js.
 
 // types: a card's type as printed, by "supertype type"; size: the text's, for the English one's; lead: from line to line,
 // in the text's size; big: banners and symbols, for the text's size. Measured on the game's cards; Japanese as the Korean.
@@ -27,23 +28,26 @@ const CARD_LANGS = {
     types: { Unit: "Unité", Spell: "Sort", Gear: "Équipement", Legend: "Légende", Battlefield: "Champ de bataille", "Champion Unit": "Unité champion", "Signature Unit": "Unité signature", "Signature Spell": "Sort signature", "Signature Gear": "Équipement signature", "Token Unit": "Unité créée", "Token Gear": "Équipement créé", "Token Battlefield": "Champ de bataille créé" } },
 };
 
-// Japanese: keyword -> [name, its reminder right after it, the one at the end of a sentence], as words.js has the others
+// Japanese: keyword -> [name, its reminder right after it, the one at the end of a sentence], as words.js has the others.
+// Action, Reaction, Hidden, Ganking, Vision and Buff are explained as Riot does; the other reminders are ours, in Riot's words.
+// No article names these yet, so their names are ours too: Add, Ambush, Backline, Burn, Deflect, Empowered, Flow, Hunt, Level,
+// Predict, Quick-Draw, Repeat, Tank, Temporary, Unique
 const JA = {
-  accelerate: ["加速", "追加コストとして:rb_energy_1: :rb_rune_fury:を支払うと、レディ状態で登場する。", "追加コストとして:rb_energy_1: :rb_rune_fury:を支払うと、それはレディ状態で登場する。"],
-  action: ["アクション", "自分のターンかショーダウン中にプレイできる。", null], add: ["追加", null, "リソースを加える能力にはリアクションできない。"],
+  accelerate: ["加速", "追加コストとして:rb_energy_1: :rb_rune_fury:を支払うと、準備状態で場に入る。", "追加コストとして:rb_energy_1: :rb_rune_fury:を支払うと、それは準備状態で場に入る。"],
+  action: ["アクション", "自分のターン中またはショーダウン時にプレイ", null], add: ["追加", null, "リソースを追加するスキルにはリアクションできない。"],
   ambush: ["奇襲", "自分のユニットがいるバトルフィールドに[リアクション]としてプレイできる。", null],
-  assault: ["強襲", "アタッカーである間、+1 :rb_might:。", "それがアタッカーである間、+1 :rb_might:。"], backline: ["後衛", "戦闘ダメージを最後に割り振られる。", "それは戦闘ダメージを最後に割り振られる。"],
-  buff: ["バフ", null, "+1 :rb_might:のバフを持っていなければ、1つ与える。"], burn: ["燃焼", null, "メインデッキの上から1枚をトラッシュに置く。"], deathknell: ["断末魔", null, "倒された時、効果を得る。"],
-  deflect: ["偏向", "相手がこれをスペルや能力の対象に選ぶには:rb_rune_rainbow:を支払う。", "相手がそれをスペルや能力の対象に選ぶには:rb_rune_rainbow:を支払う。"],
-  deploy: ["展開", "バトルフィールドにのみプレイできる。相手がここをホールドした時、これを破壊する。", null], disarm: ["武装解除", "攻撃する時、ここの敵ユニット1体にこのターン中−1 :rb_might:。", null],
-  empower: ["増強", ":rb_energy_1:：これを増強する。増強状態でない時だけ使える。", null], empowered: ["増強状態", null, null], equip: ["装備", ":rb_energy_1:：自分のユニット1体に装着する。", null],
-  flow: ["流転", "流転コストを支払ってトラッシュからプレイできる。その後、追放する。", null], ganking: ["ギャンク", "バトルフィールドからバトルフィールドへ移動できる。", "それはバトルフィールドからバトルフィールドへ移動できる。"],
-  hidden: ["潜伏", "今:rb_rune_rainbow:で伏せておき、後で:rb_energy_0:でリアクションできる。", null], hunt: ["狩猟", "征服かホールドをした時、1 XPを得る。", null], legion: ["軍団", null, "このターンに他のカードをプレイしていれば、効果を得る。"], level: ["レベル", null, null],
-  mighty: ["剛力", null, ":rb_might:が5以上のユニットは剛力である。"], predict: ["予知", null, "メインデッキの一番上のカードを見る。それをリサイクルしてもよい。"], "quick-draw": ["早撃ち", "[リアクション]を持つ。プレイした時、自分のユニット1体に装着する。", null],
-  reaction: ["リアクション", "スペルや能力の解決前でも、いつでもプレイできる。", null], repeat: ["反復", "追加コストを支払うと、このスペルの効果を繰り返せる。", null], shield: ["シールド", "ディフェンダーである間、+1 :rb_might:。", "それがディフェンダーである間、+1 :rb_might:。"],
-  "show off": ["披露", null, null], stun: ["スタン", null, "このターン、戦闘ダメージを与えない。"], tank: ["タンク", "戦闘ダメージを最初に割り振られる。", "それは戦闘ダメージを最初に割り振られる。"],
-  temporary: ["束の間", "コントローラーの開始フェイズの初め、得点の前にこれを破壊する。", "コントローラーの開始フェイズの初め、得点の前にそれを破壊する。"], unique: ["ユニーク", "この名前のカードはデッキに1枚しか入れられない。", null],
-  vision: ["予見", "プレイした時、メインデッキの一番上のカードを見る。それをリサイクルしてもよい。", null], weaponmaster: ["武器の達人", "プレイした時、自分の装備品1つを:rb_rune_rainbow:少なく支払ってこれに[装備]してもよい。装着済みでもよい。", null],
+  assault: ["アサルト", "攻撃者である間、+1 :rb_might:。", "それが攻撃者である間、+1 :rb_might:。"], backline: ["後衛", "戦闘ダメージを最後に割り振られる。", "それは戦闘ダメージを最後に割り振られる。"],
+  buff: ["バフ", null, "バフを持っていない場合、+1 :rb_might:のバフを受ける。"], burn: ["燃焼", null, "自分のメインデッキの一番上から1枚のカードをトラッシュに置く。"], deathknell: ["死の鐘音", null, "このカードが倒された時、効果を獲得する。"],
+  deflect: ["偏向", "対戦相手がこのカードをスペルやスキルの対象に選択するには、:rb_rune_rainbow:を支払う必要がある。", "対戦相手がそれをスペルやスキルの対象に選択するには、:rb_rune_rainbow:を支払う必要がある。"],
+  deploy: ["配置", "バトルフィールドにのみプレイできる。対戦相手がここを占領した時、このカードをキルする。", null], disarm: ["武装解除", "このカードが攻撃する時、ここの敵ユニット1体にこのターン中、−1 :rb_might:。", null],
+  empower: ["強化", ":rb_energy_1:：このカードを強化する。強化されていない場合のみ使用可能。", null], empowered: ["強化状態", null, null], equip: ["装着", ":rb_energy_1:：自分がコントロールするユニット1体に装着する。", null],
+  flow: ["流転", "流転コストを支払って、自分のトラッシュからプレイしてもよい。その後、このカードを追放する。", null], ganking: ["ガンク", "このユニットはバトルフィールド間を移動できる。", "それはバトルフィールド間を移動できる。"],
+  hidden: ["隠密", "今:rb_rune_rainbow:を支払って隠し、後で:rb_energy_0:でリアクション", null], hunt: ["狩猟", "このカードが征服または占領した時、1 XPを獲得する。", null], legion: ["軍団", null, "このターンに他のカードをプレイしていた場合、効果を獲得する。"], level: ["レベル", null, null],
+  mighty: ["マイティー", null, "5以上の:rb_might:を持つユニットは「マイティー」になる。"], predict: ["予知", null, "自分のメインデッキの一番上のカードを見る。そのカードをリサイクルしてもよい。"], "quick-draw": ["早撃ち", "[リアクション]を持つ。このカードをプレイする時、自分がコントロールするユニット1体に装着する。", null],
+  reaction: ["リアクション", "いつでもプレイ可能。スペルやスキルの解決前も含む。", null], repeat: ["反復", "追加コストを支払うと、このスペルの効果を繰り返すことができる。", null], shield: ["シールド", "防衛者である間、+1 :rb_might:。", "それが防衛者である間、+1 :rb_might:。"],
+  "show off": ["見せびらかす", null, null], stun: ["スタン", null, "このターン中、戦闘ダメージを与えない。"], tank: ["タンク", "戦闘ダメージを最初に割り振られる。", "それは戦闘ダメージを最初に割り振られる。"],
+  temporary: ["束の間", "コントローラーの開始フェーズの開始時、得点の前にこのカードをキルする。", "コントローラーの開始フェーズの開始時、得点の前にそれをキルする。"], unique: ["ユニーク", "この名前のカードはデッキに1枚しか入れられない。", null],
+  vision: ["予見", "このカードをプレイする時、自分のメインデッキの一番上のカードを見る。そのカードをリサイクルしてもよい。", null], weaponmaster: ["ウェポンマスター", "このカードをプレイする時、自分の装備1つを:rb_rune_rainbow:少ないコストでこのカードに[装着]してもよい。装着済みでもよい。", null],
 };
 const TAG_WORDS = {
   ja: { "Bandle City": "バンドルシティ", Bilgewater: "ビルジウォーター", Demacia: "デマーシア", Freljord: "フレヨルド", Icathia: "イカシア", Ionia: "アイオニア", Ixtal: "イシュタル", Kathkan: "カスカン", "Mount Targon": "ターゴン山", Noxus: "ノクサス", Piltover: "ピルトーヴァー", "Shadow Isles": "シャドウアイル", Shurima: "シュリーマ", "The Void": "ヴォイド", Zaun: "ゾウン",
@@ -55,9 +59,9 @@ const TAG_WORDS = {
 };
 // Words for whoever writes a translation, offered when the English text has them: Japanese only, by the first that fits
 const TERMS = {
-  ja: [["When I conquer", "征服した時、"], ["When I hold", "ホールドした時、"], ["When I attack", "攻撃する時、"], ["When I defend", "防御する時、"], ["When you play me", "プレイした時、"], ["When you play this", "これをプレイした時、"], ["When I die", "倒された時、"], ["When I move", "移動した時、"], ["While", "…の間、"], ["Choose one", "以下から1つ選ぶ —"], ["Choose", "…を選ぶ"], ["As an additional cost to play this", "これをプレイする追加コストとして、"],
-    ["this turn", "このターン中"], ["for each", "…1つにつき"], ["if there are", "…がいれば"], ["or more", "…以上"], ["you score", "…点を得る"], ["score", "得点する"], ["point", "点"], ["friendly unit", "味方ユニット"], ["enemy unit", "敵ユニット"], ["friendly", "味方の"], ["enemy", "敵の"], ["opponent", "相手"], ["token unit", "トークンユニット"], ["unit token", "ユニットトークン"], ["token", "トークン"], ["unit", "ユニット"], ["spell", "スペル"], ["ability", "能力"], ["gear", "ギア"], ["battlefield", "バトルフィールド"], ["base", "ベース"], ["hand", "手札"], ["trash", "トラッシュ"], ["Main Deck", "メインデッキ"], ["your deck", "自分のデッキ"], ["domain", "ドメイン"], ["rune", "ルーン"],
-    ["Draw", "…枚引く"], ["Discard", "…枚捨てる"], ["Deal", "…に…ダメージを与える"], ["Kill", "破壊する"], ["Ready", "レディにする"], ["exhaust", "消耗する"], ["Counter", "打ち消す"], ["Give", "与える"], ["Play", "プレイする"], ["Move", "移動させる"], ["Return", "戻す"], ["Banish", "追放する"], ["Recycle", "リサイクルする"], ["here", "ここの"], ["different names", "名前の異なる"], ["any domain", "あらゆるドメインの"], ["also", "…でもある"], ["Use only to", "…にのみ使える"]],
+  ja: [["When I conquer", "このカードが征服した時、"], ["When you conquer here", "このバトルフィールドを征服した時、"], ["When you conquer", "自分が征服した時、"], ["When I hold", "このカードが占領した時、"], ["When you hold here", "このバトルフィールドを占領した時、"], ["When you hold", "自分が占領した時、"], ["When I attack", "このカードが攻撃する時、"], ["When I defend", "このカードが防御する時、"], ["When you play me", "このカードをプレイする時、"], ["When you play this", "このカードをプレイする時、"], ["When you play", "…をプレイする時、"], ["When I die", "このカードが倒された時、"], ["When I move", "このカードが移動した時、"], ["While", "…の間、"], ["At the start of", "…の開始時、"], ["At the end of", "…の終了時、"], ["Beginning Phase", "開始フェーズ"], ["If you do", "そうした場合、"], ["if there are", "…がいれば"], ["Choose one", "以下から1つ選ぶ："], ["Choose", "…を選ぶ"], ["As an additional cost to play this", "このカードをプレイする追加コストとして、"], ["additional cost", "追加コスト"], ["energy cost", "エネルギーコスト"], ["power cost", "パワーコスト"], ["ignoring", "…を無視して"], ["cost", "コスト"], ["pay", "…を支払う"], ["spend", "…を消費する"], ["You may", "…してもよい"], ["can't", "…できない"],
+    ["this turn", "このターン中"], ["each turn", "各ターン"], ["turn", "ターン"], ["for each", "…1つにつき"], ["equal to", "…と同量の"], ["up to", "最大…"], ["any number of", "好きな数の"], ["or more", "…以上"], ["or less", "…以下"], ["less", "…少ない"], ["you score", "1ポイントを獲得する"], ["score", "得点する"], ["point", "ポイント"], ["friendly unit", "味方ユニット"], ["enemy unit", "敵ユニット"], ["friendly", "味方の"], ["enemy", "敵の"], ["opponent", "対戦相手"], ["player", "プレイヤー"], ["you control", "自分がコントロールする"], ["owner", "所有者"], ["token unit", "トークンユニット"], ["unit token", "ユニットトークン"], ["token", "トークン"], ["unit", "ユニット"], ["spell", "スペル"], ["ability", "スキル"], ["abilities", "スキル"], ["gear", "ギア"], ["Equipment", "装備"], ["battlefield", "バトルフィールド"], ["base", "ベース"], ["location", "ロケーション"], ["hand", "手札"], ["trash", "トラッシュ"], ["Main Deck", "メインデッキ"], ["your deck", "自分のデッキ"], ["card", "カード"], ["domain", "ドメイン"], ["rune", "ルーン"], ["Might", "マイト"], ["Gold", "ゴールド"], ["Recruit", "リクルート"], ["Mech", "メカ"], ["Bird", "鳥"], ["Poro", "ポロ"],
+    ["enters? ready", "準備状態で場に入る"], ["Ready", "準備状態にする"], ["exhausted", "待機状態の"], ["exhaust", "待機状態にする"], ["Draw", "カードを1枚引く"], ["Discard", "1枚破棄する"], ["Deal", "…に1ダメージを与える"], ["damage", "ダメージ"], ["Kill", "…をキルする"], ["dies?", "倒される"], ["Heal", "回復する"], ["Counter", "打ち消す"], ["Give", "…を付与する"], ["gain", "…を獲得する"], ["Buff", "バフを付与する"], ["Play", "プレイする"], ["Move", "移動させる"], ["Recall", "リコールする"], ["Return", "…に戻す"], ["Banish", "追放する"], ["Recycle", "リサイクルする"], ["Channel", "…を展開する"], ["Reveal", "開示する"], ["Look at", "…を見る"], ["Attach", "装着する"], ["have", "…を持つ"], ["the top", "一番上から1枚の"], ["the rest", "他のカード"], ["another", "別の"], ["other", "他の"], ["all", "すべての"], ["each", "各"], ["next", "次の"], ["the same", "同じ"], ["different names", "名前の異なる"], ["different", "異なる"], ["any domain", "任意のドメインの"], ["combat", "戦闘"], ["instead", "代わりに"], ["Then", "その後、"], ["here", "ここの"], ["also", "…でもある"], ["Use only to", "…にのみ使用可能"]],
 };
 
 const RB_WORDS = { ...(window.WORDS || {}), ja: { kw: JA, champs: {} } };
@@ -94,7 +98,7 @@ function reminderIn(k, lang, { late = false, cost = [], domains = [] } = {}) {
   if (!t && n) { // for a number no card has: the text for 1
     t = single || pick(kw[en]);
     if (t && en === "deflect") t = t.replace(/:rb_rune_rainbow:/, () => Array(Number(n)).fill(":rb_rune_rainbow:").join(" "));
-    else if (t) t = t.replace(/([+−-]|\b)1(?=\D|$)/, `$1${n}`);
+    else if (t) t = t.replace(/[+−-]1(?!\d)/.test(t) ? /([+−-])1(?!\d)/ : /()\b1(?!\d)/, `$1${n}`);
   }
   if (!t) return null;
   if (en === "accelerate") t = t.replace(/:rb_rune_(?!rainbow)\w+:/g, domains.length === 1 ? `:rb_rune_${domains[0].toLowerCase()}:` : ":rb_rune_rainbow:");

@@ -57,6 +57,16 @@ test("reminders: each once, none twice, and none where the card has its own", ()
   assert.equal(explain("Draw 1.↵\nDraw 2."), "Draw 1.↵\nDraw 2.");
 });
 
+test("Japanese: Riot's words where its articles have them, and the number where it belongs", () => {
+  const said = { hidden: "隠密", ganking: "ガンク", deathknell: "死の鐘音", assault: "アサルト", mighty: "マイティー", deploy: "配置", disarm: "武装解除", weaponmaster: "ウェポンマスター", "show off": "見せびらかす", vision: "予見", legion: "軍団" };
+  for (const [k, n] of Object.entries(said)) assert.equal(G("kwIn")(k, "ja"), n);
+  assert.equal(explain("[Disarm 2]", { lang: "ja" }), "[Disarm 2] （このカードが攻撃する時、ここの敵ユニット1体にこのターン中、−2 :rb_might:。）");
+  assert.equal(explain("[Hunt 3]", { lang: "ja" }), "[Hunt 3] （このカードが征服または占領した時、3 XPを獲得する。）");
+  const all = JSON.stringify([plain(live("JA")), plain(live("TERMS"))]);
+  for (const w of ["レディ", "消耗", "ホールド", "能力", "フェイズ", "破壊"]) assert.equal(all.includes(w), false, w); // not what Riot calls them
+  for (const [e, w] of live("TERMS").ja) { new RegExp(e); assert.ok(w); }
+});
+
 test("a card in another language says there what it was given, and the rest in English", () => {
   const v = { name: "Braum, Poro Herder", type: "Unit", tags: ["Freljord", "Mine"], champion: "Braum", text: "Draw 1.", flavour: "", tr: { ja: { name: "ブラウム、ポロの羊飼い", text: "", tags: [] } } };
   const ja = plain(G("translated")(v, "ja"));

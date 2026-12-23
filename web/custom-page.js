@@ -364,13 +364,13 @@ function edit(id, from = null) {
     if (other) for (const [k] of LINES) if (en[k]) f[k].closest(".field").insertAdjacentHTML("beforebegin", `<p class="orig tr" tabindex="0" lang="en">${k === "name" ? esc(en[k]) : richText(en[k], null)}</p>`);
     for (const [k] of LINES) f[k].lang = tongueNow === "zh" ? "zh-Hans" : tongueNow === "tc" ? "zh-Hant" : tongueNow;
     // the keywords the English has, and its words for whoever is stuck
-    const terms = other && TERMS[tongueNow] && en.text ? TERMS[tongueNow].filter(([e], i, all) => new RegExp(`\\b${e}s?\\b`, "i").test(all.slice(0, i).reduce((t, [x]) => t.replace(new RegExp(`\\b${x}s?\\b`, "gi"), "·"), en.text))) : [];
+    const terms = other && TERMS[tongueNow] && en.text ? TERMS[tongueNow].filter(([e], i, all) => new RegExp(`\\b${e}s?\\b`, "i").test(all.slice(0, i).reduce((t, [x]) => t.replace(new RegExp(`\\b${x}s?\\b`, "gi"), "·"), straight(en.text)))) : [];
     const kws = other ? [...new Map([...en.text.matchAll(/\[(\p{L}[\p{L} -]*?)(?: ?\d+)?(?: ?:rb_\w+?:)*\]/gu)].map((m) => [m[1].toLowerCase(), m])).values()].map((m) => [m[0], `${kwIn(m[1], tongueNow)}`]) : [];
     const chip = (put, say, en) => `<button type="button" data-put="${esc(put)}"><b>${esc(say)}</b> <small>${esc(en)}</small></button>`;
     $(".kws", d).hidden = !kws.length;
     $(".words", d).hidden = !terms.length;
     $(".kws", d).innerHTML = kws.map(([put, say]) => chip(put, say, put.replace(/ ?:rb_\w+:/g, ""))).join("");
-    $(".words .terms", d).innerHTML = terms.map(([e, w]) => chip(w.replace(/…/g, ""), w, e)).join("");
+    $(".words .terms", d).innerHTML = terms.map(([e, w]) => chip(w.replace(/…/g, ""), w, e.replace(/s?\?/g, ""))).join("");
   }
   function speak(l) {
     if (l === tongueNow) return;

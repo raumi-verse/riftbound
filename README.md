@@ -209,7 +209,7 @@ in: the sync server keeps the pictures, and **anybody with a picture's address c
   line, "it …" at the end of a sentence about something else. The card's own text stays as typed.
 - A card can say something else in Japanese, Chinese, Korean and French, each with its own picture: a tab per language, the English
   above each field (or hidden, to practise), and for Japanese a closed **Word help** with words from the English text. Types, keywords and reminders are the game's own (`web/words.js`, written by `sync.py`);
-  Japanese has none, so its words in `web/lang.js` are ours. Fonts: Korean as on the game's cards (Noto Sans KR, IBM Plex Sans KR), Chinese
+  there are no Japanese cards, so its words in `web/lang.js` are those of Riot's Japanese articles, and ours where those have none. Fonts: Korean as on the game's cards (Noto Sans KR, IBM Plex Sans KR), Chinese
   names in Douyin Sans, the rest Noto Sans and IBM Plex Sans, loaded from jsdelivr when a card needs them.
 - Without the game's fonts rb draws with free ones fitted to them (`web/fonts`, licence in `OFL.txt`); fonts installed on your
   computer come first, then the ones the server keeps for a group (see Passkeys).
