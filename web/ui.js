@@ -33,7 +33,7 @@ const bannedBadge = (c) => (c?.banned ? `<span class="errata-b banned-b" title="
 const cardBadges = (c) => (c?.errata || c?.banned ? `<span class="badges">${bannedBadge(c)}${errataBadge(c)}</span>` : "");
 const tagText = (t) => `#${t}`;
 const coverPic = (deck, cls = "") => { const { card, img } = deckCover(deck); return cardPic(card, { img, cls }); };
-const splitTags = (s) => [...new Set(String(s).split(",").map((t) => t.trim()).filter(Boolean))];
+const splitTags = (s) => [...new Set(String(s).split(/[,，、]/).map((t) => t.trim()).filter(Boolean))];
 // the colour of a legend's game or deck: its domains
 const domainStyle = (c) => { const d = (c?.domains || []).map((x) => `var(--${x.toLowerCase()})`); return d.length ? `--c1:${d[0]};--c2:${d[1] || d[0]}` : ""; };
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

@@ -60,6 +60,19 @@ test("symbols by short names: there and back on every card, and only those there
   assert.equal(long("Choose one: draw :nope: or :constructor:"), "Choose one: draw :nope: or :constructor:");
 });
 
+test("wide letters of a Japanese keyboard", () => {
+  const long = G("longText"), narrow = G("narrow");
+  assert.equal(long("ここにいる味方のポロは＋１：might：を持つ。"), "ここにいる味方のポロは+1 :might:を持つ。".replace(" ", "").replace(":might:", ":rb_might:"));
+  assert.equal(long("［Tank］［シールド２］　ＸＰ"), "[Tank][シールド2]　XP");
+  assert.equal(long("−1、－１、ー１"), "−1、-1、-1");
+  assert.equal(long("［Reaction］［＞］：１：：カードを1枚引く"), "[Reaction][>]:rb_energy_1:：カードを1枚引く");
+  assert.equal(narrow("・攻撃\n・防御、ジャーヴァン・IV"), "•攻撃\n•防御、ジャーヴァン・IV");
+  for (const t of ["以下から1つ選ぶ：（防衛者である間）！？", "ルール：カードを引く", "シールド、サーバー", "：nope："]) assert.equal(narrow(t), t);
+  for (const t of ["＋１：might：", "・a［Ｔａｎｋ］"]) assert.equal(narrow(t).length, t.length);
+  for (const c of G("CARDS")) for (const w of [c.text || ""]) assert.equal(narrow(w), w, c.name);
+  assert.deepEqual(plain(G("splitTags")("ブラウム、フレヨルド，ポロ, a")), ["ブラウム", "フレヨルド", "ポロ", "a"]);
+});
+
 test("what fits what's being typed", () => {
   const typing = G("typing"), put = (t) => plain(typing(t)?.items.map((i) => i.put) ?? null);
   assert.deepEqual(put("Pay :ra"), [":rainbow:"]);
@@ -68,6 +81,12 @@ test("what fits what's being typed", () => {
   assert.deepEqual(put("[Tan"), ["[Tank]"]);
   assert.deepEqual(put("[assau"), ["[Assault 1]"]);
   assert.equal(typing("Pay :ra").from, 4);
+  assert.deepEqual(put("ポロは：mi"), [":might:", ":mind:"].filter((x) => x.startsWith(":mi")));
+  assert.deepEqual(put("ポロは:fu"), [":fury:"]);
+  assert.deepEqual(put("ポロは+1：mig"), [":might:"]);
+  assert.equal(put("Level 3:"), null);
+  assert.deepEqual(put("［ｔａｎ"), ["[Tank]"]);
+  assert.equal(put("以下から1つ選ぶ："), null);
   assert.ok(put("[").length > 5 && put(":").length > 5);
   for (const t of ["When you win:", ":exhaust::", "[Tank]", "draw 1", "Choose one: dr", "[Assault 2"]) assert.equal(put(t), null, t);
 });

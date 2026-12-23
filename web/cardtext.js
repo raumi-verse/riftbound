@@ -83,16 +83,23 @@ const symIcon = (s) => {
 // The symbols as one types them: :1:, :might:, :exhaust:, :rainbow:, :fury:, … A text keeps the game data's long names
 // (:rb_rune_rainbow:), which search, the table and older cards know.
 const SYM_NAMES = { might: "might", exhaust: "exhaust", tap: "exhaust", rainbow: "rune_rainbow", any: "rune_rainbow", ...Object.fromEntries(["fury", "calm", "mind", "body", "chaos", "order"].map((d) => [d, `rune_${d}`])) };
-const longText = (t) => t.replace(/:([a-z]+|\d{1,2}):/gi, (m, w) => { const s = /\d/.test(w) ? `energy_${Number(w)}` : Object.hasOwn(SYM_NAMES, w.toLowerCase()) && SYM_NAMES[w.toLowerCase()]; return s ? `:rb_${s}:` : m; });
+const symNamed = (w) => (/\d/.test(w) ? `energy_${Number(w)}` : Object.hasOwn(SYM_NAMES, w.toLowerCase()) && SYM_NAMES[w.toLowerCase()]);
+// Japanese and Chinese keyboards type wide: ＋１ becomes +1, ［Tank］ [Tank], ：might： :might: and a line's ・ the dot of a list,
+// letter for letter; the colons, brackets and marks of a sentence stay wide, as on the game's cards
+const narrow = (t) => t.replace(/[０-９Ａ-Ｚａ-ｚ＋［］｛｝＞]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+  .replace(/－(?=[\d>])|(?<![ァ-ヺ])ー(?=[\d>])/g, "-").replace(/(^|\n)・/g, "$1•")
+  .replace(/[:：]([a-z]+|\d{1,2})[:：]/gi, (m, w) => (symNamed(w) ? `:${w}:` : m));
+const longText = (t) => narrow(t).replace(/:([a-z]+|\d{1,2}):/gi, (m, w) => { const s = symNamed(w); return s ? `:rb_${s}:` : m; });
 const shortText = (t) => t.replace(/:rb_(?:energy_|rune_)?(\w+?):/g, (m, w) => (longText(`:${w}:`) === m ? `:${w}:` : m));
 // What fits what's being typed at the end of t: ":" begins a symbol, "[" a keyword.
 // -> {from, items: [{put, show (HTML), say, number: the keyword comes with one, put's last but one character}]}, or null
 const KEYWORDS = Object.keys(KW_ICONS).filter((k) => !/\d/.test(k)).sort();
 function typing(t) {
-  const m = /(?:^|[^\p{L}\d]):([a-z]*|\d{1,2})$|\[(\p{L}[\p{L} -]*)?$/iu.exec(t.replace(/:(?:[a-z]+|\d{1,2}|rb_\w+?):/gi, (x) => "\0".repeat(x.length)));
+  // after a number or a Japanese, Chinese or Korean letter, where no space stands, a colon alone is only a colon
+  const m = /(?:(?:^|[^\p{L}\d])[:：](?<sym>[a-z]*|\d{1,2})|(?<=[^\0-\u024f]|\d)[:：](?<sym2>[a-z]+)|\[(?<kw>\p{L}[\p{L} -]*)?)$/iu.exec(narrow(t).replace(/:(?:[a-z]+|\d{1,2}|rb_\w+?):/gi, (x) => "\0".repeat(x.length)));
   if (!m || m[0] === "\0:") return null; // a colon after a symbol: "Exhaust: …"
-  const word = (m[1] ?? m[2] ?? "").toLowerCase(), from = t.length - word.length - 1;
-  const items = m[1] !== undefined ? [...(/^\d*$/.test(word) ? (word ? [word] : ["1", "2", "3"]) : []), ...Object.keys(SYM_NAMES).filter((k) => !["tap", "any"].includes(k) || (word && k.startsWith(word)))].filter((k) => k.startsWith(word)).map((k) => ({ put: `:${k}:`, show: richText(longText(`:${k}:`), null), say: k }))
+  const sym = m.groups.sym ?? m.groups.sym2, word = (sym ?? m.groups.kw ?? "").toLowerCase(), from = t.length - word.length - 1;
+  const items = sym !== undefined ? [...(/^\d*$/.test(word) ? (word ? [word] : ["1", "2", "3"]) : []), ...Object.keys(SYM_NAMES).filter((k) => !["tap", "any"].includes(k) || (word && k.startsWith(word)))].filter((k) => k.startsWith(word)).map((k) => ({ put: `:${k}:`, show: richText(longText(`:${k}:`), null), say: k }))
     : KEYWORDS.filter((k) => k.startsWith(word) || k.includes(` ${word}`)).map((k) => { const n = k.replace(/(^|[ -])\p{L}/gu, (x) => x.toUpperCase()); const number = Object.keys(REMINDERS).some((x) => x.startsWith(`${k} `) && /^\d+$/.test(x.slice(k.length + 1))); return { put: number ? `[${n} 1]` : `[${n}]`, show: keywordBadge(n, null), say: "", number }; });
   return items.length ? { from, items: items.slice(0, 12) } : null;
 }

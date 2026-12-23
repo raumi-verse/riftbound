@@ -513,7 +513,10 @@ function edit(id, from = null) {
     if (/\(c\)/i.test(t.value)) { t.value = t.value.replace(/\(c\)/gi, "©"); t.setSelectionRange(at - 2, at - 2); }
   });
   const typed = $(".typing", f), hints = { at: null, sel: -1 };
-  const hint = () => {
+  // wide letters turn narrow once a Japanese or Chinese word is confirmed, or on leaving the text; not in the middle of one
+  const tidy = () => { const t = f.text, a = t.selectionStart, b = t.selectionEnd, v = narrow(t.value); if (v !== t.value) { t.value = v; t.setSelectionRange(a, b); } };
+  const hint = (e) => {
+    if (e?.isComposing) return;
     const t = f.text, x = t.selectionStart === t.selectionEnd && document.activeElement === t ? typing(t.value.slice(0, t.selectionStart)) : null;
     Object.assign(hints, { at: x, sel: -1 });
     typed.hidden = !x;
@@ -526,20 +529,23 @@ function edit(id, from = null) {
     t.dispatchEvent(new Event("input", { bubbles: true }));
   };
   for (const k of ["input", "click", "blur"]) f.text.addEventListener(k, hint);
+  f.text.addEventListener("compositionend", () => setTimeout(() => { tidy(); hint(); }));
+  f.text.addEventListener("change", tidy);
   typed.onmousedown = (e) => { const li = e.target.closest("li"); if (li) { e.preventDefault(); take1(Number(li.dataset.n)); } }; // mousedown keeps the focus in the text
   // two hyphens become a dash as they're typed
   for (const k of ["text", "flavour", "copyright"]) f[k].addEventListener("input", (e) => {
     const t = e.target, at = t.selectionStart;
-    if (!/^delete/.test(e.inputType || "") && t.value.slice(at - 2, at) === "--") t.setRangeText("—", at - 2, at, "end");
+    if (!e.isComposing && !/^delete/.test(e.inputType || "") && t.value.slice(at - 2, at) === "--") t.setRangeText("—", at - 2, at, "end");
   }, true);
   f.text.onkeydown = (e) => {
+    if (e.isComposing) return; // the keys choose among the words of a Japanese keyboard
     if (hints.at) {
       const n = hints.at.items.length, by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (by) { e.preventDefault(); hints.sel = (hints.sel + by + (hints.sel < 0 && by < 0 ? 1 : 0) + n) % n; typed.querySelectorAll("li").forEach((li, i) => li.classList.toggle("on", i === hints.sel)); return; }
       if ((e.key === "Tab" && !e.shiftKey) || (e.key === "Enter" && hints.sel >= 0)) { e.preventDefault(); take1(Math.max(hints.sel, 0)); return; }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); hints.at = null; typed.hidden = true; return; }
     }
-    const at = f.text.selectionStart, from = f.text.value.lastIndexOf("\n", at - 1) + 1, item = e.key === "Enter" && !e.shiftKey && !e.isComposing && at === f.text.selectionEnd && /^(?:• *|- +)/.exec(f.text.value.slice(from, at));
+    const at = f.text.selectionStart, from = f.text.value.lastIndexOf("\n", at - 1) + 1, item = e.key === "Enter" && !e.shiftKey && at === f.text.selectionEnd && /^(?:• *|- +)/.exec(f.text.value.slice(from, at));
     if (item) { // the next item of a list, or its end after an empty one
       e.preventDefault();
       if (/^\n?$/.test(f.text.value.slice(at, at + 1)) && from + item[0].length === at) f.text.setRangeText("", from, at, "end"); else f.text.setRangeText(`\n${item[0]}`, at, at, "end");
