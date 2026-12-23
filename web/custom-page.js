@@ -424,7 +424,7 @@ function edit(id, from = null) {
     if (e.target.name === "text") for (const b of boxes) if (!byHand.has(b.value)) b.checked = said(label(b));
     show();
   });
-  f.addEventListener("change", (e) => { if (e.target.name === "tags") { dirty = true; show(); } });
+  f.addEventListener("change", (e) => { if (e.target.name === "tags" || e.target.type === "number") { dirty = true; show(); } }); // the − and + of a number say only "change"
   for (const [k, as] of [["file", "own"], ["art", "art"], ["front", "front"]]) f[k].onchange = () => { const x = f[k].files[0]; f[k].value = ""; if (x) take(x, as); };
   for (const b of d.querySelectorAll("[data-off]")) b.onclick = () => { look[b.dataset.off] = null; dirty = true; show(); };
   $(".reset", d).onclick = () => { const k = moving(); if (k) { look[k] = { ...look[k], at: null }; dirty = true; show(); } };
