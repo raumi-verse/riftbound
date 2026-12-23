@@ -1,5 +1,5 @@
 "use strict";
-// The account button in the header and its sheet: log in to the sync server (passkey or password), sync state, tokens
+// The account button in the header and its sheet: log in to the sync server (passkey or password), sync state, codes
 // for the Tabletop Simulator table, the OpenRift key. Needs ui.js, store.js and sync.js first.
 
 (() => {
@@ -26,7 +26,7 @@
     btn.setAttribute("aria-label", btn.title);
     if (!dlg) return;
     const line = $(".state", dlg);
-    if (line && inn) line.innerHTML = statusLine(s); // not the rest: a token just made would disappear
+    if (line && inn) line.innerHTML = statusLine(s); // not the rest: a code just made would disappear
     else if (inn !== (dlg.dataset.in === "true")) render();
   }
 
@@ -42,7 +42,7 @@
       <div class="rift"></div>
       <div class="blocked"></div>
       <h3>Tabletop Simulator</h3>
-      <p class="note"><code>rb login &lt;token&gt;</code></p>
+      <p class="note"><code>rb login &lt;code&gt;</code></p>
       <div class="tokens"><p class="note">loading…</p></div>`;
     $(".sync", dlg).onclick = () => SYNC.now();
     $(".out", dlg).onclick = async () => { await SYNC.logout(); };
@@ -103,7 +103,7 @@
     if (err) { box.innerHTML = `<p class="note">${esc(err.message)}</p>`; return; }
     box.innerHTML = `
       ${list.filter((t) => t.scope === "tts").map((t) => `<div class="token"><span><b>${esc(t.label)}</b><small>made ${ago(t.created)} · used ${ago(t.used)}</small></span><button type="button" class="btn text danger-text" data-drop="${t.id}">Revoke</button></div>`).join("")}
-      <form class="row new"><input name="label" placeholder="Name, e.g. my PC" maxlength="80" aria-label="The token's name"><button class="btn tonal">New token</button></form>
+      <form class="row new"><input name="label" placeholder="Name, e.g. my PC" maxlength="80" aria-label="The table's name"><button class="btn tonal">New code</button></form>
       <div class="made" hidden></div>`;
     box.querySelectorAll("[data-drop]").forEach((b) => (b.onclick = async () => {
       if (!(await ask("The table using this token can't load decks or save games any more.", { yes: "Revoke", danger: true }))) return;
@@ -113,15 +113,13 @@
     $("form.new", box).onsubmit = async (e) => {
       e.preventDefault();
       let r;
-      try { r = await SYNC.call("POST", "/tokens", { label: e.target.label.value.trim() || "Tabletop Simulator" }); } catch (x) { toast(x.message); return; }
-      await tokens();
-      const made = dlg && $(".made", dlg);
-      if (!made) return;
+      try { r = await SYNC.call("POST", "/tokens/code", { label: e.target.label.value.trim() || "Tabletop Simulator" }); } catch (x) { toast(x.message); return; }
+      const made = $(".made", box);
       made.hidden = false;
-      made.innerHTML = `<p>Paste this into the Tabletop Simulator chat. It is shown only now.</p>
-        <div class="row"><code class="tok">rb login ${esc(r.token)}</code><button type="button" class="btn tonal copy">Copy</button></div>`;
+      made.innerHTML = `<p>Type this into the Tabletop Simulator chat. It works once, for ${r.minutes} minutes.</p>
+        <div class="row"><code class="tok">rb login ${esc(r.code)}</code><button type="button" class="btn tonal copy">Copy</button></div>`;
       $(".copy", made).onclick = async (ev) => {
-        try { await navigator.clipboard.writeText(`rb login ${r.token}`); ev.target.textContent = "Copied"; } catch { /* select it instead */ }
+        try { await navigator.clipboard.writeText(`rb login ${r.code}`); ev.target.textContent = "Copied"; } catch { /* select it instead */ }
       };
     };
   }

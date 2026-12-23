@@ -147,6 +147,47 @@ class Server(unittest.TestCase):
         self.assertEqual(self.call("DELETE", f"/tokens/{b['id']}", token=t)[0], 200)
         self.assertEqual(self.call("POST", "/logout", token=tts)[0], 401)
 
+    def test_table_codes(self):
+        t = self.login()
+        make = lambda **b: self.call("POST", "/tokens/code", b, t)[1]["code"]  # noqa: E731
+        enter = lambda code: self.call("POST", "/tts/login", {"code": code})  # noqa: E731
+        s, b, _ = self.call("POST", "/tokens/code", {"label": "my TTS"}, t)
+        self.assertEqual((s, b["minutes"]), (200, server.CODE_MINUTES))
+        self.assertRegex(b["code"], "^[A-HJ-NP-Z2-9]{6}$")
+        tables = lambda: [x["label"] for x in self.call("GET", "/tokens", token=t)[1] if x["scope"] == "tts"]  # noqa: E731
+        self.assertEqual(tables(), [])  # nothing until it's used
+        s, got, _ = enter(f" {b['code'][:3].lower()}-{b['code'][3:]} ")  # as somebody may type it
+        self.assertEqual((s, got["decks"]), (200, 0))
+        self.assertEqual(tables(), ["my TTS"])
+        self.assertEqual(self.call("GET", "/tts/decks", token=got["token"])[0], 200)
+        self.assertEqual(self.call("GET", "/tokens", token=got["token"])[0], 403)  # a table token like the others
+        self.assertEqual(self.call("POST", "/tokens/code", {}, got["token"])[0], 403)  # which can't make more
+        self.assertEqual(self.call("POST", "/tokens/code", {})[0], 401)
+        self.assertEqual([enter(x)[0] for x in (b["code"], "", None, 7, ["x"])], [401] * 5)  # once only; not a code
+        codes, late = self.srv.RequestHandlerClass.app.codes, make()
+        codes.d[late] = (time.time() - 1, codes.d[late][1])
+        self.assertEqual(enter(late)[0], 401)
+        left = make()
+        self.call("POST", "/logout", token=t)
+        self.assertEqual(enter(left)[0], 401)  # ended with the login that made it
+
+    def test_revoke_ends_codes(self):
+        code = self.call("POST", "/tokens/code", {}, self.login())[1]["code"]
+        server.DB(self.srv.RequestHandlerClass.app.db.path).revoke("ann")
+        self.assertEqual(self.call("POST", "/tts/login", {"code": code})[0], 401)
+
+    def test_guessing_codes_is_limited(self):
+        t, one, all_ = self.login(), *server.CODE_TRIES
+        code = self.call("POST", "/tokens/code", {}, t)[1]["code"]
+        self.assertEqual({self.call("POST", "/tts/login", {"code": "0"})[0] for _ in range(one)}, {401})
+        self.assertEqual(self.call("POST", "/tts/login", {"code": code})[0], 429)
+        app = self.srv.RequestHandlerClass.app
+        app.fails = {"codes": [time.time()] * all_}  # from many addresses
+        self.assertEqual(self.call("POST", "/tts/login", {"code": code})[0], 429)
+        app.fails = {}
+        self.assertEqual(self.call("POST", "/tts/login", {"code": code})[0], 200)  # not used up by that
+        self.assertEqual([self.call("POST", "/tokens/code", {}, t)[0] for _ in range(31)][-1], 429)
+
     def test_new_password_logs_devices_out(self):
         t = self.login()
         db = server.DB(self.srv.RequestHandlerClass.app.db.path)

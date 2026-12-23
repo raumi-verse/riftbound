@@ -21,6 +21,8 @@ here, or by the first passkey login of someone the OpenID provider (Pocket ID) l
     GET  /me                                       -> {name}
     POST /sync    {since, changes:[{kind, id, data, updated, deleted}]}  -> {changes, cursor, more}
     GET  /tokens  POST /tokens {label}  DELETE /tokens/<id>              tokens for the Tabletop Simulator table
+    POST /tokens/code {label}                      -> {code, minutes}   short enough to type at the table, good once
+    POST /tts/login {code}                         -> {token, decks: how many}   the table's token for such a code
     GET  /tts/decks                                -> [{n, id, name, legend, status, version}]  pinned first, no archived
     GET  /tts/deck/<n | id | name>                 -> {id, name, legend, version, code, ids, list, custom?, cards?}
     GET  /tts/cards                                -> [the user's own cards, as in custom]
@@ -93,6 +95,9 @@ MAX_BODY = 8 << 20  # a full sync of years of matches stays far below this, and 
 PAGE = 2000  # records per /sync answer; the page asks again while "more"
 KIND = re.compile(r"^[a-z]{1,16}$")
 LOGIN_TRIES = (10, 600)  # failed logins per address per that many seconds
+# A code for the table is typed by hand, so it's short: 32^6 of them (no 0 O 1 I), for ten minutes. CODE_TRIES are the
+# codes tried in LOGIN_TRIES' time from one address (a table's players share the host's) and from all of them together.
+CODE_CHARS, CODE_LEN, CODE_MINUTES, CODE_TRIES = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", 6, 10, (20, 300)
 SCHEMA = """
 create table if not exists users (id integer primary key, name text unique not null collate nocase,
     pw text not null, seq integer not null default 0, created integer not null);
@@ -517,15 +522,18 @@ def s256(verifier):
 class Once:
     """Values handed out once, for a while, kept in memory (a restart only means logging in again)."""
 
-    def __init__(self, ttl, most=2000):
-        self.ttl, self.most, self.d, self.lock = ttl, most, {}, threading.Lock()
+    def __init__(self, ttl, most=2000, key=lambda: secrets.token_urlsafe(32)):
+        self.ttl, self.most, self.key, self.d, self.lock = ttl, most, key, {}, threading.Lock()
 
     def put(self, value):
-        k, now = secrets.token_urlsafe(32), time.time()
+        now = time.time()
         with self.lock:
             self.d = {i: x for i, x in self.d.items() if x[0] > now}
             if len(self.d) >= self.most:
                 raise HTTPError(429, "too many logins at once, try again later")
+            k = self.key()
+            while k in self.d:  # a short one can come up twice
+                k = self.key()
             self.d[k] = (now + self.ttl, value)
         return k
 
@@ -880,6 +888,7 @@ class App:
         self.db, self.origins, self.proxy, self.oidc, self.openrift = db, set(origins), proxy, oidc, openrift
         self.fonts = Fonts.from_env(db)
         self.fails, self.fails_lock = {}, threading.Lock()
+        self.codes = Once(CODE_MINUTES * 60, key=lambda: "".join(secrets.choice(CODE_CHARS) for _ in range(CODE_LEN)))
         self.routes = []  # (method, regex, handler, scopes)
         self.route("GET", r"/health", self.health, None)
         self.route("POST", r"/login", self.login, None)
@@ -892,7 +901,9 @@ class App:
         self.route("POST", r"/sync", self.do_sync, {"app"})
         self.route("GET", r"/tokens", self.tokens, {"app"})
         self.route("POST", r"/tokens", self.make_token, {"app"})
+        self.route("POST", r"/tokens/code", self.make_code, {"app"})
         self.route("DELETE", r"/tokens/(\d+)", self.drop_token, {"app"})
+        self.route("POST", r"/tts/login", self.code_login, None)
         self.route("GET", r"/tts/decks", lambda req, tok: tts_decks(self.db, tok["user"]), {"tts", "app"})
         self.route("GET", r"/tts/deck/(.+)", lambda req, tok, key: tts_deck(self.db, tok["user"], key), {"tts", "app"})
         self.route("GET", r"/tts/cards", lambda req, tok: tts_cards(self.db, tok["user"]), {"tts", "app"})
@@ -1165,6 +1176,27 @@ class App:
         b = req.json()
         t, i = self.db.new_token(tok["user"], "tts", str(b.get("label") or "Tabletop Simulator"))
         return {"token": t, "id": i}
+
+    def make_code(self, req, tok):
+        key = ("code", tok["user"])
+        self.limit(key, 30, "that's a lot of codes, try again later")
+        self.note(key)
+        label = str(req.json().get("label") or "Tabletop Simulator")
+        return {"code": self.codes.put({"user": tok["user"], "by": tok["id"], "label": label}), "minutes": CODE_MINUTES}
+
+    def code_login(self, req, tok):
+        ip = ("code", req.client_ip())
+        for key, tries in zip((ip, "codes"), CODE_TRIES):
+            self.limit(key, tries, "too many codes tried, try again later")
+        self.note(ip)
+        self.note("codes")
+        code = req.json().get("code")
+        got = self.codes.take(re.sub(r"[\s-]", "", code).upper()) if isinstance(code, str) else None
+        # only while the login that made it lasts: logging out, a new password or "revoke" ends its codes too
+        if not got or not self.db.one("select 1 from tokens where id = ? and user = ?", got["by"], got["user"]):
+            raise HTTPError(401, "it's wrong, used or too old: make a new one")
+        t, _ = self.db.new_token(got["user"], "tts", got["label"])
+        return {"token": t, "decks": len(tts_decks(self.db, got["user"]))}
 
     def drop_token(self, req, tok, i):
         with self.db.write() as c:

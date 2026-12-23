@@ -172,7 +172,7 @@ nav.pages svg { width: 20px; height: 20px; fill: none; stroke: currentColor; str
 [data-status="syncing"] .dot, .dot[data-status="syncing"] { background: var(--mind); }
 [data-status="offline"] .dot, .dot[data-status="offline"] { background: var(--order); }
 [data-status="error"] .dot, .dot[data-status="error"] { background: var(--red); }
-.acct code.tok { word-break: break-all; padding: .5rem .7rem; user-select: all; }
+.acct code.tok { padding: .5rem .7rem; font-size: 1.25rem; letter-spacing: .06em; user-select: all; }
 .acct h3 { margin: 1.4rem 0 .2rem; font-size: 16px; }
 .acct .token { display: flex; align-items: center; gap: .6rem; }
 .acct .token > span { flex: 1; min-width: 0; }

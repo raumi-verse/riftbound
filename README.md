@@ -278,7 +278,8 @@ asking. Copies the other side has in another version or printing of the card are
 ## Tabletop Simulator
 
 The [table](https://github.com/raumi-verse/riftbound-tts) loads your decks and saves your games. In the account dialog
-make a token, then in the game's chat: `rb login <token>` once, `rb decks` to list your decks, `rb deck 2` (or a name) to
+press **New code** and type it into the game's chat: `rb login K7M2QX`, once per saved table (a code works once, for ten minutes;
+the table gets a token for it, which the dialog lists and can revoke). Then `rb decks` to list your decks, `rb deck 2` (or a name) to
 spawn one at your seat. The points counters get Conquer / Hold / Extra buttons; when someone reaches 8 the game is saved for
 every seated player who logged in, with the opponent's list. It shows up on the deck's page marked "write notes".
 
