@@ -30,7 +30,7 @@
 //   grain        never drawn: a shape as large as the name's bar, if that is a picture for each domain. Two domains meet in it
 //   emblems      a legend's domains, large, one under the other, each on its shaded disc
 //   colors       shapes named fury, calm, …: the colours to take. Never drawn
-//   fury, calm, …; champion, signature, token; common, rare, …; full-art, framed      only drawn on such cards
+//   fury, calm, …; one-domain, two-domains; champion, signature, token; common, rare, …; full-art, framed      only drawn on such cards
 //   stamp        only on epic and showcase cards: the golden seal they have at the bottom left since Legacy
 //
 // Everything else is drawn as it is. Needs ui.js, custom.js, query.js, cardtext.js and plates.js first.
@@ -279,7 +279,7 @@ function layText(g, pieces, px, wide, st, wait) {
 const FRAME = (() => {
   const SLOTS = ["name", "subtitle", "tagline", "type", "tags", "text", "flipped", "flavour", "energy", "power", "might", "artist", "set", "icon", "emblems", "typeicon", "rarity"], NUMBERS = ["energy", "power", "might"];
   const OPTIONS = { left: ["align", "left"], center: ["align", "center"], centre: ["align", "center"], right: ["align", "right"], top: ["valign", "top"], middle: ["valign", "middle"], bottom: ["valign", "bottom"], upper: ["upper", true], pill: ["pill", true], boxes: ["line", "boxes"], diamonds: ["line", "diamonds"], diamond: ["line", "diamonds"] };
-  const DOMAINS = ["fury", "calm", "mind", "body", "chaos", "order"], KINDS = ["champion", "signature", "token"], RARITIES = ["common", "uncommon", "rare", "epic", "showcase", "promo"];
+  const DOMAINS = ["fury", "calm", "mind", "body", "chaos", "order"], KINDS = ["champion", "signature", "token", "one domain", "two domains"], RARITIES = ["common", "uncommon", "rare", "epic", "showcase", "promo"];
   const LEAVES = "path,rect,circle,ellipse,line,polyline,polygon,image,use,text", DEFS = "defs,clipPath,mask,symbol,pattern,marker";
 
   // a layer's name: Affinity has it in serif:id if it can't be an id, Inkscape in inkscape:label, Illustrator in data-name
@@ -411,6 +411,7 @@ const FRAME = (() => {
         slot.boxed = !!room;
         if (box) { const line = getComputedStyle(box).stroke; if (line && line !== "none") slot.ring = line; }
         if (room && !m.options.valign && /^(text|flipped)$/.test(m.k)) slot.valign = "middle";
+        if (box?.dataset.metal) slot.metal = box.dataset.metal.split(" ").map((x) => x.split(":")); // the pill's own ring by rarity; its stroke is the rim around it then
         if (room) { const t = texts.map((x) => [x, x.getAttribute("display")]); texts.forEach((x) => x.setAttribute("display", "none")); slot.box = place(room); t.forEach(([x, d]) => (d === null ? x.removeAttribute("display") : x.setAttribute("display", d))); }
         else if (!slot.box) slot.box = place(el);
         if (!box && !only && !sample && !number && !own && all.length) notes.push(`${m.k}: no sample text and no shape named box in it (was the text exported as curves?)`);
@@ -500,7 +501,9 @@ const FRAME = (() => {
       const grown = Number([...shows].find((x) => x.startsWith("grown "))?.slice(6)) || 0; // the flavour text's band, higher by so much
       if (grown) for (const x of svg.querySelectorAll("[data-rb-band]")) {
         const { rbBand, rbUnit, rbHigh, rbLow } = x.dataset, by = grown / rbUnit, was = x.getAttribute("transform") || "";
-        x.setAttribute("transform", rbBand === "band" ? `${was} translate(0 ${rbLow}) scale(1 ${1 + by / rbHigh}) translate(0 ${-rbLow})` : `translate(0 ${-by}) ${was}`);
+        const lean = (x.dataset.lean || "0:0").split(" ").map((p) => p.split(":").map(Number)), next = lean.findIndex((p) => p[0] >= by), [h1, x1] = lean.at(next), [h0, x0] = next > 0 ? lean[next - 1] : [0, 0]; // sideways by how high it is, along a curved border
+        const to = next < 0 || h1 === h0 ? x1 : x0 + ((x1 - x0) * (by - h0)) / (h1 - h0);
+        x.setAttribute("transform", rbBand === "band" ? `${was} translate(0 ${rbLow}) scale(1 ${1 + by / rbHigh}) translate(0 ${-rbLow})` : `translate(${to} ${-by}) ${was}`);
       }
       for (const t of frame.tints) {
         const x = svg.querySelector(`[data-rb-n="${t.n}"]`);
@@ -625,19 +628,19 @@ const plain = {};
 // The frames rb has, in frames/, as records like those of your own: one for every type and rarity but runes, and for tokens. The last is the
 // start of the file's SHA-1, so a changed one is loaded anew and its cards can be drawn again (test/face.test.mjs checks it).
 const RB_FRAMES = [
-  ["unit", "Unit", "Unit", ["Common", "Uncommon", "Promo"], "2a8e615e"],
-  ["unit-rare", "Unit, rare", "Unit", ["Rare"], "79675a9f"],
-  ["unit-epic", "Unit, epic", "Unit", ["Epic", "Showcase"], "440f7579"],
-  ["spell", "Spell", "Spell", ["Common", "Uncommon", "Promo"], "90dde0b5"],
-  ["spell-rare", "Spell, rare", "Spell", ["Rare"], "1cdb4dd0"],
-  ["spell-epic", "Spell, epic", "Spell", ["Epic", "Showcase"], "caaeec74"],
-  ["gear", "Gear", "Gear", ["Common", "Uncommon", "Promo"], "473df2d6"],
-  ["gear-rare", "Gear, rare", "Gear", ["Rare"], "984dd932"],
-  ["gear-epic", "Gear, epic", "Gear", ["Epic", "Showcase"], "23b650fa"],
-  ["unit-token", "Unit, token", "Unit", [], "172f09e0"],
-  ["gear-token", "Gear, token", "Gear", [], "9f63f97d"],
+  ["unit", "Unit", "Unit", ["Common", "Uncommon", "Promo"], "7faa303a"],
+  ["unit-rare", "Unit, rare", "Unit", ["Rare"], "cef1767c"],
+  ["unit-epic", "Unit, epic", "Unit", ["Epic", "Showcase"], "e0341af1"],
+  ["spell", "Spell", "Spell", ["Common", "Uncommon", "Promo"], "ee3f1eab"],
+  ["spell-rare", "Spell, rare", "Spell", ["Rare"], "566aecc4"],
+  ["spell-epic", "Spell, epic", "Spell", ["Epic", "Showcase"], "1450093f"],
+  ["gear", "Gear", "Gear", ["Common", "Uncommon", "Promo"], "846961f2"],
+  ["gear-rare", "Gear, rare", "Gear", ["Rare"], "86d2a95c"],
+  ["gear-epic", "Gear, epic", "Gear", ["Epic", "Showcase"], "51fac66e"],
+  ["unit-token", "Unit, token", "Unit", [], "0ad16e48"],
+  ["gear-token", "Gear, token", "Gear", [], "26b2a9c7"],
   ["legend", "Legend", "Legend", [], "cb7cc547"],
-  ["battlefield", "Battlefield", "Battlefield", [], "9de1f444"],
+  ["battlefield", "Battlefield", "Battlefield", [], "2b6ce50a"],
 ].map(([id, name, type, rarities, sum]) => ({ id: `rb/${id}`, name, types: [type], rarities, file: `frames/${id}.svg?${sum}`, rb: true, token: id.endsWith("-token") }));
 const ownFrame = (land) => (plain[land] ??= FRAME.read(plainFrame(land)));
 
@@ -694,7 +697,7 @@ function paint(v, look, wait = []) {
     slots.flavour = { ...s, box: up(s.box, -grown, grown) };
     if (room) slots.text = { ...slots.text, box: up(room, 0, -grown) };
   }
-  const shows = new Set([...(grown ? [`grown ${grown}`] : []), ...FRAME.SLOTS.filter((k) => has[k]).map((k) => `+${k}`), (v.supertype || "").toLowerCase(), (v.rarity || "Common").toLowerCase(), ...(v.rarity === "Promo" && !frame.found.includes("promo") ? ["common"] : []), full ? "full" : "framed", ...(["Epic", "Showcase"].includes(v.rarity) ? ["stamp"] : [])]);
+  const shows = new Set([...(grown ? [`grown ${grown}`] : []), ...FRAME.SLOTS.filter((k) => has[k]).map((k) => `+${k}`), (v.supertype || "").toLowerCase(), (v.rarity || "Common").toLowerCase(), ...(v.rarity === "Promo" && !frame.found.includes("promo") ? ["common"] : []), full ? "full" : "framed", domains.length > 1 ? "two domains" : "one domain", ...(["Epic", "Showcase"].includes(v.rarity) ? ["stamp"] : [])]);
   const lay = (which) => { const p = piece(which); if (p) g.drawImage(p, 0, 0, W, H); };
   g.fillStyle = "#000";
   g.fillRect(0, 0, W, H);
@@ -768,7 +771,7 @@ function paint(v, look, wait = []) {
       });
       return;
     }
-    const first = v.type === "Legend" ? "#d0a63c" : v.supertype === "Token" && !domains.length ? "#d4d2d1" : FRAME.colorOf(frame, domains[0]), light = isLight(first);
+    const first = v.type === "Legend" ? "#d0a63c" : v.supertype === "Token" && !domains.length ? "#d4d2d1" : v.type === "Battlefield" && !domains.length ? "#a0a0a0" : FRAME.colorOf(frame, domains[0]), light = isLight(first) && first !== "#a0a0a0";
     const PAD = 0.34, GAP = 0.15, left = s.align === "left", lead = left && s.boxed && s.from !== undefined ? s.from - s.box.x : null;
     let px = s.px || STYLES.tagline.pt * PT, high = s.boxed ? s.box.h : px * 1.24, runs, wide;
     for (;;) {
@@ -814,15 +817,17 @@ function paint(v, look, wait = []) {
   }
   // the runes of the power on one pill, in the domain's colour or half in each of two
   function pill(files) {
-    const { x, y, w, h } = slots.power.box, n = files.length, wide = Math.min(w, h / (0.9 + 0.63 * n)), tall = wide * (0.9 + 0.63 * n), a = x + (w - wide) / 2, line = wide * 0.08;
+    const { x, y, w, h } = slots.power.box, n = files.length, metal = slots.power.metal?.find(([r]) => shows.has(r))?.[1], by = metal ? 0.742 : 0.63, ends = metal ? 0.708 : 0.9; // in metal as on the game's cards
+    const wide = Math.min(w, h / (ends + by * n)), tall = wide * (ends + by * n), a = x + (w - wide) / 2, line = wide * (metal ? 0.07 : 0.08), rim = metal ? wide * 0.12 : 0;
     const cols = domains.length ? [domains[0], domains.at(-1)].map((d) => FRAME.colorOf(frame, d)) : ["#c9cdd2", "#c9cdd2"], on = cols.every(isLight) ? "#14140c" : "#ffffff";
     const round = () => { g.beginPath(); g.roundRect(a + line / 2, y + line / 2, wide - line, tall - line, wide / 2); };
     g.save(); round(); g.clip();
+    if (rim) { g.fillStyle = slots.power.ring || "#0b0b10"; g.beginPath(); g.roundRect(a - rim, y - rim, wide + rim * 2, tall + rim * 2, wide / 2 + rim); g.fill(); }
     g.fillStyle = cols[0]; g.fillRect(a, y, wide, tall);
     g.fillStyle = cols[1]; g.beginPath(); g.moveTo(a + wide * 0.58, y); g.lineTo(a + wide, y); g.lineTo(a + wide, y + tall); g.lineTo(a + wide * 0.42, y + tall); g.fill();
     g.restore();
-    round(); g.lineWidth = line; g.strokeStyle = slots.power.ring || "#0b0b10"; g.stroke();
-    files.forEach((f, i) => { const p = picture(f, wait).img, z = wide * 0.6; if (p) g.drawImage(ink(p, `rune ${f}`, on, true), a + (wide - z) / 2, y + tall / 2 + wide * 0.63 * (i - (n - 1) / 2) - z / 2, z, z); });
+    round(); g.lineWidth = line; g.strokeStyle = metal || slots.power.ring || "#0b0b10"; g.stroke();
+    files.forEach((f, i) => { const p = picture(f, wait).img, z = wide * 0.6; if (p) g.drawImage(ink(p, `rune ${f}`, on, true), a + (wide - z) / 2, y + tall / 2 + wide * by * (i - (n - 1) / 2) - z / 2, z, z); });
   }
   // symbols in a row, or one under the other if the room is taller than wide; pill: each on a disc of its colour
   function symbols(k, files) {

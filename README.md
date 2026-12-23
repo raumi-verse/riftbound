@@ -194,7 +194,8 @@ in: the sync server keeps the pictures, and **anybody with a picture's address c
   as text. A frame can be for some rarities only; type and rarities are
   taken from its file's name (`Unit common uncommon.svg`), and several can be added at once. A new version of a frame can draw all its cards again.
 - **Name bars** aren't pictures: the frame only says where they go, and rb draws the domain's colour, its engraved sign and the grain
-  as sharp as the card. The band behind the flavour text grows with it.
+  as sharp as the card. The band behind the flavour text grows with it
+  and follows the border.
 - **Export** saves the cards you choose, in as many copies as you say or as a deck has: **Sheets** is a PDF with nine to a page
   (A4 or Letter) and cutting marks, to print at 100%; **Print shop** a PNG each with 3 mm of bleed, at 830 dpi if the card is
   drawn here and its fonts are on this device; **Pictures** a PNG each with round, transparent corners; **Source** the values, artwork, frames

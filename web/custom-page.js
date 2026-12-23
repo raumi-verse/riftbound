@@ -148,7 +148,7 @@ function framesSheet() {
       <dt>domain</dt><dd>Takes the domain's colour: draw it in white or greys, as shapes or a picture. Two domains fade into each other, in grains across a name bar; or use domain 1 and domain 2.</dd>
       <dt>colors</dt><dd>Shapes named fury, calm, mind, body, chaos and order in it: your own domain colours.</dd>
       <dt>stamp</dt><dd>Only drawn on epic and showcase cards, as the golden seal at the bottom left since Legacy.</dd>
-      <dt>fury, champion, rare, full-art, framed…</dt><dd>Only drawn on cards of that domain, kind or rarity, or with the art past its window or not.</dd></dl></details>` });
+      <dt>fury, one-domain, champion, rare, full-art, framed…</dt><dd>Only drawn on cards of that domain, with one domain or two (two-domains), of that kind or rarity, or with the art past its window or not.</dd></dl></details>` });
   const err = (t) => { $(".err", d).textContent = t || ""; };
   const sample = (type, rarity) => ({ id: "CUS-001", name: "Sample, Example", type, supertype: "", domains: ["Fury", "Mind"], energy: 3, power: 1, might: 4, tags: ["Tag"], rarity: rarity || "Rare", artist: "Artist", text: "[Tank] When I conquer, draw 1.", flavour: "Flavour text." });
   async function readFile(file) {
@@ -445,6 +445,8 @@ function edit(id, from = null) {
   canvas.onkeydown = (e) => { const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key], n = e.shiftKey ? 40 : 5; if (by && moving()) { e.preventDefault(); move(by[0] * n, by[1] * n); } };
   // Shift and Enter: a new line in the same paragraph
   const typed = $(".typing", f), hints = { at: null, sel: -1 };
+    if (/\(c\)/i.test(t.value)) { t.value = t.value.replace(/\(c\)/gi, "©"); t.setSelectionRange(at - 2, at - 2); }
+  });
   const hint = () => {
     const t = f.text, x = t.selectionStart === t.selectionEnd && document.activeElement === t ? typing(t.value.slice(0, t.selectionStart)) : null;
     Object.assign(hints, { at: x, sel: -1 });
