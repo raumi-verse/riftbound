@@ -244,8 +244,8 @@ function layText(g, pieces, px, wide, st, wait) {
     if (!word.length) return;
     g.font = fontOf(st, px);
     const w = word.reduce((s, a) => s + a.w, 0), sp = gap && !bare ? g.measureText(" ").width : 0;
-    if (!bare && x + sp + w > wide) { rows.push(Object.assign([], hang ? { list: true } : {})); x = hang; } else x += sp;
-    if (!x && word[0].out) x = -px * HANGS;
+    if (!bare && x + sp + w > wide) { rows.push(Object.assign([], { list: hang && rows.at(-1).list })); x = hang; } else x += sp;
+    if (x === hang && word[0].out) x -= px * HANGS;
     for (const a of word) { rows.at(-1).push({ ...a, x }); x += a.w; }
     word = []; gap = false; bare = false;
   };
@@ -303,7 +303,13 @@ function layText(g, pieces, px, wide, st, wait) {
   };
   pieces.forEach((p, i) => {
     if (p.br) { flush(); rows.push(Object.assign([], p.soft ? {} : { para: true })); x = hang = 0; bare = true; gap = open = false; }
-    else if (p.bullet) { rows.at(-1).list = true; rows.at(-1).push({ ...write(g, "•", st, px), x: px * 0.08 }); x = hang = px * 0.78; bare = true; }
+    else if (p.bullet) { // a list's lines are closer, unless there's a gap before its item
+      const row = rows.at(-1), dot = write(g, "•", st, px * 0.93);
+      row.list = !row.para;
+      row.push({ ...dot, x: px * 0.325 - dot.w / 2 });
+      x = hang = px;
+      bare = true;
+    }
     else if (p.go) add(arrow);
     else if (p.target) add(target(p));
     else if (p.sym) add({ ...symbol(p.sym, p), out: p.sym === "exhaust" });
