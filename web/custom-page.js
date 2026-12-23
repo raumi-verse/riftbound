@@ -104,6 +104,16 @@ async function lookOf(rec) {
   const [frame, art, front] = await Promise.all([loadFrame(rec.frame, rec.type), loadArt(rec.art), loadArt(rec.front)]);
   return { frame, art, front, full: !!rec.full };
 }
+// a face on a canvas of the page, in as many pixels as it has on the screen: by halves, as not every browser shrinks well
+function shown(c, face) {
+  const w = Math.min(face.width, Math.ceil(c.getBoundingClientRect().width * devicePixelRatio) || face.width);
+  let from = face;
+  while (from.width >= w * 2) { const h = canvasOf(from.width / 2, from.height / 2); h.getContext("2d").drawImage(from, 0, 0, h.width, h.height); from = h; }
+  c.width = w; c.height = Math.round((face.height * w) / face.width);
+  const g = c.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(from, 0, 0, c.width, c.height);
+}
 const stale = (id) => CUSTOM.all().filter((c) => c.frame === id && !c.gone && c.drawn && c.frameFile !== frameOf(id)?.file);
 // fonts to ask about before drawing: with rb's frames only those the card had, as not everybody has the game's
 const fontsAsked = (frame, id, before) => (frameOf(id)?.rb ? [...new Set(Object.entries(before || {}).filter(([k]) => !fontsUsed(frame)[k]).map(([, n]) => n))] : fontsMissing(frame, before));
@@ -132,6 +142,9 @@ function framesSheet() {
       <dt>icon, type-icon, rarity</dt><dd>The symbols of the card's domains, type and rarity.</dd>
       <dt>emblems</dt><dd>A legend's domains, large, one under the other.</dd>
       <dt>bar</dt><dd>The room for an epic card's name bar. It ends in grains a little after the name.</dd>
+      <dt>domain-plate</dt><dd>The room for a name bar like the common cards': rb draws it in the domain's colour, with its sign and grain. "domain-plate-both" has the sign on both halves, as legends do; "domain-plate-clear" lets the artwork through on the right, as rare cards do. A shape named <b>keep-free</b> cuts a gap into it and the tagline's boxes.</dd>
+      <dt>grained-paper</dt><dd>The text's paper as on common cards: white, with grains of this shape's colour towards the bottom right.</dd>
+      <dt>flavour-band</dt><dd>Behind the flavour text: it grows upwards when the text is longer, and "flavour-band-top" moves along.</dd>
       <dt>domain</dt><dd>Takes the domain's colour: draw it in white or greys, as shapes or a picture. Two domains fade into each other, in grains across a name bar; or use domain 1 and domain 2.</dd>
       <dt>colors</dt><dd>Shapes named fury, calm, mind, body, chaos and order in it: your own domain colours.</dd>
       <dt>stamp</dt><dd>Only drawn on epic and showcase cards, as the golden seal at the bottom left since Legacy.</dd>
@@ -161,8 +174,7 @@ function framesSheet() {
       const at = $(`[data-id="${CSS.escape(f.id)}"]`, d), type = f.types?.[0] || "Unit";
       try {
         const frame = await loadFrame(f.id, type), face = await painted({ ...sample(type, f.rarities?.[0]), ...(f.token ? { supertype: "Token", domains: [], rarity: "Common" } : {}) }, { frame }), c = $("canvas", at);
-        c.width = face.width; c.height = face.height;
-        c.getContext("2d").drawImage(face, 0, 0);
+        shown(c, face);
         const missing = fontsMissing(frame);
         if (!f.rb) $(".told", at).textContent = [`Found: ${frame.found.join(", ")}.`, ...frame.notes.map((x) => `${x}.`), ...(missing.length ? [`Not on this device: ${missing.join(", ")}.`] : [])].join(" ");
       } catch (e) { if (at) (f.rb ? $("p", at) : $(".told", at)).textContent = `Can't be shown: ${e.message}`; }
@@ -301,7 +313,7 @@ function edit(id, from = null) {
   };
   let pending = null, frame = 0;
   const number = id || CUSTOM.nextId();
-  function put(face) { const c = $("canvas", d); c.width = face.width; c.height = face.height; c.getContext("2d").drawImage(face, 0, 0); }
+  const put = (face) => shown($("canvas", d), face);
   const drawnLook = () => ({ ...look, full: f.full.checked });
   function show() {
     const x = values(), own = how === "own", moves = f.moves.value === "front" && look.front ? "front" : "art", at = look[moves];

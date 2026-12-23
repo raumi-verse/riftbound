@@ -20,13 +20,20 @@
 //                domain 2: each its own
 //   bar          the room for an epic card's name bar, a shape from its beginning to as far as it may go: it ends a little after
 //                the name, in grains, in the domain's colour or half in each of two. Drawn over the art, under the slots
+//   domain-plate the room for a name's plate as on common cards: in the domain's colour with its sign engraved on the right
+//                half, dark in grains towards both ends. domain-plate-both: engraved on both halves, as on legends. domain-plate-clear: the
+//                right half lets the artwork through, as on rare cards. Layers above it cover it
+//   grained-paper  the text's paper as on common cards: white, in grains of the shape's colour towards the bottom and the right
+//   keep-free    never drawn: a shape the plate and the tagline's boxes stay out of
+//   flavour-band behind the flavour text: it grows upwards with the text, and the rules text gets less room. flavour-band-top: what
+//                stands on its upper edge and moves along
 //   grain        never drawn: a shape as large as the name's bar, if that is a picture for each domain. Two domains meet in it
 //   emblems      a legend's domains, large, one under the other, each on its shaded disc
 //   colors       shapes named fury, calm, …: the colours to take. Never drawn
 //   fury, calm, …; champion, signature, token; common, rare, …; full-art, framed      only drawn on such cards
 //   stamp        only on epic and showcase cards: the golden seal they have at the bottom left since Legacy
 //
-// Everything else is drawn as it is. Needs ui.js, custom.js, query.js and cardtext.js first.
+// Everything else is drawn as it is. Needs ui.js, custom.js, query.js, cardtext.js and plates.js first.
 
 const BIG = 1030, TALL = 1438; // as the table's other cards; lying (a battlefield) the other way round
 const costs = (type) => ["Unit", "Spell", "Gear"].includes(type), hasMight = (type) => type === "Unit" || type === "Gear";
@@ -36,19 +43,23 @@ const CARD_COLORS = { fury: "#d80618", calm: "#4e8a2a", mind: "#0c6ca2", body: "
 const CARD_DARK = { fury: "#8a0306", calm: "#2a5d24", mind: "#003c66", body: "#ba3c12", chaos: "#3c216f", order: "#9f7215" }; // what they darken to
 
 const canvasOf = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
-// Grains as on the game's cards, there about as large as a 744th of its width: white dots where chance(x, y) is above a
-// random number, the same ones every time. x and y count grains
+// Grains as on the game's cards: white dots where chance(x, y) is above a random number, the same ones every time. One is a
+// pixel of the card's canvas; x and y are 744ths of its width, as everything about grain was measured on pictures that wide
+const GRAIN = 744 / 1030;
 function grains(w, h, chance) {
+  w = Math.ceil(w); h = Math.ceil(h);
   const c = canvasOf(w, h), g = c.getContext("2d"), data = g.createImageData(w, h);
   for (let y = 0, seed = 7; y < h; y++) for (let x = 0; x < w; x++) {
     seed = (seed + 0x6d2b79f5) | 0;
     let r = Math.imul(seed ^ (seed >>> 15), 1 | seed);
     r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
-    if (((r ^ (r >>> 14)) >>> 0) / 2 ** 32 < chance(x, y)) data.data.fill(255, (y * w + x) * 4, (y * w + x) * 4 + 4);
+    if (((r ^ (r >>> 14)) >>> 0) / 2 ** 32 < chance(x * GRAIN, y * GRAIN)) data.data.fill(255, (y * w + x) * 4, (y * w + x) * 4 + 4);
   }
   g.putImageData(data, 0, 0);
   return c;
 }
+// a picture's shape in one colour
+function filled(c, color) { const q = c.getContext("2d"); q.globalCompositeOperation = "source-in"; q.fillStyle = color; q.fillRect(0, 0, c.width, c.height); return c; }
 // how likely the second colour is u grains past the edge: measured on Legacy's; soft: how far it reaches
 const edge = (u, soft = 3.6) => { const p = 1 / (1 + Math.exp(-u / soft)); return Math.abs(u) < soft * 12 ? 0.015 + p * 0.97 : p; };
 // a picture onto a card's face: filling it if it's about that shape, else whole, on black
@@ -176,15 +187,19 @@ function write(g, t, st, px, o = {}) {
   }
   if (o.whole && runs.some((r) => r.fonts === st.stand)) runs.splice(0, runs.length, { t, fonts: st.stand });
   for (const r of runs) { r.font = g.font = fontOf({ ...st, fonts: r.fonts }, px, o); r.w = g.measureText(r.t).width; }
-  return { w: runs.reduce((a, r) => a + r.w, 0), draw: (x, y) => { g.fillStyle = o.color || st.color; for (const r of runs) { g.font = r.font; g.fillText(r.t, x, y); x += r.w; } } };
+  return { w: runs.reduce((a, r) => a + r.w, 0), draw: (x, y, on = g) => { on.fillStyle = o.color || st.color; for (const r of runs) { on.font = r.font; on.fillText(r.t, x, y); x += r.w; } } };
 }
+const SLANT = 0.266; // of a box's height: measured on 87 banners
 // a slanted box, as the banners are
 function slanted(g, x, y, w, h, by, color) { g.fillStyle = color; g.beginPath(); g.moveTo(x + by, y); g.lineTo(x + w, y); g.lineTo(x + w - by, y + h); g.lineTo(x, y + h); g.fill(); }
 const isLight = (css) => { const [r, gr, b] = FRAME.numbers(css); return (r * 0.3 + gr * 0.59 + b * 0.11) / 255 > 0.55; };
 const bannerColor = once((file) => {
   const i = pictures.get(file).img, c = canvasOf(88, 40), g = c.getContext("2d", { willReadFrequently: true });
   g.drawImage(i, 0, 0, 88, 40);
-  const [r, gr, b] = g.getImageData(5, 20, 1, 1).data;
+  // the colour most of it has besides white: browsers don't agree where a picture without a size of its own lies on the canvas
+  const all = g.getImageData(0, 0, 88, 40).data, seen = new Map();
+  for (let k = 0; k < all.length; k += 4) if (all[k + 3] > 250 && Math.min(all[k], all[k + 1], all[k + 2]) < 200) { const c = `${all[k]},${all[k + 1]},${all[k + 2]}`; seen.set(c, (seen.get(c) || 0) + 1); }
+  const [r, gr, b] = ([...seen].sort((x, y) => y[1] - x[1])[0]?.[0] || "107,111,112").split(",").map(Number);
   return r < 60 ? "#0f735f" : r > 110 && gr > 160 ? "#91b428" : `rgb(${r}, ${gr}, ${b})`; // the green ones are darker on cards than in their pictures
 });
 // The text in rows no wider than wide: [[{draw(x, y), x, w}]], one that begins a paragraph with .para. A line breaks at
@@ -211,7 +226,7 @@ function layText(g, pieces, px, wide, st, wait) {
   const keyword = (p, next) => {
     const [file, n] = kwFile(p.kw), known = file && picture(file, wait);
     if (file && !n && !p.cost.length && !p.arrow && !p.joined && !fontFor(KEYWORD).used) return image(file, px, p.kw, p);
-    const color = known?.img ? bannerColor(file) : NEW_KW[p.kw.toLowerCase()] || "#6b6f70", on = isLight(color) ? "#14180c" : "#ffffff", size = px * KEYWORD.size, by = px * 0.11, tip = px * 0.27;
+    const color = known?.img ? bannerColor(file) : NEW_KW[p.kw.toLowerCase()] || "#6b6f70", on = isLight(color) ? "#14180c" : "#ffffff", size = px * KEYWORD.size, by = px * SLANT, tip = px * 0.27;
     const t = write(g, p.kw.toUpperCase(), { ...fontFor(KEYWORD), color: on }, size), pad = size * 0.32, from = pad + (p.joined ? tip * 0.8 : 0), each = px * 0.74;
     const costs = p.cost.map((c) => [c, picture(symFile(c), wait)]), w = from + t.w + (costs.length ? px * 0.12 + costs.length * each : 0) + pad * (p.arrow ? 0.7 : 1) + (p.arrow ? tip : 0);
     return { w: p.arrow && next?.joined ? w - tip + px * 0.07 : w + px * 0.08, draw: (ax, y) => {
@@ -278,6 +293,10 @@ const FRAME = (() => {
     if (all === "art") return { is: "art" };
     if (all === "art front") return { is: "front" };
     if (/^(box|brush|line|grain|bar)$/.test(all)) return { is: all };
+    if (/^domain plate( both| clear)?$/.test(all)) return { is: "plate", how: all.slice(13) };
+    if (all === "keep free") return { is: "gap" };
+    if (all === "grained paper") return { is: "paper" };
+    if (/^flavour band( top)?$/.test(all)) return { is: all.slice(8) };
     if (/^colou?rs$/.test(all)) return { is: "colors" };
     if (all === "full art") return { is: "only", what: "full" };
     if (all === "stamp") return { is: "only", what: "stamp" };
@@ -353,6 +372,15 @@ const FRAME = (() => {
       const named = layers.filter((x) => !palette?.contains(x.el));
       const bar = first("bar");
       if (bar) { frame.bar = place(bar); hide(bar); }
+      const plate = layers.find((x) => x.m.is === "plate");
+      if (plate) { frame.plate = { ...place(plate.el), how: plate.m.how }; hide(plate.el); }
+      frame.papers = layers.filter((x) => x.m.is === "paper").map(({ el }) => ({ ...place(el), color: getComputedStyle(el).fill, only: layers.filter((y) => y.m.is === "only" && y.el.contains(el)).map((y) => y.m.what) }));
+      for (const { el, m } of layers) if (m.is === "paper") hide(el);
+      for (const { el, m } of layers) if (/^band/.test(m.is)) {
+        const own = m.is === "band", b = el.getBBox(), host = own ? el : el.parentNode, unit = at(host, 0, 1)[1] - at(host, 0, 0)[1];
+        frame.band ||= own;
+        for (const [k, x] of [["band", m.is], ["unit", unit], ["high", b.height], ["low", b.y + b.height]]) el.setAttribute(`data-rb-${k}`, x);
+      }
 
       const art = first("art"), front = first("front");
       if (art) { frame.art = place(art); art.setAttribute("data-rb-art", ""); hide(art); } else notes.push("No layer named art: the artwork lies under the whole frame");
@@ -419,16 +447,17 @@ const FRAME = (() => {
         if (i && spots.length) frame.split = true;
       }
 
-      // which part of the stack each shape is in: under the art (0), over it (1), over the cut-out (2), over the tagline (3)
+      // which part of the stack each shape is in: under the art (0), over it (1), over the cut-out (2) but under the name's plate ("low"), over the tagline (3)
       const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-      const tags = svg.querySelector('[data-rb-slot="tagline"]'), own = layers.filter((x) => /^(brush|line|grain)$/.test(x.m.is));
+      const tags = svg.querySelector('[data-rb-slot="tagline"]'), own = layers.filter((x) => /^(brush|line|grain|gap)$/.test(x.m.is));
       frame.brush = own.some((x) => x.m.is === "brush");
       frame.line = own.some((x) => x.m.is === "line");
+      frame.gap = own.some((x) => x.m.is === "gap");
       const grain = own.find((x) => x.m.is === "grain");
       frame.grain = grain ? place(grain.el) : null;
       frame.fades = {}; // part -> the room its domain layers take
       for (const x of leaves(svg)) {
-        const p = art && after(x, art) ? 0 : front ? (after(x, front) ? 1 : 2) : x.closest("[data-rb-slot]") ? 2 : 1;
+        const p = art && after(x, art) ? 0 : front && after(x, front) ? 1 : plate && after(x, plate.el) ? (front ? "low" : 1) : front || plate || x.closest("[data-rb-slot]") ? 2 : 1;
         x.setAttribute("data-rb-part", own.find((b) => b.el.contains(x))?.m.is || (p === 2 && tags && !tags.contains(x) && after(tags, x) ? 3 : p));
       }
       for (const { el, m } of named) if (m.is === "domain") for (const x of leaves(el)) {
@@ -468,6 +497,11 @@ const FRAME = (() => {
       for (const x of svg.querySelectorAll("[data-rb-only], [data-rb-slot]")) if ((x.dataset.rbOnly && !shows.has(x.dataset.rbOnly)) || (x.dataset.rbSlot && !shows.has(`+${x.dataset.rbSlot}`))) x.remove();
       for (const x of svg.querySelectorAll("[data-rb-part]")) if (x.dataset.rbPart !== String(part)) x.remove();
       if (!svg.querySelector("[data-rb-part]")) return null;
+      const grown = Number([...shows].find((x) => x.startsWith("grown "))?.slice(6)) || 0; // the flavour text's band, higher by so much
+      if (grown) for (const x of svg.querySelectorAll("[data-rb-band]")) {
+        const { rbBand, rbUnit, rbHigh, rbLow } = x.dataset, by = grown / rbUnit, was = x.getAttribute("transform") || "";
+        x.setAttribute("transform", rbBand === "band" ? `${was} translate(0 ${rbLow}) scale(1 ${1 + by / rbHigh}) translate(0 ${-rbLow})` : `translate(0 ${-by}) ${was}`);
+      }
       for (const t of frame.tints) {
         const x = svg.querySelector(`[data-rb-n="${t.n}"]`);
         if (!x) continue;
@@ -505,9 +539,9 @@ const FRAME = (() => {
   function blend(a, b, at, k) {
     const w = a.width, h = a.height, second = canvasOf(w, h), m = second.getContext("2d"), mid = at.x + at.w * 0.478;
     if (at.h < h / 4) {
-      const cell = (BIG / 744) * k, c = grains(Math.ceil(w / cell), Math.ceil(h / cell), (x, y) => edge(x - mid / cell + (y - (at.y + at.h / 2) / cell) * 0.2, 7)); // as on legends
+      const u = GRAIN / k, c = grains(w / k, h / k, (x, y) => edge(x - mid * u + (y - (at.y + at.h / 2) * u) * 0.2, 7)); // as on legends
       m.imageSmoothingEnabled = false;
-      m.drawImage(c, 0, 0, c.width * cell, c.height * cell);
+      m.drawImage(c, 0, 0, c.width * k, c.height * k);
     } else {
       const l = m.createLinearGradient(at.x + at.w * 0.32, 0, at.x + at.w * 0.68, 0);
       l.addColorStop(0, "#fff0"); l.addColorStop(1, "#fff");
@@ -574,7 +608,7 @@ function plainFrame(land) {
   <g id="name">${box(2, in_, bar + 10, w - 2 * in_, 52)}${say("name", in_, bar + 57, "Name")}</g>
   <g id="subtitle">${box(3, in_, bar + 66, w - 2 * in_, 40)}${say("subtitle", in_, bar + 96, "SUBTITLE")}</g>
   <g id="text">${box(4, in_, bar + 142, w - in_ - 90, flavour[0] - bar - 160)}${say("text", in_, bar + 184, "Text")}</g>
-  <g id="flavour-middle"><rect x="${x + 50}" y="${flavour[0]}" width="${wide - 100}" height="${flavour[1]}" fill="#ffffff" fill-opacity="0.08"/>${box(5, in_, flavour[0] + 8, w - in_ - 90, flavour[1] - 12)}${say("flavour", in_, flavour[0] + 50, "Flavour text")}</g>
+  <g id="flavour-middle"><rect id="flavour-band" x="${x + 50}" y="${flavour[0]}" width="${wide - 100}" height="${flavour[1]}" fill="#ffffff" fill-opacity="0.08"/>${box(5, in_, flavour[0] + 8, w - in_ - 90, flavour[1] - 12)}${say("flavour", in_, flavour[0] + 50, "Flavour text")}</g>
   <g id="set">${box(6, 54, h - 60, w / 2 - 90, 34)}${say("set", 54, h - 34, "CUS • 001")}</g>
   <g id="artist-right">${box(7, w / 2 + 40, h - 60, w / 2 - 190, 34)}${say("artist", w - 260, h - 34, "Artist")}</g>
   <g id="icon-right-pill">${box(8, w - 140, h - 58, 88, 40)}</g>
@@ -591,18 +625,18 @@ const plain = {};
 // The frames rb has, in frames/, as records like those of your own: one for every type and rarity but runes, and for tokens. The last is the
 // start of the file's SHA-1, so a changed one is loaded anew and its cards can be drawn again (test/face.test.mjs checks it).
 const RB_FRAMES = [
-  ["unit", "Unit", "Unit", ["Common", "Uncommon", "Promo"], "f42f1cad"],
-  ["unit-rare", "Unit, rare", "Unit", ["Rare"], "122ebd01"],
-  ["unit-epic", "Unit, epic", "Unit", ["Epic", "Showcase"], "83d10640"],
-  ["spell", "Spell", "Spell", ["Common", "Uncommon", "Promo"], "7758de85"],
-  ["spell-rare", "Spell, rare", "Spell", ["Rare"], "0e8d958f"],
-  ["spell-epic", "Spell, epic", "Spell", ["Epic", "Showcase"], "6ff11b93"],
-  ["gear", "Gear", "Gear", ["Common", "Uncommon", "Promo"], "2443af97"],
-  ["gear-rare", "Gear, rare", "Gear", ["Rare"], "454814c2"],
-  ["gear-epic", "Gear, epic", "Gear", ["Epic", "Showcase"], "fc147c46"],
-  ["unit-token", "Unit, token", "Unit", [], "e60d5be6"],
-  ["gear-token", "Gear, token", "Gear", [], "615ed71a"],
-  ["legend", "Legend", "Legend", [], "5cb73b14"],
+  ["unit", "Unit", "Unit", ["Common", "Uncommon", "Promo"], "2a8e615e"],
+  ["unit-rare", "Unit, rare", "Unit", ["Rare"], "79675a9f"],
+  ["unit-epic", "Unit, epic", "Unit", ["Epic", "Showcase"], "440f7579"],
+  ["spell", "Spell", "Spell", ["Common", "Uncommon", "Promo"], "90dde0b5"],
+  ["spell-rare", "Spell, rare", "Spell", ["Rare"], "1cdb4dd0"],
+  ["spell-epic", "Spell, epic", "Spell", ["Epic", "Showcase"], "caaeec74"],
+  ["gear", "Gear", "Gear", ["Common", "Uncommon", "Promo"], "473df2d6"],
+  ["gear-rare", "Gear, rare", "Gear", ["Rare"], "984dd932"],
+  ["gear-epic", "Gear, epic", "Gear", ["Epic", "Showcase"], "23b650fa"],
+  ["unit-token", "Unit, token", "Unit", [], "172f09e0"],
+  ["gear-token", "Gear, token", "Gear", [], "9f63f97d"],
+  ["legend", "Legend", "Legend", [], "cb7cc547"],
   ["battlefield", "Battlefield", "Battlefield", [], "9de1f444"],
 ].map(([id, name, type, rarities, sum]) => ({ id: `rb/${id}`, name, types: [type], rarities, file: `frames/${id}.svg?${sum}`, rb: true, token: id.endsWith("-token") }));
 const ownFrame = (land) => (plain[land] ??= FRAME.read(plainFrame(land)));
@@ -639,18 +673,28 @@ function setLine(sample, { code, no }, n) {
 // The card v as a canvas. look: {frame, art: {img, at}, front: {img, at}, full: the art goes past its window,
 // scale: so many times as large}. What isn't
 // loaded yet is left out, and its promise put in wait
+const stepOf = (row, s, px) => px * ((row.list ? 1 : s.lead) + (row.para ? PARA : 0)); // how much further down a row is
 function paint(v, look, wait = []) {
   const legend = v.type === "Legend" && v.name?.includes(", "), who = v.champion || (legend ? v.name.split(", ")[0] : null);
   // the champion is a tag of a legend, a champion and a signature
   if (who && (v.type === "Legend" || ["Champion", "Signature"].includes(v.supertype)) && !(v.tags || []).some((t) => t.toLowerCase() === who.toLowerCase())) v = { ...v, tags: [who, ...(v.tags || [])] };
   v = { ...v, name: curly(legend ? v.name.replace(/^.*?, /, "") : v.name), text: curly(v.text), flavour: curly(v.flavour), tags: (v.tags || []).map(curly) };
-  const { frame, art, front, full } = look, { W, H, slots } = frame, k = look.scale || 1, c = canvasOf(W * k, H * k), g = c.getContext("2d"), piece = (which) => FRAME.part(frame, which, shows, domains, wait, k);
+  const { frame, art, front, full } = look, { W, H } = frame, slots = { ...frame.slots }, k = look.scale || 1, c = canvasOf(W * k, H * k), g = c.getContext("2d"), piece = (which) => FRAME.part(frame, which, shows, domains, wait, k);
   g.scale(k, k);
   const [name, subtitle] = slots.subtitle ? (v.name || "Name").split(/, (.*)/s) : [v.name || "Name"];
   const has = { name: true, subtitle: !!subtitle, tagline: true, set: true, type: true, typeicon: true, tags: v.tags?.length, text: v.text || (v.flavour && !slots.flavour), flipped: v.text, flavour: v.flavour, energy: costs(v.type) && v.supertype !== "Token", power: costs(v.type) && v.supertype !== "Token" && v.power > 0,
     might: v.type === "Unit" || (v.type === "Gear" && v.might), artist: v.artist, icon: v.domains?.length, emblems: v.domains?.length, rarity: true };
   const domains = (v.domains || []).map((d) => d.toLowerCase());
-  const shows = new Set([...FRAME.SLOTS.filter((k) => has[k]).map((k) => `+${k}`), (v.supertype || "").toLowerCase(), (v.rarity || "Common").toLowerCase(), ...(v.rarity === "Promo" && !frame.found.includes("promo") ? ["common"] : []), full ? "full" : "framed", ...(["Epic", "Showcase"].includes(v.rarity) ? ["stamp"] : [])]);
+  // more flavour text than its band has room for: the band grows upwards, up to half of the rules text's room
+  let grown = 0;
+  if (frame.band && v.flavour && slots.flavour) {
+    const s = slots.flavour, px = s.px || STYLES.flavour.pt * PT, room = slots.text?.box, rows = layText(g, flavourPieces(v.flavour), px, s.box.w, styleOf("flavour", frame), wait);
+    grown = Math.round(Math.max(0, Math.min(rows.reduce((n, r) => n + stepOf(r, s, px), px * 0.4) - s.box.h, (room?.h || 0) / 2)));
+    const up = (b, y, h) => ({ ...b, y: b.y + y, h: b.h + h });
+    slots.flavour = { ...s, box: up(s.box, -grown, grown) };
+    if (room) slots.text = { ...slots.text, box: up(room, 0, -grown) };
+  }
+  const shows = new Set([...(grown ? [`grown ${grown}`] : []), ...FRAME.SLOTS.filter((k) => has[k]).map((k) => `+${k}`), (v.supertype || "").toLowerCase(), (v.rarity || "Common").toLowerCase(), ...(v.rarity === "Promo" && !frame.found.includes("promo") ? ["common"] : []), full ? "full" : "framed", ...(["Epic", "Showcase"].includes(v.rarity) ? ["stamp"] : [])]);
   const lay = (which) => { const p = piece(which); if (p) g.drawImage(p, 0, 0, W, H); };
   g.fillStyle = "#000";
   g.fillRect(0, 0, W, H);
@@ -667,6 +711,9 @@ function paint(v, look, wait = []) {
   lay(1);
   if (front) { const r = frontAt(look); g.drawImage(front.img, r.x, r.y, r.w, r.h); }
   if (frame.bar) nameBar();
+  if (frame.plate) lay("low");
+  for (const p of frame.papers) if (p.only.every((x) => shows.has(x))) paper(p);
+  if (frame.plate) nameplate();
   lay(2);
   tagline([[v.supertype, v.type].filter(Boolean).join(" "), ...(v.tags || [])]);
   lay(3);
@@ -722,7 +769,7 @@ function paint(v, look, wait = []) {
       return;
     }
     const first = v.type === "Legend" ? "#d0a63c" : v.supertype === "Token" && !domains.length ? "#d4d2d1" : FRAME.colorOf(frame, domains[0]), light = isLight(first);
-    const SLANT = 0.27, PAD = 0.34, GAP = 0.15, left = s.align === "left", lead = left && s.boxed && s.from !== undefined ? s.from - s.box.x : null;
+    const PAD = 0.34, GAP = 0.15, left = s.align === "left", lead = left && s.boxed && s.from !== undefined ? s.from - s.box.x : null;
     let px = s.px || STYLES.tagline.pt * PT, high = s.boxed ? s.box.h : px * 1.24, runs, wide;
     for (;;) {
       const by = high * SLANT, pad = PAD * px + by / 2;
@@ -732,10 +779,19 @@ function paint(v, look, wait = []) {
       if (wide <= s.box.w || px < 10) break;
       px *= 0.96; high *= 0.96;
     }
-    const by = high * SLANT, y = s.box.y + (s.box.h - high) / 2;
+    const by = high * SLANT, y = s.box.y + (s.box.h - high) / 2, t = canvasOf(W * k, H * k).getContext("2d");
+    t.scale(k, k);
     let x = s.align === "right" ? s.box.x + s.box.w - wide : s.align === "center" ? s.box.x + (s.box.w - wide) / 2 : s.box.x - (s.boxed ? 0 : runs[0].pad);
-    g.textBaseline = "alphabetic";
-    runs.forEach((r, i) => { slanted(g, x, y, r.w, high, by, i ? "#000" : first); r.t.draw(x + r.pad, y + high / 2 + px * 0.35); x += r.w - by + GAP * px; });
+    runs.forEach((r, i) => {
+      if (!i && frame.gap) { t.fillStyle = first; t.beginPath(); t.moveTo(x, y); t.lineTo(x + r.w, y); t.lineTo(x + r.w - by, y + high); t.lineTo(x, y + high); t.fill(); } else slanted(t, x, y, r.w, high, by, i ? "#000" : first);
+      t.textBaseline = "alphabetic";
+      if (!i && v.type === "Legend") t.globalCompositeOperation = "destination-out"; // the artwork shows through a legend's letters
+      r.t.draw(x + r.pad, y + high / 2 + px * 0.35, t);
+      t.globalCompositeOperation = "source-over";
+      x += r.w - by + GAP * px;
+    });
+    free(t);
+    g.drawImage(t.canvas, 0, 0, W, H);
   }
   function block(k, pieces) {
     const s = slots[k];
@@ -744,7 +800,7 @@ function paint(v, look, wait = []) {
     if (below && below.y > box.y && below.y + below.h > box.y + box.h) box.h = below.y + below.h - box.y; // the flavour text's room, if there's none
     g.textBaseline = "alphabetic";
     for (let px = s.px || STYLES[k].pt * PT; ; px -= 0.5) {
-      const rows = layText(g, pieces, px, box.w, st, wait), step = (r) => px * ((r.list ? 1 : s.lead) + (r.para ? PARA : 0)), tall = rows.reduce((n, r) => n + step(r), 0), over = box.h - tall;
+      const rows = layText(g, pieces, px, box.w, st, wait), step = (r) => stepOf(r, s, px), tall = rows.reduce((n, r) => n + step(r), 0), over = box.h - tall;
       if (over < 0 && px > 14) continue;
       let y = box.y + (s.valign === "middle" ? Math.max(0, over / 2) : s.valign === "bottom" ? Math.max(0, over) : 0) - step(rows[0]) / 2;
       g.textBaseline = "middle";
@@ -781,21 +837,64 @@ function paint(v, look, wait = []) {
   }
   // an epic card's bar: as long as the name and a bit; two domains meet a little before its middle, both edges lean then
   function nameBar() {
-    const b = frame.bar, cell = BIG / 744, two = domains.length > 1;
+    const b = frame.bar, two = domains.length > 1;
     const ends = [["name", name], ["subtitle", subtitle]].map(([k, t]) => { const s = slots[k]; return s && t ? s.box.x + Math.min(s.box.w, write(g, s.upper ? t.toUpperCase() : t, styleOf(k, frame), s.px || STYLES[k].pt * PT).w) : 0; });
-    const end = Math.min((Math.max(...ends) - b.x + b.h * (two ? 1.24 : 1.05)) / cell, b.w / cell), n = Math.ceil(b.w / cell), m = Math.ceil(b.h / cell), split = end * 0.47;
-    const fill = (c, color) => { const q = c.getContext("2d"); q.globalCompositeOperation = "source-in"; q.fillStyle = color; q.fillRect(0, 0, n, m); return c; };
-    const color = (d) => (d ? FRAME.colorOf(frame, d) : "#6e6e6e"), whole = grains(n, m, (x, y) => 1 - (two ? edge(x - end + (y - m / 2) * 1.1) : edge(x - end + (y - m / 2) * 0.2, 8)));
-    const out = fill(whole, color(domains[0])), q = out.getContext("2d");
-    if (two) { q.globalCompositeOperation = "source-atop"; q.drawImage(fill(grains(n, m, (x, y) => edge(x - split + (y - m / 2) * 1.05)), color(domains.at(-1))), 0, 0); }
-    g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip(); g.imageSmoothingEnabled = false; g.drawImage(out, b.x, b.y, n * cell, m * cell); g.restore();
+    const end = Math.min(Math.max(...ends) - b.x + b.h * (two ? 1.24 : 1.05), b.w) * GRAIN, mid = (b.h / 2) * GRAIN, split = end * 0.47;
+    const color = (d) => (d ? FRAME.colorOf(frame, d) : "#6e6e6e"), whole = grains(b.w, b.h, (x, y) => 1 - (two ? edge(x - end + (y - mid) * 1.1) : edge(x - end + (y - mid) * 0.2, 8)));
+    const out = filled(whole, color(domains[0])), q = out.getContext("2d");
+    if (two) { q.globalCompositeOperation = "source-atop"; q.drawImage(filled(grains(b.w, b.h, (x, y) => edge(x - split + (y - mid) * 1.05)), color(domains.at(-1))), 0, 0); }
+    g.save(); g.beginPath(); g.rect(b.x, b.y, b.w, b.h); g.clip(); g.imageSmoothingEnabled = false; g.drawImage(out, b.x, b.y); g.restore();
+  }
+  // A common card's or legend's: the domain's colour with its sign engraved (plates.js), dark in grains towards both ends. With
+  // two domains the first has the left half, engraved too, as a legend's has with one ("both"). A rare card's ("clear"): only
+  // the colour, and the right half lets the artwork through
+  function nameplate() {
+    const b = frame.plate, w = Math.ceil(b.w), h = Math.ceil(b.h), wide = b.w * GRAIN, two = domains.length > 1, sides = two || b.how === "both", tall = b.h * GRAIN;
+    const layer = () => { const c = canvasOf(w * k, h * k), q = c.getContext("2d"); q.scale(k, k); q.imageSmoothingEnabled = false; return q; };
+    const cut = grains(w, h, (x, y) => edge(x - wide * 0.482 + (y - tall / 2) * 0.2, 7)), out = layer(); // the right half
+    if (b.how === "clear") {
+      const color = (d) => (d ? FRAME.colorOf(frame, d) : "#6e6e6e"), right = layer();
+      out.fillStyle = color(domains[0]); out.fillRect(0, 0, w, h);
+      out.globalCompositeOperation = "destination-out"; out.drawImage(cut, 0, 0, w, h);
+      right.globalAlpha = 0.62; right.drawImage(filled(cut, color(domains.at(-1))), 0, 0, w, h);
+      out.globalCompositeOperation = "lighter"; out.drawImage(right.canvas, 0, 0, w, h);
+    } else {
+      const half = (d, side) => {
+        const q = layer(), dark = layer(), sign = PLATES[d], by = v.type === "Legend" ? sign?.legend : 0, down = (tall - 81) / 2;
+        dark.drawImage(grains(w, h, (x) => { x *= 652 / wide; return 0.01 + 0.98 * Math.max(sides ? 1 / (1 + Math.exp((x - 122) / 35)) : 1 / (1 + Math.exp((x - 128) / 27)), 1 / (1 + Math.exp((540 - x) / 35))); }), 0, 0, w, h);
+        if (sign) for (const where of side) for (const m of ["up", "low"]) for (const x of sign[where][m]) {
+          dark.save(); dark.scale(1 / GRAIN, 1 / GRAIN); dark.translate((wide - 652) / 2 + x + (where === "right" ? by : 0), down + 93); dark.scale(1 / 32, -1 / 32); dark.fillStyle = "#fff"; dark.fill(new Path2D(sign[m])); dark.restore();
+        }
+        q.fillStyle = d ? FRAME.colorOf(frame, d) : "#a1a1a1"; q.fillRect(0, 0, w, h);
+        dark.globalCompositeOperation = "source-in"; dark.fillStyle = d ? CARD_DARK[d] || "#55555c" : "#6e6e6e"; dark.fillRect(0, 0, w, h);
+        q.drawImage(dark.canvas, 0, 0, w, h);
+        return q;
+      };
+      out.drawImage(half(domains[0], two ? ["left"] : sides ? ["left", "right"] : ["right"]).canvas, 0, 0, w, h);
+      if (two) { const q = half(domains.at(-1), ["right"]); q.globalCompositeOperation = "destination-in"; q.drawImage(cut, 0, 0, w, h); out.drawImage(q.canvas, 0, 0, w, h); }
+    }
+    free(out, b.x, b.y);
+    g.drawImage(out.canvas, b.x, b.y, w, h);
+  }
+  // denser towards the bottom and the right, along an ellipse: measured on the game's cards without flavour text
+  function paper({ x, y, w, h, color }) {
+    const wide = w * GRAIN, tall = h * GRAIN;
+    g.save(); g.imageSmoothingEnabled = false;
+    g.fillStyle = "#fff"; g.fillRect(x, y, w, h);
+    g.beginPath(); g.rect(x, y, w, h); g.clip();
+    g.drawImage(filled(grains(w, h, (a, b) => 1 / (1 + Math.exp((1 - Math.hypot((a / wide - 0.419) / 0.605, (b / tall + 0.118) / 0.857)) / 0.056))), color), x, y);
+    g.restore();
+  }
+  // the frame's gap stays free of what's drawn on q, which lies at x, y
+  function free(q, x = 0, y = 0) {
+    const p = frame.gap && piece("gap");
+    if (p) { q.globalCompositeOperation = "destination-out"; q.drawImage(p, -x, -y, W, H); q.globalCompositeOperation = "source-over"; }
   }
   // a legend's domains, large: the disc light at the top left, dark at the bottom right, in grains
   function emblems() {
-    const s = slots.emblems, { x, y, w, h } = s.box, cell = BIG / 744;
+    const s = slots.emblems, { x, y, w, h } = s.box;
     domains.slice(0, 2).forEach((d, i) => {
-      const cy = y + (i ? h - w / 2 : w / 2), n = Math.ceil(w / cell), dots = grains(n, n, (a, b) => (a / n) * 0.75 + (b / n) * 1.5 - 1.03), q = dots.getContext("2d");
-      q.globalCompositeOperation = "source-in"; q.fillStyle = CARD_DARK[d] || "#55555c"; q.fillRect(0, 0, n, n);
+      const cy = y + (i ? h - w / 2 : w / 2), n = w * GRAIN, dots = filled(grains(w, w, (a, b) => (a / n) * 0.75 + (b / n) * 1.5 - 1.03), CARD_DARK[d] || "#55555c");
       g.save(); g.beginPath(); g.arc(x + w / 2, cy, w / 2, 0, 7); g.clip();
       g.fillStyle = FRAME.colorOf(frame, d); g.fillRect(x, cy - w / 2, w, w);
       g.imageSmoothingEnabled = false; g.drawImage(dots, x, cy - w / 2, w, w);

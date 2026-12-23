@@ -25,6 +25,9 @@ test("layer names, as the drawing programs write them", () => {
   assert.deepEqual(layer({ id: "domain-2" }), { is: "domain", n: 2 });
   assert.deepEqual(layer({ id: "Colours" }), { is: "colors" });
   assert.deepEqual(layer({ id: "Fury" }), { is: "only", what: "fury" });
+  assert.deepEqual([layer({ id: "domain-plate" }), layer({ id: "domain-plate-both" }), layer({ id: "domain-plate-clear" })], [{ is: "plate", how: "" }, { is: "plate", how: "both" }, { is: "plate", how: "clear" }]);
+  assert.deepEqual(["keep-free", "grained-paper", "flavour-band", "flavour-band-top"].map((id) => layer({ id }).is), ["gap", "paper", "band", "band top"]);
+  assert.deepEqual(["plate", "gap", "band"].map((id) => layer({ id })), [null, null, null], "too ordinary to mean something");
   assert.deepEqual(layer({ id: "type-icon" }), { is: "slot", k: "typeicon", options: {} });
   assert.deepEqual(layer({ id: "text-flipped" }), { is: "slot", k: "flipped", options: {} });
   assert.deepEqual(layer({ id: "tagline-diamonds" }), { is: "slot", k: "tagline", options: { line: "diamonds" } });
