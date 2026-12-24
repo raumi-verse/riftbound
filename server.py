@@ -510,12 +510,14 @@ def tts_match(db, user, b):
             data.pop("deck")
         elif not data.get("deckver"):
             data["deckver"] = deck.get("version")
-    old = db.one("select data from records where user = ? and kind = 'match' and id = ? and not deleted", user, mid)
-    old = json.loads(old["data"]) if old else {}
+    row = db.one("select data, updated, deleted from records where user = ? and kind = 'match' and id = ?", user, mid)
+    old = json.loads(row["data"]) if row and not row["deleted"] else {}
     # what was written in the app stays: notes, tags
     merged = {"tags": [], "notes": "", **old, **data, "source": "tts", "needsNotes": not (old.get("notes") or "").strip()}
     merged.setdefault("date", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-    db.sync(user, 0, [{"kind": "match", "id": mid, "data": merged, "updated": now_ms(), "deleted": False}])
+    # newer than what's there, also within the same millisecond or after an edit from a clock running ahead
+    updated = max(now_ms(), row["updated"] + 1 if row else 0)
+    db.sync(user, 0, [{"kind": "match", "id": mid, "data": merged, "updated": updated, "deleted": False}])
     return {"ok": True, "id": mid}
 
 

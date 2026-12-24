@@ -260,6 +260,10 @@ class Server(unittest.TestCase):
         self.call("POST", "/tts/match", {"id": "tts-other", "code": "ZZZZ", "result": "win"}, tts)
         m = {c["id"]: c["data"] for c in self.sync(app)["changes"] if c["kind"] == "match"}["tts-other"]
         self.assertNotIn("deck", m)
+        # sent again after an edit from a device whose clock runs ahead
+        self.sync(app, 0, [{"kind": "match", "id": "tts-other", "data": m, "updated": server.now_ms() + 30_000}])
+        self.call("POST", "/tts/match", {"id": "tts-other", "result": "loss"}, tts)
+        self.assertEqual({c["id"]: c["data"] for c in self.sync(app)["changes"]}["tts-other"]["result"], "loss")
         self.assertEqual(self.call("POST", "/tts/match", {"result": "win"}, tts)[0], 400)
         self.assertEqual(self.call("POST", "/tts/match", {"id": "x", "result": "maybe"}, tts)[0], 400)
 
