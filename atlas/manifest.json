@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "rb for Rift Atlas",
+  "version": "1.0",
+  "description": "Saves the games you finish on Rift Atlas in rb: result, score by turn, both legends and your deck.",
+  "icons": { "192": "icon.png" },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "rb-atlas@raumi.dev",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["websiteContent", "authenticationInfo"] }
+    }
+  },
+  "permissions": ["storage"],
+  "host_permissions": ["https://rb-api.raumi.dev/*"],
+  "background": { "scripts": ["games.js", "background.js"] },
+  "action": { "default_title": "rb", "default_icon": "icon.png", "default_popup": "popup.html" },
+  "content_scripts": [
+    { "matches": ["https://play.riftatlas.com/*"], "js": ["page.js"], "run_at": "document_start", "world": "MAIN" },
+    { "matches": ["https://play.riftatlas.com/*"], "js": ["games.js", "board.js"], "run_at": "document_start" }
+  ]
+}

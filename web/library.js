@@ -8,11 +8,12 @@
 //            main deck, battlefields, runes), side (the sideboard's), champ (the chosen champion's id), tokens (the
 //            table's its cards make, by name: a shared deck brings your own that come instead of those), created}
 //           never changed; a deck's list changes by a new version
-//   match   {deck, deckver, date, source: "app"|"tts", result: "win"|"loss"|"draw", first: true|false|null,
+//   match   {deck, deckver, date, source: "app"|"tts"|"atlas", result: "win"|"loss"|"draw", first: true|false|null,
 //            me: {conquer, hold, extra}, opp: {…}, log: [{turn, who: "me"|"opp", kind, delta}], oppLegend: card id,
 //            oppName, oppList, event, game (1–3), series (id of its best of 3), tags: [], notes, needsNotes}
 
 const STATUSES = ["pinned", "active", "archived"];
+const SOURCES = { tts: "TTS", atlas: "Rift Atlas" }; // where a game came from, if not from here
 const CARD_BY_ID = new Map(CARDS.map((c) => [c.id, c]));
 // a card from its id or any printing's id (the table sends the printing it has, e.g. OGN-251a); its card id
 const cardOf = (id) => (id && (CARD_BY_ID.get(id) || PRINTS.get(String(id).toUpperCase())?.card)) || null;

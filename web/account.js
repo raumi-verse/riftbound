@@ -41,7 +41,7 @@
       <div class="pk"></div>
       <div class="rift"></div>
       <div class="blocked"></div>
-      <h3>Tabletop Simulator</h3>
+      <h3>Tabletop Simulator and Rift Atlas</h3>
       <p class="note"><code>rb login &lt;code&gt;</code></p>
       <div class="tokens"><p class="note">loading…</p></div>`;
     $(".sync", dlg).onclick = () => SYNC.now();
@@ -103,10 +103,10 @@
     if (err) { box.innerHTML = `<p class="note">${esc(err.message)}</p>`; return; }
     box.innerHTML = `
       ${list.filter((t) => t.scope === "tts").map((t) => `<div class="token"><span><b>${esc(t.label)}</b><small>made ${ago(t.created)} · used ${ago(t.used)}</small></span><button type="button" class="btn text danger-text" data-drop="${t.id}">Revoke</button></div>`).join("")}
-      <form class="row new"><input name="label" placeholder="Name, e.g. my PC" maxlength="80" aria-label="The table's name"><button class="btn tonal">New code</button></form>
+      <form class="row new"><input name="label" placeholder="Name, e.g. my PC" maxlength="80" aria-label="A name for it"><button class="btn tonal">New code</button></form>
       <div class="made" hidden></div>`;
     box.querySelectorAll("[data-drop]").forEach((b) => (b.onclick = async () => {
-      if (!(await ask("The table using this token can't load decks or save games any more.", { yes: "Revoke", danger: true }))) return;
+      if (!(await ask("What uses this token can't load decks or save games any more.", { yes: "Revoke", danger: true }))) return;
       try { await SYNC.call("DELETE", "/tokens/" + b.dataset.drop); } catch (e) { toast(e.message); }
       tokens();
     }));
@@ -116,7 +116,7 @@
       try { r = await SYNC.call("POST", "/tokens/code", { label: e.target.label.value.trim() || "Tabletop Simulator" }); } catch (x) { toast(x.message); return; }
       const made = $(".made", box);
       made.hidden = false;
-      made.innerHTML = `<p>Type this into the Tabletop Simulator chat. It works once, for ${r.minutes} minutes.</p>
+      made.innerHTML = `<p>Type this into the Tabletop Simulator chat, or paste it into the Rift Atlas extension. It works once, for ${r.minutes} minutes.</p>
         <div class="row"><code class="tok">rb login ${esc(r.code)}</code><button type="button" class="btn tonal copy">Copy</button></div>`;
       $(".copy", made).onclick = async (ev) => {
         try { await navigator.clipboard.writeText(`rb login ${r.code}`); ev.target.textContent = "Copied"; } catch { /* select it instead */ }

@@ -26,7 +26,8 @@ here, or by the first passkey login of someone the OpenID provider (Pocket ID) l
     GET  /tts/decks                                -> [{n, id, name, legend, status, version}]  pinned first, no archived
     GET  /tts/deck/<n | id | name>                 -> {id, name, legend, version, code, ids, list, custom?, cards?}
     GET  /tts/cards                                -> [the user's own cards, as in custom]
-    POST /tts/match {id, deck?, result, me, opp, log, …}  a game from the table (sent again: the same game)
+    POST /tts/match {id, deck?, result, me, opp, log, …}  a game from the table (sent again: the same game), or from
+                                                   Rift Atlas (source: "atlas", sent by the extension in atlas/)
     GET  /health
 
 Pictures of the user's own cards (the page's custom.html). Anyone with the address can see one, as everybody at the
@@ -297,7 +298,7 @@ class DB:
         return {"changes": out, "cursor": rows[-1]["seq"] if rows else since, "more": more}
 
 
-# --- what the Tabletop Simulator table may read and write --------------------------------------------------------
+# --- what the Tabletop Simulator table (and the Rift Atlas extension) may read and write --------------------------
 # The only server code that knows the page's records: decks (deck), their versions (deckver) and games (match).
 
 TTS_MATCH_FIELDS = {"deck", "deckver", "result", "first", "me", "opp", "log", "turns", "oppLegend", "oppName", "oppList",
@@ -513,7 +514,8 @@ def tts_match(db, user, b):
     row = db.one("select data, updated, deleted from records where user = ? and kind = 'match' and id = ?", user, mid)
     old = json.loads(row["data"]) if row and not row["deleted"] else {}
     # what was written in the app stays: notes, tags
-    merged = {"tags": [], "notes": "", **old, **data, "source": "tts", "needsNotes": not (old.get("notes") or "").strip()}
+    source = "atlas" if b.get("source") == "atlas" else "tts"
+    merged = {"tags": [], "notes": "", **old, **data, "source": source, "needsNotes": not (old.get("notes") or "").strip()}
     merged.setdefault("date", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     # newer than what's there, also within the same millisecond or after an edit from a clock running ahead
     updated = max(now_ms(), row["updated"] + 1 if row else 0)

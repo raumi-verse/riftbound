@@ -286,6 +286,30 @@ the table gets a token for it, which the dialog lists and can revoke). Then `rb 
 spawn one at your seat. The points counters get Conquer / Hold / Extra buttons; when someone reaches 8 the game is saved for
 every seated player who logged in, with the opponent's list. It shows up on the deck's page marked "write notes".
 
+## Rift Atlas
+
+**▶ Rift Atlas** on a deck opens it on [Rift Atlas](https://play.riftatlas.com), the browser simulator. The Firefox extension in
+[`atlas/`](atlas) brings the games back: once a game is in your history there (when you're back in the lobby, or open Game
+history), it's saved in rb with its result, score, both legends and your deck, and for games played in that browser also the
+points by turn and who went first. A game corrected on Rift Atlas is corrected in rb; what you wrote or changed in rb stays.
+Games from before the extension are only added when you ask for it, in its window.
+
+The deck is the one with the legend you played. With several, it's the one you opened from rb, or the one you picked for that
+legend last time; otherwise the extension asks. Games against yourself or with more than two players aren't saved.
+
+It reads what the page shows you anyway, asks Rift Atlas for nothing itself, and doesn't touch your login there. To connect it,
+press **New code** in rb's account window and paste the code. Its token can only read your decks and save games.
+
+Fedora's Firefox takes it from the system folder, without Mozilla's signature (after an update, do the same again):
+
+```
+python3 -m zipfile -c /tmp/rb-atlas@raumi.dev.xpi atlas/*
+sudo cp /tmp/rb-atlas@raumi.dev.xpi '/usr/lib64/mozilla/extensions/{ec8030f7-c20a-464f-9b0e-13a3a9e97384}/'
+```
+
+Then restart Firefox. Other builds want it signed (addons.mozilla.org, "On your own"), or load it until the next restart from
+`about:debugging`. If games don't arrive, **Copy report** in its window says what it saw, without names.
+
 ## Settings
 
 `web/settings.js` (commented): the goldfish rules (`goldfish`), default query, default sort, the sort inside champion groups, grid/list, card size,

@@ -234,7 +234,7 @@ function matchTable(units, withDeck = false) {
   const vn = (id) => { if (!id) return ""; if (!vers.has(id)) vers.set(id, LIB.version(id)?.n); return vers.get(id) ? `v${vers.get(id)}` : ""; };
   const game = (m, inSeries) => {
     const opp = cardOf(m.oppLegend);
-    const about = [inSeries ? "" : withDeck ? LIB.deck(m.deck)?.name || (m.deck ? "deleted deck" : "no deck") : vn(m.deckver), inSeries ? "" : day(m.date), m.game ? `game ${m.game}` : "", m.first == null ? "" : m.first ? "went first" : "went second", inSeries ? "" : m.event, m.source === "tts" ? "TTS" : ""].filter(Boolean);
+    const about = [inSeries ? "" : withDeck ? LIB.deck(m.deck)?.name || (m.deck ? "deleted deck" : "no deck") : vn(m.deckver), inSeries ? "" : day(m.date), m.game ? `game ${m.game}` : "", m.first == null ? "" : m.first ? "went first" : "went second", inSeries ? "" : m.event, SOURCES[m.source]].filter(Boolean);
     const score = m.me || m.opp ? `${scoreOf(m.me)}–${scoreOf(m.opp)}` : "";
     return `<li><button type="button" class="list-row ${esc(m.result || "")}" data-m="${esc(m.id)}">
       ${inSeries ? "" : cardPic(opp)}
@@ -245,7 +245,7 @@ function matchTable(units, withDeck = false) {
   // a best of 3: one row for the series, its games under it
   const series = (s) => {
     const opp = cardOf(s.oppLegend);
-    const about = [withDeck ? LIB.deck(s.deck)?.name || (s.deck ? "deleted deck" : "no deck") : vn(s.deckver), day(s.date), `best of 3`, s.event, s.source === "tts" ? "TTS" : ""].filter(Boolean);
+    const about = [withDeck ? LIB.deck(s.deck)?.name || (s.deck ? "deleted deck" : "no deck") : vn(s.deckver), day(s.date), `best of 3`, s.event, SOURCES[s.source]].filter(Boolean);
     return `<li class="series"><div class="list-row ${esc(s.result)}">${cardPic(opp)}
       <span class="txt"><b>${opp ? esc(opp.name) : "Unknown legend"}${s.oppName ? ` <small>${esc(s.oppName)}</small>` : ""}</b><small>${esc(about.join(" · "))}</small>${s.needsNotes ? `<span class="notes"><span class="todo">write notes</span></span>` : ""}</span>
       <span class="res" title="Best of 3: games won and lost"><b>${esc(s.result)}</b><small class="bo3">Bo3 · ${s.wins.me}–${s.wins.opp}</small></span></div>

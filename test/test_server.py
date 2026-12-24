@@ -264,6 +264,13 @@ class Server(unittest.TestCase):
         self.sync(app, 0, [{"kind": "match", "id": "tts-other", "data": m, "updated": server.now_ms() + 30_000}])
         self.call("POST", "/tts/match", {"id": "tts-other", "result": "loss"}, tts)
         self.assertEqual({c["id"]: c["data"] for c in self.sync(app)["changes"]}["tts-other"]["result"], "loss")
+        # from the Rift Atlas extension; its deck may come later, and nothing else changes then
+        self.call("POST", "/tts/match", {"id": "atlas-1", "source": "atlas", "result": "loss", "oppName": "Eve"}, tts)
+        self.call("POST", "/tts/match", {"id": "atlas-1", "source": "atlas", "deck": "d2"}, tts)
+        self.call("POST", "/tts/match", {"id": "tts-odd", "source": "app", "result": "win"}, tts)
+        ms = {c["id"]: c["data"] for c in self.sync(app)["changes"] if c["kind"] == "match"}
+        self.assertEqual([ms["atlas-1"].get(k) for k in ("source", "deck", "deckver", "result", "oppName")], ["atlas", "d2", "v2", "loss", "Eve"])
+        self.assertEqual(ms["tts-odd"]["source"], "tts")
         self.assertEqual(self.call("POST", "/tts/match", {"result": "win"}, tts)[0], 400)
         self.assertEqual(self.call("POST", "/tts/match", {"id": "x", "result": "maybe"}, tts)[0], 400)
 
