@@ -171,7 +171,7 @@ document.addEventListener("toggle", (e) => {
 let peek = null; // made on the first hover
 document.addEventListener("mouseover", (e) => {
   const a = e.target.closest?.("[data-img]");
-  if (!a || !a.dataset.img || matchMedia("(hover: none)").matches) return;
+  if (!a || !a.dataset.img || matchMedia("(hover: none)").matches) { if (peek) peek.hidden = true; return; } // also when its row was drawn anew
   if (!peek) { peek = document.createElement("img"); peek.className = "peek"; document.body.append(peek); }
   peek.src = sized(a.dataset.img);
   const r = a.getBoundingClientRect(), w = 240;
