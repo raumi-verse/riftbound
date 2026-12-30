@@ -44,15 +44,7 @@ function deckTile(d) {
 
 // ---------- what changed between versions ----------
 
-// a card's picture as the deck shows it: that printing, in the deck's language for the card
-const deckImg = (deck, c, print) => printImg(c, print || c.id, deckLang(deck, c.id, print)) || cardImg(c);
-const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "");
 const artOnly = (x) => !x.delta && Object.keys(x.to).length;
-// the changes as small chips: +2 Name, −1 Name, ◧ Name for another art; at most `max`, then "and n more"
-function diffChips(deck, diff, max = Infinity) {
-  const chip = (x) => `<span class="dchip ${x.delta > 0 ? "add" : x.delta < 0 ? "rem" : "art"}" data-img="${esc(deckImg(deck, x.card, Object.keys(x.to)[0] || Object.keys(x.from)[0]) || "")}">${x.delta ? `<b>${signed(x.delta)}</b>` : `<b>◧</b>`}${esc(x.card.name)}${x.section === "side" ? " <small>side</small>" : ""}</span>`;
-  return diff.slice(0, max).map(chip).join("") + (diff.length > max ? `<small>and ${diff.length - max} more</small>` : "");
-}
 const printsText = (o) => Object.entries(o).map(([p, n]) => `${n > 1 ? `${n}× ` : ""}${p}`).join(", ");
 // version b against version a (by default the one before it), as a list or as pictures
 let cmpMode = (() => { try { return localStorage.getItem("rb-diff-view") || "arts"; } catch { return "arts"; } })();
@@ -262,12 +254,12 @@ main.addEventListener("click", (e) => {
 
 // ---------- one deck ----------
 
-const TYPE_ORDER_DECK = ["Unit", "Spell", "Gear"];
 // the list as text (in columns) or as the cards' pictures, each with its count
 let listMode = (() => { try { return localStorage.getItem("rb-deck-view") || "list"; } catch { return "list"; } })();
 // another's custom card (CUSTOM.look) is on this page only
 const cardHref = (c) => (c.guest ? "" : `href="./#${encodeURIComponent(`id=${c.id}`)}"`);
-function listHtml(list, deck, arts = listMode === "arts") {
+// maybe: the cards considered too (a deck of yours, at its current version)
+function listHtml(list, deck, { arts = listMode === "arts", maybe = false } = {}) {
   const d = readDeck(list);
   // "have" only once there is a collection; against the copies of the whole deck (chosen champion and sideboard included)
   const tracking = STORE.all("coll").length > 0, need = new Map();
@@ -278,7 +270,7 @@ function listHtml(list, deck, arts = listMode === "arts") {
     for (const [c, p] of copies) { const e = m.get(p) || [c, 0, p]; e[1]++; m.set(p, e); }
     return [...m.values()];
   };
-  const group = (copies) => inOrder(copies).sort(([a, , x], [b, , y]) => (a.energy ?? 99) - (b.energy ?? 99) || a.name.localeCompare(b.name) || (x === a.id ? -1 : y === b.id ? 1 : x.localeCompare(y)));
+  const group = (copies) => sortDeck(inOrder(copies));
   const banned = (c) => (c.banned ? ` ${bannedBadge(c)}` : "");
   const row = ([c, n, p]) => {
     const have = c.printings.reduce((s, p) => s + COLL.n(p.id), 0), want = need.get(c.id) || n;
@@ -297,18 +289,18 @@ function listHtml(list, deck, arts = listMode === "arts") {
       : `<div class="dsec"><h3>${title} <small>${cards.length}</small></h3><ul class="cards">${rows.map(row).join("")}</ul></div>`;
   };
   const mainCards = d.champion ? [d.champion, ...d.main] : d.main;
-  const ofType = (t) => k.main.filter(([c]) => c.type === t || (t === "Unit" && !TYPE_ORDER_DECK.includes(c.type)));
+  k.maybe = maybe ? withArts(Object.entries(deck?.maybe || {}).flatMap(([id, n]) => (CARD_BY_ID.has(id) ? Array(n).fill(CARD_BY_ID.get(id)) : [])), clonePool(deck?.maybeArts)) : [];
   const own = d.custom?.length ? `<p class="note">Custom cards: ${esc(d.custom.join(", "))}</p>` : "";
   const ok = own + (d.problems.length ? `<ul class="problems">${d.problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : `<p class="legal-ok">✓ ${mainCards.length}</p>`);
   // the pictures: the main deck in curve order, then what sits beside it on the table
   if (arts) {
     const block = (title, cards, sorted = true) => cards.length ? `<div class="dsec wide"><h3>${title} <small>${cards.length}</small></h3><div class="deck-arts">${(sorted ? group(cards) : inOrder(cards)).map(art).join("")}</div></div>` : "";
-    return `${block("Legend and champion", [...k.legend, ...k.champion], false)}${block("Deck", k.main)}${block("Runes", k.runes, false)}${block("Battlefields", k.battlefields, false)}${block("Sideboard", k.side)}${ok}`;
+    return `${block("Legend and champion", [...k.legend, ...k.champion], false)}${block("Deck", k.main)}${block("Runes", k.runes, false)}${block("Battlefields", k.battlefields, false)}${block("Sideboard", k.side)}${ok}${block("Considering", k.maybe)}`;
   }
   return `${sec("Legend", k.legend)}${sec("Chosen champion", k.champion)}
-    ${TYPE_ORDER_DECK.map((t) => sec(t + "s", ofType(t))).join("")}
+    ${groupDeck(inOrder(k.main)).map((g) => `<div class="dsec"><h3>${esc(g.title || "Main deck")} <small>${g.n}</small></h3><ul class="cards">${g.entries.map(row).join("")}</ul></div>`).join("")}
     ${sec("Battlefields", k.battlefields)}${sec("Runes", k.runes)}${sec("Sideboard", k.side)}
-    ${ok}`;
+    ${ok}${sec("Considering", k.maybe)}`;
 }
 
 // ---------- a deck of somebody else's ----------
@@ -371,6 +363,8 @@ function deckView(id, verId) {
   const statRows = (rows, label) => rows.map((x) => `<tr><td>${label(x.key)}</td><td class="n">${recordText(x)}</td><td class="n">${pct(x.pct)}</td></tr>`).join("");
   const tags = [...new Set(all.flatMap((m) => m.tags || []))].sort();
   const opps = [...new Set(all.map((m) => cardIdOf(m.oppLegend)).filter(Boolean))];
+  const listNow = () => (shown ? listHtml(shown.list, LIB.deck(id), { maybe: shown === cur }) : "");
+  const pick = (key, options, label) => `<select name="${key}" aria-label="${label}"${key === "group" && listMode === "arts" ? " hidden" : ""}>${options.map(([v, l]) => `<option value="${esc(v)}"${v === DECK_VIEW[key] ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
   main.innerHTML = `
     <div class="toolbar">
       <a class="btn tonal" href="#" aria-label="Back to the decks">←<span class="lbl"> Decks</span></a><span class="grow"></span>
@@ -404,10 +398,11 @@ function deckView(id, verId) {
     <section class="deck-list">
         <h2>${shown === cur ? "List" : "Version"} ${shown ? `<small>v${shown.n} · ${day(shown.created)}</small>` : ""}<span class="grow"></span>
           ${shown && shown !== cur ? `<a class="btn tonal" href="#d/${esc(id)}">Current</a><button type="button" class="btn filled" id="restore">Use this version again</button>` : ""}
-          <form id="view-form">${seg("", "view", [["list", "List"], ["arts", "Cards"]], listMode)}</form></h2>
+          <form id="view-form">${pick("group", DECK_GROUPS, "Groups")}${pick("sort", DECK_SORTS, "Sort")}${seg("", "view", [["list", "List"], ["arts", "Cards"]], listMode)}</form></h2>
+        ${shown?.notes ? `<p class="vnote">${esc(shown.notes)}</p>` : ""}
         <form id="edit-form" hidden><textarea name="list" rows="14" class="mono" spellcheck="false">${esc(cur?.list || "")}</textarea>
           <div class="row"><button type="button" class="btn text cancel">Cancel</button><button class="btn filled">Save as new version</button></div></form>
-        <div id="list" class="${listMode}">${shown ? listHtml(shown.list, d) : ""}</div>
+        <div id="list" class="${listMode}">${listNow()}</div>
     </section>
     ${cur ? tokensHtml(d, cur) : ""}
     <div class="cols3">
@@ -420,7 +415,8 @@ function deckView(id, verId) {
         <ol class="versions" reversed>${versions.slice().reverse().map((v, i, arr) => {
           const prev = arr[i + 1], diff = prev ? diffDecks(prev.list, v.list) : [], vr = record(matches.filter((m) => m.deckver === v.id));
           return `<li class="${v.id === shown?.id ? "on" : ""}"><div class="vhead"><a href="#d/${esc(id)}/${esc(v.id)}">v${v.n}</a> <small>${day(v.created)}${vr.n ? ` · ${recordText(vr)} ${pct(vr.pct)}` : ""}</small>
-            ${prev ? `<button type="button" class="btn text small" data-cmp="${esc(v.id)}" title="v${v.n} against v${prev.n}, as a list or as pictures">Compare</button>` : ""}</div>
+            ${prev ? `<button type="button" class="btn text small" data-cmp="${esc(v.id)}" title="v${v.n} against v${prev.n}, as a list or as pictures">Compare</button>` : ""}<button type="button" class="btn text small" data-note="${esc(v.id)}">${v.notes ? "Edit note" : "Add note"}</button></div>
+            ${v.notes ? `<p class="vnote">${esc(v.notes)}</p>` : ""}
             <div class="diff">${prev ? diffChips(d, diff, 8) || "<small>same list</small>" : "<small>first version</small>"}</div></li>`;
         }).join("")}</ol>
       </section>
@@ -445,10 +441,14 @@ function deckView(id, verId) {
     </div>`;
 
   $("#view-form").onchange = (e) => {
-    listMode = e.target.value;
-    try { localStorage.setItem("rb-deck-view", listMode); } catch { /* */ }
+    if (e.target.name !== "view") DECK_VIEW.set(e.target.name, e.target.value);
+    else {
+      listMode = e.target.value;
+      try { localStorage.setItem("rb-deck-view", listMode); } catch { /* */ }
+      e.currentTarget.elements.group.hidden = listMode === "arts";
+    }
     $("#list").className = listMode;
-    $("#list").innerHTML = shown ? listHtml(shown.list, LIB.deck(id)) : "";
+    $("#list").innerHTML = listNow();
   };
   $("#name").onchange = (e) => LIB.setDeck(id, { name: e.target.value.trim() || d.name });
   let t;
@@ -486,6 +486,7 @@ function deckView(id, verId) {
   ef.querySelector(".cancel").onclick = () => { ef.hidden = true; $("#list").hidden = false; };
   ef.onsubmit = async (e) => { e.preventDefault(); if (await readable(ef.list)) { LIB.save(id, ef.list.value); route(); } };
   main.querySelectorAll("[data-cmp]").forEach((b) => (b.onclick = () => compareSheet(id, b.dataset.cmp)));
+  main.querySelectorAll("[data-note]").forEach((b) => (b.onclick = () => noteSheet(b.dataset.note)));
   if ($("#restore")) $("#restore").onclick = () => { LIB.save(id, shown.list); location.hash = `#d/${id}`; };
 }
 
@@ -497,6 +498,15 @@ function tokensHtml(d, v) {
     return `<label class="field"><span>${esc(t)}</span><select data-token="${esc(t)}"><option value="">the table's</option>${own.filter((c) => !c.gone || c.id === at)
       .sort((a, b) => first(a) - first(b) || a.name.localeCompare(b.name)).map((c) => `<option value="${esc(c.id)}"${c.id === at ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select>${at ? cardPic(CARD_BY_ID.get(at)) : ""}</label>`;
   }).join("")}</div></section>` : "";
+}
+
+// a version's note: what's new in it and why
+function noteSheet(verId) {
+  const v = LIB.version(verId);
+  const d = sheet({ title: `Note on v${v.n}`, html: `<form><textarea name="notes" rows="6" placeholder="What's new in it, and why…" aria-label="Note">${esc(v.notes || "")}</textarea><div class="row end"><button class="btn filled">Save</button></div></form>` });
+  const f = $("form", d);
+  f.notes.focus();
+  f.onsubmit = (e) => { e.preventDefault(); d.close(); LIB.noteVersion(verId, f.notes.value.trim()); };
 }
 
 // a deck's tags: ticked chips of the usual ones, and a field for a new one

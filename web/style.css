@@ -539,7 +539,9 @@ form.status { max-width: 26rem; }
 .deck-list #list.list { columns: 17rem; column-gap: 2.5rem; }
 .deck-list .dsec { break-inside: avoid; padding-bottom: .4rem; }
 .deck-list .dsec h3 { margin-top: .6rem; }
-.deck-list #view-form { margin-left: auto; }
+.deck-list > h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.deck-list #view-form { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-left: auto; font-weight: 400; }
+.vnote { margin: .3rem 0; padding-left: .7rem; border-left: 3px solid var(--surface1); color: var(--subtext); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .deck-list #view-form .seg label span { min-height: 34px; font-size: 14px; }
 .deck-arts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .7rem; }
 .art-item { position: relative; display: block; color: var(--text); text-decoration: none !important; transition: transform .15s; }
@@ -557,14 +559,14 @@ ul.cards .ic { width: 1.15em; }
 /* the power cost beside the energy: one domain's rune per point, or n and any rune */
 ul.cards .pw { display: inline-flex; align-items: center; min-width: 1.3em; font-size: 13px; }
 .pw img { width: 1.05em; height: 1.05em; vertical-align: -.15em; }
-.blist .nm .pw { font-size: 12px; }
 ul.cards a { color: var(--text); }
 #edit-form { display: grid; gap: .5rem; }
 ol.versions { padding-left: 1.6rem; }
 ol.versions li { margin-bottom: .6rem; }
 ol.versions li.on > a { font-weight: 700; }
 .vhead { display: flex; align-items: center; gap: .4rem; }
-.vhead .btn.small { margin-left: auto; min-height: 28px; padding: 0 .6rem; font-size: 13px; }
+.vhead > small { margin-right: auto; }
+.vhead .btn.small { min-height: 28px; padding: 0 .6rem; font-size: 13px; }
 /* a change between versions: +2 in green, −1 in red, ◧ another art */
 .diff { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .25rem; font-size: 13px; }
 .diff > small { align-self: center; color: var(--subtext); }
@@ -754,68 +756,115 @@ footer .legal { font-size: 11px; }
 }
 
 /* ---------- building a deck (builder.js, on the search page) ---------- */
-body[data-build] { --build-w: 380px; padding-right: var(--build-w); }
+/* the zones' colours, the same on the tabs, the sections, the counts and the buttons that move a card there */
+[data-z] { --zc: var(--accent); } [data-z="side"] { --zc: var(--order); } [data-z="maybe"] { --zc: #89dceb; }
+body[data-build] { --build-w: 420px; padding-right: var(--build-w); }
+body[data-build] .card { touch-action: manipulation; }
 #build { position: fixed; z-index: 4; top: 0; right: 0; bottom: 0; width: var(--build-w); display: flex; flex-direction: column; background: var(--mantle); border-left: 1px solid var(--surface0); }
-#build .bfold { display: flex; align-items: center; gap: .8rem; width: 100%; padding: .7rem 1rem; border: 0; background: none; color: inherit; text-align: left; cursor: default; }
-#build .bfold .pic { width: 40px; }
-#build .bfold .txt { flex: 1; min-width: 0; }
-#build .bfold b, #build .bfold small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#build .bzones small { color: inherit; }
-#build .bfold small { color: var(--subtext); }
-.bhead { display: flex; align-items: center; padding-right: .7rem; }
-.bhead .bfold { flex: 1; min-width: 0; }
-/* main deck | sideboard: how full each is, and which one the tiles' − n + count */
-.bzones { display: flex; flex: none; padding: 3px; gap: 2px; border-radius: var(--r-m); background: var(--raised); }
-.bzones button { display: grid; justify-items: center; min-width: 3.6rem; min-height: 44px; align-content: center; padding: 0 .5rem; border: 0; border-radius: calc(var(--r-m) - 3px); background: none; color: var(--subtext); cursor: pointer; }
+.bhead { flex: none; display: grid; gap: .5rem; padding: .6rem .8rem; }
+.bdeck { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.bfold { flex: 1; min-width: 0; display: flex; align-items: center; gap: .8rem; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: default; }
+.bfold .pic { width: 34px; }
+.bfold .txt { flex: 1; min-width: 0; }
+.bfold b, .bfold small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bfold small { color: var(--subtext); }
+/* main deck | sideboard | considering: how full each is, and which one the tiles add to */
+.bzones { display: flex; padding: 3px; gap: 2px; border-radius: var(--r-m); background: var(--raised); }
+.bzones button { flex: 1; display: grid; justify-items: center; align-content: center; min-width: 0; min-height: 44px; padding: 0 .4rem; border: 0; border-radius: calc(var(--r-m) - 3px); background: none; color: var(--subtext); cursor: pointer; }
+.bzones button:hover { background: var(--raised2); }
 .bzones b { font-size: 16px; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .bzones small { font-size: 11px; color: inherit; }
 .bzones .ok b { color: var(--calm); }
-.bzones [aria-pressed="true"] { background: var(--accent); color: var(--crust); }
-.bzones [data-zone="side"][aria-pressed="true"] { background: var(--order); }
+.bzones .over b { color: var(--red); }
+.bzones [aria-pressed="true"] { background: var(--zc) !important; color: var(--crust); }
 .bzones [aria-pressed="true"] b { color: inherit; }
-.bbody { grid-template-columns: minmax(0, 1fr); flex: 1; overflow-y: auto; padding: 0 1rem 1rem; display: grid; align-content: start; gap: .7rem; }
+.bzones .over[aria-pressed="true"] b { text-decoration: underline wavy var(--red) 1.5px; text-underline-offset: 2px; }
+.bzones .lit b { animation: bump .35s var(--ease); }
+@keyframes bump { 40% { transform: scale(1.3); } }
+.bbody { flex: 1; min-height: 0; overflow-y: auto; padding: 0 .8rem 1rem; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: .6rem; }
 .bname { font-size: 17px; font-weight: 600; }
-.bchips, .bproblems { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
-.bchip { padding: .25rem .65rem; border-radius: 99px; background: var(--raised2); color: var(--subtext); font-size: 13px; }
+.bchips { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.bchip { padding: .15rem .6rem; border-radius: 99px; background: var(--raised2); color: var(--subtext); font-size: 13px; }
 .bchip b { color: var(--text); font-variant-numeric: tabular-nums; }
 .bchip.ok { background: color-mix(in srgb, var(--calm) 22%, var(--raised)); }
 .bchip.over { background: color-mix(in srgb, var(--red) 22%, var(--raised)); color: var(--text); }
-.curve { display: grid; grid-template-columns: repeat(8, 1fr); gap: .3rem; height: 86px; }
+.bstats { display: grid; gap: .5rem; }
+.curve { display: grid; grid-template-columns: repeat(8, 1fr); gap: .3rem; height: 66px; }
 .curve span { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; min-height: 0; }
-.curve i { align-self: end; width: 100%; border-radius: 6px 6px 2px 2px; background: var(--accent); min-height: 2px; }
+.curve i { align-self: end; width: 100%; border-radius: 5px 5px 2px 2px; background: var(--accent); min-height: 2px; }
 .curve small { font-size: 11px; color: var(--subtext); line-height: 1.2; min-height: 1.2em; }
-.curve b { font-size: 12px; color: var(--overlay); }
+.curve b { font-size: 12px; line-height: 1.2; color: var(--overlay); }
+.bview { display: flex; align-items: center; gap: .4rem; }
+.bview select, #view-form select { width: auto; min-width: 0; min-height: 34px; padding: 0 .7rem; border-radius: 99px; font-size: 14px; }
+.bview select { flex: 1; }
+.bview .icon-btn { width: 34px; height: 34px; }
+.bsec + .bsec { margin-top: .8rem; }
+.bsec h3 { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: .4rem; margin: 0; padding: .3rem 0; background: var(--mantle); font-size: 15px; }
+.bsec h3::before { content: ""; align-self: center; width: 9px; height: 9px; border-radius: 3px; background: var(--zc); }
+.bsec:is([data-z="fields"], [data-z="runes"]) h3::before { background: var(--surface1); }
+.bsec h3 small.over { color: var(--red); font-weight: 600; }
+.bsec h4 { margin: .35rem 0 .1rem; color: var(--subtext); font-size: 13px; font-weight: 600; }
+.bhint { margin: .1rem 0; color: var(--overlay); font-size: 13px; }
+.bhint .mv { cursor: default; }
 .bruns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .brun .artb { width: 1.6rem; }
 @media (max-width: 400px) { .brun { padding-left: .3rem; gap: .1rem; } .bruns .own [role=button] { width: 1.8rem; } }
-.bruns .bchip { grid-column: 1 / -1; justify-self: start; }
-.brun { display: flex; align-items: center; justify-content: space-between; gap: .3rem; padding: .25rem .25rem .25rem .6rem; border-radius: 99px; background: var(--raised); }
-.brun .ic { height: 1.5rem; }
-.bruns .own, .blist .own, .in-deck .own { background: var(--surface0); color: var(--text); font-size: 14px; }
-.bruns .own [role=button], .blist .own [data-dd], .in-deck .own [data-dd] { width: 2rem; height: 2rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; cursor: pointer; font-size: 17px; }
+.brun { display: flex; align-items: center; justify-content: space-between; gap: .3rem; padding: .2rem .25rem .2rem .6rem; border-radius: 99px; background: var(--raised); }
+.brun .ic { height: 1.4rem; }
+.bruns .own, .in-deck .own { background: var(--surface0); color: var(--text); font-size: 14px; }
+.bruns .own [role=button], .in-deck .own [data-dd] { width: 2rem; height: 2rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; cursor: pointer; font-size: 17px; }
 .bruns .own [role=button]:hover { background: var(--accent); color: var(--crust); }
-.bbody h3 { margin: .4rem 0 0; font-size: 14px; color: var(--subtext); }
+/* a card a line: its domains' colours at the edge, energy, name and power, ★, art, where it can move, its count */
 .blist { list-style: none; margin: 0; padding: 0; }
-/* the same columns on every row: energy, name, domains, ★, count (orange when you have fewer) */
-.blist li { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr) auto 2rem 1.6rem auto; align-items: center; gap: .3rem; min-height: 40px; padding-left: .2rem; }
-.blist .doms { display: flex; justify-content: flex-end; gap: 2px; }
-.blist .doms .ic { width: 1.25rem; height: 1.25rem; }
-.blist .star-slot { display: grid; place-items: center; }
-.blist li.chosen { background: color-mix(in srgb, var(--order) 10%, transparent); border-radius: var(--r-s); }
-.blist .ic { width: 1.3rem; height: 1.3rem; flex: none; }
-.blist .nm { flex: 1; min-width: 0; padding: .2rem; border: 0; background: none; color: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; font: inherit; }
+.blist li { --c1: var(--surface1); --c2: var(--surface1); position: relative; display: flex; align-items: center; gap: .25rem; min-height: 32px; padding-left: .55rem; border-radius: 8px; }
+.blist li::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 3px; border-radius: 99px; background: linear-gradient(var(--c1) 50%, var(--c2) 50%); }
+.blist li:hover { background: var(--raised); }
+.blist li.chosen { background: color-mix(in srgb, var(--order) 12%, transparent); }
+.blist li.lit { animation: lit .9s var(--ease); }
+@keyframes lit { from { background: color-mix(in srgb, var(--zc) 55%, transparent); } }
+.blist li > .ic { width: 1.25rem; height: 1.25rem; flex: none; margin: 0; }
+.blist .nm { flex: 1; min-width: 0; display: flex; align-items: center; gap: .35rem; min-height: 32px; padding: 0 .2rem; border: 0; background: none; color: inherit; text-align: left; white-space: nowrap; cursor: pointer; font: inherit; }
+.blist .nm > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.blist .nm > :not(:first-child) { flex: none; }
+.blist .nm .pw { display: inline-flex; font-size: 12px; }
 .blist .nm:hover { color: var(--accent); }
-.own.deckc.short b { color: var(--order); }
-.blist .star { border: 0; background: none; color: var(--surface1); font-size: 17px; cursor: pointer; padding: .2rem; }
+.blist .star { flex: none; border: 0; background: none; color: var(--surface1); font-size: 16px; cursor: pointer; padding: 0 .1rem; }
 .blist .star.on, .blist .star:hover { color: var(--order); }
-.bactions { position: sticky; bottom: -1rem; padding: .7rem 0; background: linear-gradient(transparent, var(--mantle) 30%); }
+.blist .artb { width: 1.6rem; height: 1.6rem; flex: none; }
+.blist .artb:not(.on) { color: var(--overlay); }
+.mvs { display: flex; gap: 3px; flex: none; }
+.mv { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--zc); font: 700 13px/1 system-ui, sans-serif; cursor: pointer; }
+.mv[data-z] { background: color-mix(in srgb, var(--zc) 16%, transparent); }
+button.mv:hover, button.mv:active { background: var(--zc); color: var(--crust); }
+.blist .own { flex: none; background: var(--surface0); font-size: 14px; }
+.blist .own [data-dd] { width: 1.7rem; height: 1.7rem; font-size: 16px; }
+.blist .own b { min-width: 1.1rem; }
+.bnote { margin-top: .8rem; }
+.bnote h3 { margin: 0 0 .3rem; font-size: 15px; }
+.bnote .diff:not(:empty) { margin-bottom: .5rem; }
+.bfoot { flex: none; display: flex; align-items: center; gap: .3rem; padding: .5rem .8rem; border-top: 1px solid var(--surface0); }
 .own.deckc { background: #000d; }
-.own.deckc:not(.none) { background: color-mix(in srgb, var(--accent) 80%, #000); color: var(--crust); }
+.own.deckc:not(.none) { background: color-mix(in srgb, var(--zc) 82%, #000); color: var(--crust); }
 .own.deckc:not(.none) b { color: var(--crust); }
-.own.deckc.in-side:not(.none) { background: color-mix(in srgb, var(--order) 85%, #000); }
-.own.deckc.short.in-side b { color: var(--crust); text-decoration: underline; }
-.own .oz { color: inherit; padding: 0 .3rem; font-size: 11px; font-weight: 700; opacity: .85; }
+.own.deckc.short b { text-decoration: underline 2px; text-underline-offset: 2px; }
+.own .oz { white-space: nowrap; color: inherit; padding: 0 .2rem; font-size: 11px; font-weight: 700; opacity: .85; }
 .in-deck { display: grid; grid-template-columns: 6rem auto auto 1fr; align-items: center; gap: .6rem; font-weight: 600; margin: .4rem 0; }
+/* the way into a card's dialog, as a tap adds it: shown under the mouse, on a phone it's holding the card */
+.infot { display: none; }
+@media (hover: hover) {
+  .card .infot { position: absolute; left: 5px; top: 17%; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 99px; background: #000c; color: #fff; font: italic 700 16px/1 Georgia, serif; opacity: 0; transition: opacity .15s; }
+  .card:hover .infot, .card:focus-visible .infot { opacity: 1; }
+  .card .infot:hover { background: var(--accent); color: var(--crust); }
+  .card.land .infot { top: 5px; }
+  .list .infot { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 99px; background: var(--surface0); font: italic 700 13px/1 Georgia, serif; }
+}
+/* fingers: bigger buttons; the art is chosen in the card's dialog */
+@media (pointer: coarse) {
+  .blist li, .blist .nm { min-height: 42px; }
+  .mv { width: 32px; height: 32px; } .mvs { gap: 4px; }
+  .blist .own [data-dd] { width: 2.1rem; height: 2.1rem; }
+  .blist .artb { display: none; }
+}
 /* the way to a card's other pictures */
 .artt { display: inline-flex; align-items: center; gap: .25rem; min-height: 2rem; padding: 0 .55rem; border-radius: 99px; background: var(--surface0); color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer; touch-action: manipulation; }
 .artt svg, .artb svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
@@ -823,12 +872,17 @@ body[data-build] { --build-w: 380px; padding-right: var(--build-w); }
 .card .artt { position: absolute; right: 5px; top: 17%; background: #000c; color: #fff; }
 .card .artt.on { background: var(--accent); color: var(--crust); }
 .card.land .artt { top: 5px; }
-@media (max-width: 1100px) { body[data-build] { --build-w: 320px; } }
+@media (max-width: 1400px) { body[data-build] { --build-w: 380px; } }
+@media (max-width: 1100px) { body[data-build] { --build-w: 340px; } .blist .artb { display: none; } }
 @media (max-width: 760px) {
-  body[data-build] { padding-right: 0; padding-bottom: calc(var(--nav-h) + 76px); }
-  #build { top: auto; bottom: var(--nav-h); left: 0; width: auto; max-height: 76px; border: 0; border-radius: var(--r-l) var(--r-l) 0 0; box-shadow: 0 -8px 30px #0008; transition: max-height .3s var(--ease); }
+  body[data-build] { padding-right: 0; padding-bottom: calc(var(--nav-h) + 70px); }
+  #build { top: auto; bottom: var(--nav-h); left: 0; width: auto; max-height: 70px; overflow: hidden; border: 0; border-radius: var(--r-l) var(--r-l) 0 0; box-shadow: 0 -8px 30px #0008; transition: max-height .3s var(--ease); }
   #build.open { max-height: calc(100dvh - var(--nav-h) - 5.5rem); }
-  #build .bfold { cursor: pointer; }
+  .bhead { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .8rem; }
+  .bfold { cursor: pointer; }
+  .bfold::before { content: "⌃"; margin-right: -.3rem; color: var(--subtext); font-size: 18px; transition: transform .3s; }
+  #build.open .bfold::before { transform: rotate(180deg); }
+  .bfold .txt, .bdeck .artb { display: none; }
 }
 
 /* ---------- phones ---------- */
@@ -878,9 +932,7 @@ body[data-build] { --build-w: 380px; padding-right: var(--build-w); }
 /* a card's printing in a deck: the button, the sheet of pictures, the mark on a list row */
 .artb { width: 2rem; height: 2rem; display: inline-grid; place-items: center; border: 0; border-radius: 99px; background: none; color: var(--subtext); cursor: pointer; font-size: 15px; padding: 0; }
 .artb.on { color: var(--accent); background: var(--tonal); }
-.art-slot { display: grid; place-items: center; }
 .alt-n { color: var(--accent); font-size: 12px; }
-.blegend { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: 14px; }
 .art-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .8rem; }
 .art-opt { display: grid; justify-items: center; gap: .3rem; }
 .art-opt > button { border: 2px solid transparent; border-radius: 10px; padding: 0; background: none; cursor: pointer; width: 100%; }

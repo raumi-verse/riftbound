@@ -38,8 +38,8 @@ const CUSTOM = (() => {
   // is it in a version of a deck, a deck being built, a deck's tokens, or a game?
   const used = (id) => {
     const has = (s) => ` ${s || ""} `.includes(` ${id} `);
-    return STORE.all("deckver").some((v) => has(v.data.ids) || has(v.data.side)) || STORE.all("draft").some(({ data: d }) => d.legend === id || d.cards?.[id] || d.side?.[id])
-      || STORE.all("deck").some((d) => Object.values(d.data.instead || {}).includes(id)) || STORE.all("match").some((m) => m.data.oppLegend === id) || STORE.get("game", "current")?.oppLegend === id;
+    return STORE.all("deckver").some((v) => has(v.data.ids) || has(v.data.side)) || STORE.all("draft").some(({ data: d }) => d.legend === id || d.cards?.[id] || d.side?.[id] || d.maybe?.[id])
+      || STORE.all("deck").some((d) => d.data.maybe?.[id] || Object.values(d.data.instead || {}).includes(id)) || STORE.all("match").some((m) => m.data.oppLegend === id) || STORE.get("game", "current")?.oppLegend === id;
   };
   const stamp = () => JSON.stringify(all());
 

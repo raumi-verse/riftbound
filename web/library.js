@@ -3,11 +3,13 @@
 // Needs query.js, store.js, deck.js and collection.js first.
 //
 //   deck    {name, status: "pinned"|"active"|"archived", notes, tags: [], legend: card id, version: deckver id, created,
-//            instead: {the table's token: id of yours that comes instead of it in this deck, or null: the table's}}
+//            instead: {the table's token: id of yours that comes instead of it in this deck, or null: the table's},
+//            maybe: {card id: n}, maybeArts: cards considered for it, in no version's list (draft.js)}
 //   deckver {deck, n, list (deckText), code (Piltover deck code or ""), ids (printing ids, one per copy: legend, champion,
 //            main deck, battlefields, runes), side (the sideboard's), champ (the chosen champion's id), tokens (the
-//            table's its cards make, by name: a shared deck brings your own that come instead of those), created}
-//           never changed; a deck's list changes by a new version
+//            table's its cards make, by name: a shared deck brings your own that come instead of those), notes (what's new in
+//            it and why), created}
+//           never changed but for its notes; a deck's list changes by a new version
 //   match   {deck, deckver, date, source: "app"|"tts"|"atlas", result: "win"|"loss"|"draw", first: true|false|null,
 //            me: {conquer, hold, extra}, opp: {…}, log: [{turn, who: "me"|"opp", kind, delta}], oppLegend: card id,
 //            oppName, oppList, event, game (1–3), series (id of its best of 3), tags: [], notes, needsNotes}
@@ -40,9 +42,9 @@ const LIB = {
   matches: (deck) => STORE.all("match").filter((m) => !deck || m.data.deck === deck).map(({ id, data }) => ({ id, ...data }))
     .sort((a, b) => (b.date || "").localeCompare(a.date || "")),
 
-  // A pasted list or code becomes a deck (deckId null) or the deck's next version; the same list again changes
-  // nothing. -> {deck, version, created: bool, parsed (readDeck's result)}
-  save(deckId, text, fields = {}) {
+  // A pasted list or code becomes a deck (deckId null) or the deck's next version, with a note; the same cards again
+  // make no new one (a note goes to the one there is). -> {deck, version, created: bool, parsed (readDeck's result)}
+  save(deckId, text, fields = {}, notes = "") {
     const parsed = readDeck(text);
     const list = deckText(parsed);
     let code = "";
@@ -53,7 +55,8 @@ const LIB = {
     let deck = deckId && LIB.deck(deckId);
     if (deck) {
       const cur = deck.version && LIB.version(deck.version);
-      if (cur && cur.list === list) {
+      if (cur && sameDeck(cur.list, list)) {
+        if (notes) LIB.noteVersion(cur.id, [cur.notes, notes].filter(Boolean).join("\n"));
         if (Object.keys(fields).length) STORE.put("deck", deck.id, { ...strip(deck), ...fields });
         return { deck: deck.id, version: cur.id, created: false, parsed };
       }
@@ -63,7 +66,7 @@ const LIB = {
     }
     const n = Math.max(0, ...LIB.versions(deckId).map((v) => v.n)) + 1;
     const vid = STORE.uid();
-    STORE.put("deckver", vid, { deck: deckId, n, list, code, ids, side, champ, tokens: tokensMade(parsed), created: now });
+    STORE.put("deckver", vid, { deck: deckId, n, list, code, ids, side, champ, tokens: tokensMade(parsed), ...(notes ? { notes } : {}), created: now });
     STORE.put("deck", deckId, { ...strip(deck), ...fields, legend: parsed.legend?.id ?? deck.legend ?? null, version: vid });
     return { deck: deckId, version: vid, created: true, parsed };
   },
@@ -77,6 +80,7 @@ const LIB = {
     const v = LIB.version(LIB.deck(id)?.version);
     if (v && !v.tokens) STORE.put("deckver", v.id, { ...strip(v), tokens: tokensMade(readDeck(v.list)) });
   },
+  noteVersion(id, notes) { const v = LIB.version(id); if (v && (v.notes || "") !== notes) STORE.put("deckver", id, { ...strip(v), notes }); },
   setDeck(id, fields) { const d = LIB.deck(id); if (d) STORE.put("deck", id, { ...strip(d), ...fields }); },
   // a deck goes with its versions; its matches stay (they show as "deleted deck")
   removeDeck(id) {
@@ -189,6 +193,39 @@ function diffDecks(a, b) {
   }
   return out.sort((p, q) => SECTIONS.indexOf(p.section === "side" ? "side" : "main") - SECTIONS.indexOf(q.section === "side" ? "side" : "main")
     || (q.delta > 0) - (p.delta > 0) || Math.abs(q.delta) - Math.abs(p.delta) || (p.card.energy ?? 99) - (q.card.energy ?? 99) || p.card.name.localeCompare(q.card.name));
+}
+
+// two lists of the same cards in the same printings, with the same chosen champion, in whatever order
+function sameDeck(a, b) {
+  if (a === b) return true;
+  const x = readDeck(a), y = readDeck(b);
+  return !x.unread.length && !y.unread.length && x.champion?.id === y.champion?.id && !diffDecks(a, b).length;
+}
+
+// ---------- how a deck's cards are shown, in the builder and on its page ----------
+// Main deck cards in groups, each sorted; remembered in the browser. An entry is [card, copies, printing id (or none)].
+const DECK_GROUPS = [["type", "By type"], ["energy", "By energy"], ["domain", "By domain"], ["", "No groups"]];
+const DECK_SORTS = [["energy,name", "Energy"], ["-energy,name", "Energy ↓"], ["name", "Name"], ["-might,energy,name", "Might ↓"], ["domain,energy,name", "Domain"], ["-copies,energy,name", "Copies ↓"]];
+const DECK_KEYS = { energy: ([c]) => c.energy ?? 99, name: ([c]) => c.name.toLowerCase(), might: ([c]) => c.might ?? -1, domain: ([c]) => domainKey(c), copies: ([, n]) => n,
+  print: ([c, , p]) => (!p || p === c.id ? "" : p) };
+const DECK_VIEW = {
+  read(key, options) { try { const v = localStorage.getItem(`rb-deck-${key}`); return options.some(([o]) => o === v) ? v : options[0][0]; } catch { return options[0][0]; } },
+  get group() { return DECK_VIEW.read("group", DECK_GROUPS); },
+  get sort() { return DECK_VIEW.read("sort", DECK_SORTS); },
+  set(key, v) { try { localStorage.setItem(`rb-deck-${key}`, v); } catch { /* */ } },
+};
+const sortDeck = (entries, sort = DECK_VIEW.sort) => [...entries].sort(sorter(`${sort},print`, [], DECK_KEYS));
+// -> [{title, n, entries}], the groups in the game's order, empty ones left out; one without a title for no groups
+function groupDeck(entries, group = DECK_VIEW.group, sort = DECK_VIEW.sort) {
+  const types = ["Unit", "Spell", "Gear"], names = ["Units", "Spells", "Gear"], doms = (c) => c.domains || [];
+  const of = {
+    type: ([c]) => { const i = Math.max(0, types.indexOf(c.type)); return [i, names[i]]; },
+    energy: ([c]) => { const e = Math.min(7, c.energy ?? 0); return [e, `Energy ${e === 7 ? "7+" : e}`]; },
+    domain: ([c]) => [domainKey(c), doms(c).map((d) => d[0].toUpperCase() + d.slice(1)).join(" + ") || "Colorless"],
+  }[group] || (() => [0, ""]);
+  const by = new Map();
+  for (const e of sortDeck(entries, sort)) { const [k, title] = of(e); if (!by.has(title)) by.set(title, { k, title, n: 0, entries: [] }); const g = by.get(title); g.n += e[1]; g.entries.push(e); }
+  return [...by.values()].sort((a, b) => cmp(a.k, b.k));
 }
 
 // the cards of a list you have fewer copies of than it needs, any printing counting

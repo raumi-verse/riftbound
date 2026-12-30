@@ -19,7 +19,7 @@ const COLS = [
 ];
 function listSection(rows, counts = false) {
   return `<table class="list"><thead><tr>${COLS.map(([k, l]) => `<th${k ? ` data-sort="${k}" title="click: sort by this, shift-click: add as next key"` : ""}>${l}</th>`).join("")}</tr></thead><tbody>${rows.map((r, i) => `<tr data-i="${i}" data-id="${esc(r.p.id)}">
-    <td class="nm">${counts === "deck" ? `${BUILD.ctl(r)}${BUILD.art(r)} ` : counts ? ownCtl(r.p.id) : ""}${esc(r.name)}${r.role != null ? ` <small class="role">${["L", "C", "S", ""][r.role]}</small>` : ""}${cardBadges(r) ? ` ${cardBadges(r)}` : ""}</td>
+    <td class="nm">${counts === "deck" ? `${BUILD.ctl(r)}${BUILD.art(r)}${BUILD.info()} ` : counts ? ownCtl(r.p.id) : ""}${esc(r.name)}${r.role != null ? ` <small class="role">${["L", "C", "S", ""][r.role]}</small>` : ""}${cardBadges(r) ? ` ${cardBadges(r)}` : ""}</td>
     <td>${esc(r.champion || "")}</td>
     <td>${ICONS.type(r.type)} ${esc(r.type)}${r.supertype ? ` <small>${esc(r.supertype)}</small>` : ""}</td>
     <td>${dots(r.domains)}</td>
@@ -294,7 +294,10 @@ function sortBy(key, append) {
 
 let timer;
 $("#q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => setQuery($("#q").value, false), 150); });
-$("#q").addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(timer); setQuery($("#q").value, true); } });
+$("#q").addEventListener("keydown", (e) => { if (e.key !== "Enter") return;
+  clearTimeout(timer); setQuery($("#q").value, true);
+  if (BUILD.on && current.count === 1 && !e.repeat) BUILD.tap(current.sections[0].rows[0]); // the one card found goes into the deck
+});
 $("#view").addEventListener("click", () => {
   view = view === "grid" ? "list" : "grid";
   localStorage.setItem("rb-view", view);
@@ -306,9 +309,13 @@ $("#results").addEventListener("click", (e) => {
   if (th) return sortBy(th.dataset.sort, e.shiftKey);
   const el = e.target.closest("[data-i]");
   if (!el || e.target.closest("a")) return;
-  const s = el.closest("[data-s]").dataset.s;
-  detail(Number(s), Number(el.dataset.i));
+  if (BUILD.on && !e.target.closest(".infot")) return BUILD.tap(rowAt(el));
+  openAt(el);
 });
+const rowAt = (el) => current.sections[el.closest("[data-s]").dataset.s].rows[el.dataset.i];
+const openAt = (el) => detail(Number(el.closest("[data-s]").dataset.s), Number(el.dataset.i));
+// building a deck, a tap adds the card: holding it, or a right click, opens it
+if (BUILD.on) onHold($("#results"), ".card > img, .card > .noimg, tr[data-i] td:not(.nm)", (el) => openAt(el.closest("[data-i]")));
 window.addEventListener("hashchange", () => { $("#q").value = decodeURIComponent(location.hash.slice(1)); render(); });
 document.addEventListener("keydown", (e) => {
   if (e.key === "/" && document.activeElement !== $("#q")) { e.preventDefault(); $("#q").focus(); $("#q").select(); }

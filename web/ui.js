@@ -167,6 +167,17 @@ document.addEventListener("toggle", (e) => {
   box.style.maxHeight = `${Math.max(160, end - r.top - gap)}px`;
 }, true);
 
+// ---------- what changed between two versions of a deck (library.js diffDecks) ----------
+
+// a card's picture as the deck shows it: that printing, in the deck's language for the card
+const deckImg = (deck, c, print) => printImg(c, print || c.id, deckLang(deck, c.id, print)) || cardImg(c);
+const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "");
+// the changes as small chips: +2 Name, −1 Name, ◧ Name for another art; at most `max`, then "and n more"
+function diffChips(deck, diff, max = Infinity) {
+  const chip = (x) => `<span class="dchip ${x.delta > 0 ? "add" : x.delta < 0 ? "rem" : "art"}" data-img="${esc(deckImg(deck, x.card, Object.keys(x.to)[0] || Object.keys(x.from)[0]) || "")}">${x.delta ? `<b>${signed(x.delta)}</b>` : `<b>◧</b>`}${esc(x.card.name)}${x.section === "side" ? " <small>side</small>" : ""}</span>`;
+  return diff.slice(0, max).map(chip).join("") + (diff.length > max ? `<small>and ${diff.length - max} more</small>` : "");
+}
+
 // a card's picture while hovering its name in a list ([data-img]): beside it, on the side with room
 let peek = null; // made on the first hover
 document.addEventListener("mouseover", (e) => {

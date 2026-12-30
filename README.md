@@ -154,8 +154,10 @@ rulings are shown from [Joutes](https://www.joutes.app)' open API when a card is
 ## Decks and games
 
 `decks.html`: your decks, **pinned** ones (your main decks) on top, **archived** ones folded away with their games kept. A deck
-takes a deck code or a list; saving a changed list makes a new version, and each version shows what changed and its record.
-Per deck: the list across the page (as text in columns, or **Cards**: their pictures with counts) with what you're missing,
+takes a deck code or a list; saving a changed list makes a new version, and each version shows what changed, its record and a
+**note** of yours: what's new in it, and why.
+Per deck: the list across the page (as text in columns, or **Cards**: their pictures with counts; grouped and sorted as you
+choose) with what you're missing, the cards you're considering for it,
 then notes, versions, the record going first/second, by version and by opposing legend, and its games (filter by version,
 opponent, first/second, tag); a tap on a game opens it, with the **History** of its points by turn if it was counted. **Play**, **Build**, **Log a game** and **Goldfish** are on top; pinning, archiving, tags,
 copying the deck code (for Piltover Archive or the table) or the list, rulings, editing as text and deleting are under ⋯.
@@ -163,14 +165,24 @@ A deck's tags filter the Decks page. A deck's picture is its **cover**: the lege
 page); it's shown on the Decks and Play pages, the running game's bar, and behind your side of the counter.
 
 **Building**: **New deck → Build one** (pick the legend), **Build** on a deck, or **Build a deck** in a legend's card dialog opens
-the search page in deck mode (`?build=<deck>`): it only finds what the legend may play, every tile's − n + is the deck's count
-(3 of a card, one of each battlefield and 3 in all), and beside the results (below them on a phone) the deck: main /40,
-signatures, battlefields, the energy curve, the runes split between the legend's domains (6 and 6 to start), what the rules
-still object to and how many copies you're missing. The first champion unit of the legend's champion is the chosen champion;
-★ picks another. **Main** and **Side** on the deck's head say where the tiles' − n + count: the sideboard holds up to 10 main
-deck cards, and 3 of a card is both together. The picture button on a tile, in the list or in the card's dialog chooses which
-art each copy is. The build is a `draft` record, synced, so it goes on on another device; **Save** makes the deck or its next
-version, **Discard** throws it away.
+the search page in deck mode (`?build=<deck>`): it only finds what the legend may play, and beside the results (below them on a
+phone) is the deck, in three parts: the **main deck**, the **sideboard** and the cards you're **considering**, which aren't part of
+the deck but stay with it from version to version.
+
+- **Add**: tap a card. It goes to the part lit on the deck's head; − n + on the tile counts it there, and beside it `S2` or `?1`
+  says what the others have. Hold the card, right-click it or press the `i` to read it. Enter in the search adds the card if it's the only one found.
+- **Move**: every line of the deck has **M**, **S** and **?**, one tap for a copy to the main deck, the sideboard or the cards
+  considered; held, or with Shift, for all copies. **↶** or Ctrl+Z takes back the last change.
+- **Keys**, for the card under the mouse: `+` `−` a copy, `0`–`3` that many, `m` `s` `c` to a part, `i` to read it.
+- The deck is **grouped** (type, energy, domain) and **sorted** (energy, name, might, domain, copies) as you choose, there and on its page.
+- 3 of a card (main deck and sideboard together) and one of each battlefield are the limit, but the main deck, the 3
+  battlefields and the sideboard's 10 can be exceeded while you build, and are red until you cut. Saving asks if the rules still object to something.
+- The first champion unit of the legend's champion is the chosen champion; ★ picks another. The runes are split between the
+  legend's domains, 6 and 6 to start. The picture button on a tile, in the list or in the card's dialog chooses which art each copy is.
+- **This version** at the end shows what changed since the last one, with room for its note.
+
+The build is a `draft` record, synced, so it goes on on another device; **Save** makes the deck or its next version (none if
+only the cards considered changed), **Discard** throws it away.
 
 `play.html` counts a game: pick the deck and the opposing legend by picture, then both sides' points split into **conquer**, **hold**
 and **extra** (tap adds one, holding takes one off), turns, undo, best of 1 or 3, the opponent's half turned to face them (⇅) if the

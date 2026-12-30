@@ -25,7 +25,7 @@ test("a new draft: the legend's runes, 6 and 6", () => {
   assert.equal(DRAFT.add(d, named("Fury Rune"), 1), d, "never more than 12 runes");
 });
 
-test("caps: 3 of a name, 1 of a battlefield, 3 battlefields, no legends", () => {
+test("caps: 3 of a name, 1 of a battlefield, no legends; the battlefields can be too many for now", () => {
   let d = DRAFT.fresh(jinx.id);
   const unit = named("Blazing Scorcher");
   for (let i = 0; i < 5; i++) d = DRAFT.add(d, unit, 1);
@@ -34,7 +34,8 @@ test("caps: 3 of a name, 1 of a battlefield, 3 battlefields, no legends", () => 
   d = DRAFT.add(DRAFT.add(d, bfs[0], 1), bfs[0], 1);
   assert.equal(DRAFT.n(d, bfs[0].id), 1);
   for (const b of bfs.slice(1)) d = DRAFT.add(d, b, 1);
-  assert.equal(DRAFT.counts(d).battlefields, 3);
+  assert.equal(DRAFT.counts(d).battlefields, 4);
+  assert.ok(DRAFT.check(d).problems.includes("4 battlefields (needs 3)"));
   assert.equal(DRAFT.add(d, jinx, 1), d);
   assert.equal(DRAFT.add(d, unit, -4), d, "not below 0");
 });
@@ -97,7 +98,7 @@ test("printings: copies move into an alt art and back, and save with it", () => 
   assert.equal(again.legendArt, d.legendArt);
 });
 
-test("a sideboard: 10 main deck cards, 3 of a name with the main deck, arts of its own, saved and back", () => {
+test("a sideboard: main deck cards, 3 of a name with the main deck, arts of its own, saved and back", () => {
   let d = DRAFT.fresh(jinx.id);
   const demo = named("Jinx, Demolitionist"), alt = DRAFT.artPrints(demo)[1];
   d = DRAFT.add(DRAFT.add(d, demo, 2), demo, 1, "side");
@@ -108,17 +109,99 @@ test("a sideboard: 10 main deck cards, 3 of a name with the main deck, arts of i
   assert.equal(DRAFT.artN(d, demo.id, alt.id, "side"), 1);
   assert.equal(DRAFT.altN(d, demo.id), 0, "the main deck's copies keep theirs");
   for (const c of run(`${DRAFT.query(d)} t:spell -st:signature`, "grid").sections.flatMap((s) => s.rows).slice(0, 5)) for (let i = 0; i < 3; i++) d = DRAFT.add(d, c, 1, "side");
-  assert.equal(DRAFT.counts(d).side, 10);
+  assert.equal(DRAFT.counts(d).side, 16, "more than its 10, to cut later");
   assert.equal(DRAFT.counts(d).main, 2);
-  assert.ok(!DRAFT.check(d).problems.some((p) => /sideboard/.test(p)));
+  assert.ok(DRAFT.check(d).problems.includes("sideboard has 16 cards (at most 10)"));
   const id = DRAFT.save("new-x", d), again = DRAFT.ofDeck(id);
   assert.deepEqual(plain(again.side), plain(d.side));
   assert.deepEqual(plain(again.sideArts), plain(d.sideArts));
   // a draft from before sideboards takes its deck version's, instead of saving without
   const { side, sideArts, ...old } = again;
-  assert.deepEqual(plain(DRAFT.withSide(old).side), plain(d.side));
+  assert.deepEqual(plain(DRAFT.withZones(old).side), plain(d.side));
   const bad = DRAFT.check({ ...d, side: { ...d.side, [demo.id]: 2, [named("Fury Rune").id]: 1 } }).problems.join("\n");
-  assert.match(bad, /sideboard has 12 cards/);
+  assert.match(bad, /sideboard has 18 cards/);
   assert.match(bad, /4 copies of Jinx, Demolitionist with the sideboard/);
   assert.match(bad, /Fury Rune can't be in a sideboard/);
+});
+
+test("cards considered: no part of the deck, kept with it from version to version", () => {
+  let d = DRAFT.fresh(jinx.id);
+  const unit = named("Blazing Scorcher"), field = CARDS.find((c) => c.type === "Battlefield" && !c.supertype);
+  d = DRAFT.add(DRAFT.add(d, unit, 3), named("Jinx, Demolitionist"), 1);
+  const list = DRAFT.text(d);
+  d = DRAFT.add(DRAFT.add(d, unit, 3, "maybe"), field, 1, "maybe");
+  assert.equal(DRAFT.n(d, unit.id, "maybe"), 3, "beside the 3 in the deck");
+  assert.equal(DRAFT.add(d, unit, 1, "maybe"), d);
+  assert.equal(DRAFT.add(d, named("Fury Rune"), 1, "maybe"), d, "no runes");
+  assert.equal(DRAFT.text(d), list, "not in the list");
+  const id = DRAFT.save("new-x", d);
+  assert.deepEqual(plain(LIB.deck(id).maybe), { [unit.id]: 3, [field.id]: 1 });
+  let next = DRAFT.ofDeck(id);
+  assert.deepEqual(plain(next.maybe), plain(d.maybe));
+  // only they changed: saved, but no new version
+  next = DRAFT.add(next, field, -1, "maybe");
+  DRAFT.save(id, next);
+  assert.deepEqual(plain(LIB.deck(id).maybe), { [unit.id]: 3 });
+  assert.equal(LIB.versions(id).length, 1);
+  // a draft from before there were any takes its deck's
+  const { maybe, maybeArts, ...old } = DRAFT.ofDeck(id);
+  assert.deepEqual(plain(DRAFT.withZones(old).maybe), { [unit.id]: 3 });
+});
+
+test("moving copies between the main deck, the sideboard and the cards considered, each in its printing", () => {
+  let d = DRAFT.fresh(jinx.id);
+  const demo = named("Jinx, Demolitionist"), alt = DRAFT.artPrints(demo)[1], field = CARDS.find((c) => c.type === "Battlefield" && !c.supertype);
+  d = DRAFT.moveArt(DRAFT.add(d, demo, 3), demo.id, alt.id, 1);
+  const before = d;
+  d = DRAFT.move(d, demo, "main", "side", 3);
+  assert.deepEqual([DRAFT.n(d, demo.id), DRAFT.n(d, demo.id, "side"), DRAFT.artN(d, demo.id, alt.id, "side")], [0, 3, 1]);
+  assert.equal(d.champion, null, "no champion in the sideboard");
+  assert.equal(DRAFT.move(d, demo, "main", "side"), d, "none left to move");
+  d = DRAFT.move(d, demo, "side", "main", 3);
+  assert.deepEqual([plain(d.cards), plain(d.arts), d.champion], [plain(before.cards), plain(before.arts), demo.id], "and back as it was");
+  d = DRAFT.move(DRAFT.move(d, demo, "main", "maybe"), demo, "maybe", "side");
+  assert.deepEqual(["main", "side", "maybe"].map((z) => DRAFT.n(d, demo.id, z)), [2, 1, 0]);
+  // a fourth copy stays where it is
+  d = DRAFT.add(d, demo, 2, "maybe");
+  assert.equal(DRAFT.move(d, demo, "maybe", "main", 2), d);
+  d = DRAFT.add(d, field, 1);
+  assert.equal(DRAFT.move(d, field, "main", "side"), d, "no battlefields in a sideboard");
+  assert.equal(DRAFT.n(DRAFT.move(d, field, "main", "maybe"), field.id, "maybe"), 1);
+});
+
+test("a version's note, and no new version for the same cards in another order", () => {
+  let d = DRAFT.fresh(jinx.id);
+  const unit = named("Blazing Scorcher"), demo = named("Jinx, Demolitionist");
+  assert.equal(DRAFT.changes(d), null);
+  d = DRAFT.add(DRAFT.add(d, demo, 1), unit, 2);
+  const id = DRAFT.save("new-x", { ...d, notes: "first try" });
+  assert.equal(LIB.versions(id)[0].notes, "first try");
+  let next = DRAFT.ofDeck(id);
+  assert.equal(next.notes, "", "the next one has its own");
+  // out and in again: the list's lines change places, the cards don't
+  next = DRAFT.move(DRAFT.move(next, demo, "main", "side"), demo, "side", "main");
+  assert.deepEqual(plain(DRAFT.changes(next)), []);
+  DRAFT.save(id, { ...next, notes: "too slow against Viktor" });
+  assert.equal(LIB.versions(id).length, 1);
+  assert.equal(LIB.versions(id)[0].notes, "first try\ntoo slow against Viktor");
+  next = DRAFT.move(DRAFT.ofDeck(id), unit, "main", "side");
+  assert.deepEqual(plain(DRAFT.changes(next).map((x) => [x.card.name, x.delta, x.section])), [[unit.name, -1, "main"], [unit.name, 1, "side"]]);
+  DRAFT.save(id, next);
+  const [, v2] = LIB.versions(id);
+  assert.equal(v2.notes, undefined);
+  LIB.noteVersion(v2.id, "sideboard plan");
+  assert.equal(LIB.version(v2.id).notes, "sideboard plan");
+  assert.equal(LIB.version(v2.id).list, DRAFT.text(next), "only its note changes");
+});
+
+test("a deck's cards in groups, each sorted", () => {
+  const groupDeck = G("groupDeck"), sortDeck = G("sortDeck");
+  const entries = ["Blazing Scorcher", "Jinx, Demolitionist", "Chemtech Enforcer", "Cleave"].map((n, i) => [named(n), i + 1]);
+  const names = (l) => plain(l.map(([c]) => c.name));
+  assert.deepEqual(plain(groupDeck(entries, "type", "energy,name").map((g) => [g.title, g.n])), [["Units", 6], ["Spells", 4]]);
+  assert.deepEqual(names(groupDeck(entries, "type", "energy,name")[0].entries), ["Chemtech Enforcer", "Jinx, Demolitionist", "Blazing Scorcher"]);
+  assert.deepEqual(names(sortDeck(entries, "-copies,energy,name")), ["Cleave", "Chemtech Enforcer", "Jinx, Demolitionist", "Blazing Scorcher"]);
+  assert.equal(names(sortDeck(entries, "-might,energy,name")).at(-1), "Cleave", "no might comes last");
+  assert.deepEqual(plain(groupDeck(entries, "energy", "name").map((g) => g.title)), ["Energy 1", "Energy 2", "Energy 3", "Energy 5"]);
+  assert.deepEqual(plain(groupDeck(entries, "", "name").map((g) => [g.title, g.n])), [["", 10]]);
 });
